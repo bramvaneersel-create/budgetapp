@@ -384,7 +384,7 @@ function relinkSavPots() {
 function lineAmt(m, l, k) {
   const plan = l.rest ? m.pl.restM[k] : (+l.m[k] || 0);
   if (k < m.cur && m.LA && m.LA.has[k]) return m.LA.act[l.id] ? m.LA.act[l.id][k] : 0;
-  if (k === m.cur && m.LA && m.LA.act[l.id] && m.LA.act[l.id][k]) return Math.max(plan, m.LA.act[l.id][k]);
+  if (k === m.cur && m.LA) return curSpaar(l, k, m.LA, plan);
   return plan;
 }
 // sub-spaarrekeningen (door de gebruiker aangemaakte spaarpotten) met hun stand nu
@@ -926,16 +926,24 @@ function renderBudget(m) {
   const LA = m.LA, past = pm < m.cur && LA.has[pm];
   const lAct = {}; for (const l of S.lines) if (LA.act[l.id] && (LA.act[l.id][pm] || past)) lAct[l.id] = LA.act[l.id][pm];
   const planOf = l => l.rest ? pl.restM[pm] : +l.m[pm] || 0;
-  const amtOf = l => past ? (lAct[l.id] || 0) : planOf(l);   // voorbije maand: werkelijk
+  const isCur = pm === m.cur;
+  const amtOf = l => past ? (lAct[l.id] || 0) : isCur && l.type === 'sparen' ? curSpaar(l, pm, LA, planOf(l)) : planOf(l);   // voorbije maand: werkelijk; deze maand: storting min opnames
   const paid = l => {
     const plan = planOf(l), a = lAct[l.id];
     if (past) return a == null || !a ? (plan ? `<small class="paid diff">geen betaling gevonden · gepland ${eur(plan)}</small>` : '') : `<small class="paid ${Math.abs(a - plan) <= Math.max(1, plan * 0.01) ? 'ok' : 'diff'}">werkelijk · gepland ${eur(plan)}</small>`;
+    const wd = isCur && l.type === 'sparen' && LA.wd[l.id] ? LA.wd[l.id][pm] : 0;
+    if (wd) return `<small class="paid diff">gepland ${eur(plan)} · ${eur(wd)} weer opgenomen</small>`;
     if (a == null) return ''; const ok = Math.abs(a - plan) <= Math.max(1, plan * 0.01);
     return `<small class="paid ${ok ? 'ok' : 'diff'}">${l.type === 'inkomen' ? 'ontvangen' : 'betaald'} ${eur(a)}${ok ? ' ✓' : ''}</small>`; };
   const rows = (t, sign) => S.lines.filter(l => l.type === t).map(l => `<button class="list-btn sub-row" data-act="line-detail" data-kind="line" data-id="${l.id}" data-k="${pm}"><span>${esc(l.name)}${l.rest ? '<span class="tag">rest</span>' : ''}${paid(l)}</span><span class="r${amtOf(l) < 0 ? ' neg' : ''}">${sign}${eur(amtOf(l))}</span></button>`).join('');
   const grp = (t, label) => S.lines.some(l => l.type === t) ? `<div class="list-btn plain grp"><span>${label}</span><span class="r">−${eur(pt[t][pm])}</span></div>` + rows(t, '') : '';
   const ex = S.extraInc.filter(e => e.k === pm);
-  const uitTot = pt.vast[pm] + pt.overboeking[pm] + pt.sparen[pm] + pl.ovUit[pm];
+  // maand- en jaarbudgetten die je van je lopende rekening betaalt: krijgen ook een plek, zodat inkomsten = uitgaven
+  const keep = pl.keepM[pm], ddM = pl.dd[pm], potM = r2(keep - ddM);
+  const spM = past || isCur ? sum(S.dyme.map(d => m.sp[pm]?.[d.id] || 0)) : null;
+  const budRow = `<div class="list-btn plain grp"><span>Budgetten${spM != null ? `<small class="paid">${eur(spM)} uitgegeven aan maandbudgetten</small>` : ''}</span><span class="r">−${eur(keep)}</span></div>` +
+    (potM > 0.5 ? `<div class="list-btn plain sub-row"><span>Maandbudgetten</span><span class="r">${eur(ddM)}</span></div><div class="list-btn plain sub-row"><span>Jaarbudgetten (deel per maand)</span><span class="r">${eur(potM)}</span></div>` : '');
+  const uitTot = pt.vast[pm] + pt.overboeking[pm] + pt.sparen[pm] + pl.ovUit[pm] + keep;
   const exU = S.extraUit.filter(e => e.k === pm), txU = S.tx.filter(x => txTarget(x) === '__uit' && txK(x, m.P, m.y) === pm);
   // automatisch: uitgaven van spaarposten (bijv. Belegging/Capex) en gekochte beleggingen in deze maand
   const autoU = S.moves.filter(x => { if (!(x.kind === 'koop' || (x.kind === 'uitgave' && S.pots.some(p => p.id === x.pot && !p.vrij && !p.sys)))) return false;
@@ -943,7 +951,7 @@ function renderBudget(m) {
   const autoTot = sum(autoU.map(x => x.amt));
   const autoRow = x => { const p = S.pots.find(c => c.id === x.pot), a = S.assets.find(c => c.id === x.asset), lop = x.kind === 'koop' && x.src === 'lopend';
     return `<button class="list-btn sub-row" ${x.txId ? `data-act="edit-tx" data-id="${x.txId}"` : x.kind === 'uitgave' ? `data-act="edit-move" data-id="${x.id}"` : `data-act="del-move" data-id="${x.id}"`}><span><span translate="no">${esc(x.kind === 'koop' ? `Gekocht: ${a?.name || ''}` : (x.note || p?.name || ''))}</span><small class="paid src">${dShort(fromIso(x.date))} · ${x.kind === 'koop' ? 'Beleggingen' : esc(p?.name || '')} · ${lop ? 'van lopende rekening' : 'van spaarrekening'}</small></span><span class="r">${eur2(x.amt)}</span></button>`; };
-  const ovUitHtml = `<button class="list-btn grp ex-toggle" data-act="uit-toggle"><span>Overige uitgaven <span class="chev">${ui.uitOpen ? '▾' : '▸'}</span></span><span class="r">−${eur(pl.ovUit[pm] + autoTot)}</span></button>` + (!ui.uitOpen ? '' :
+  const ovUitHtml = `<button class="list-btn grp ex-toggle" data-act="uit-toggle"><span>Overige uitgaven <span class="chev">${ui.uitOpen ? '▾' : '▸'}</span>${autoTot ? `<small class="paid">+ ${eur(autoTot)} van spaarrekening (telt hier niet mee)</small>` : ''}</span><span class="r">−${eur(pl.ovUit[pm])}</span></button>` + (!ui.uitOpen ? '' :
     autoU.sort((a, b) => a.date.localeCompare(b.date)).map(autoRow).join('') +
     exU.map(e => `<button class="list-btn sub-row" data-act="edit-extra" data-kind="uit" data-id="${e.id}"><span>${esc(e.name)}</span><span class="r">${eur(e.amt)}</span></button>`).join('') +
     txU.map(x => `<button class="list-btn sub-row" data-act="edit-tx" data-id="${x.id}"><span><span translate="no">${esc(x.desc)}</span><small class="paid">${dShort(fromIso(x.date))}${userNote(x) ? ` · <span translate="no">“${esc(userNote(x))}”</span>` : ''}</small></span><span class="r">${eur2(x.amt)}</span></button>`).join('') +
@@ -957,7 +965,7 @@ function renderBudget(m) {
       ${!ui.extraOpen ? '' : S.tx.filter(x => x.bud === '__extra' && txK(x, m.P, m.y) === pm).map(x => `<button class="list-btn sub-row" data-act="edit-tx" data-id="${x.id}"><span><span translate="no">${esc(x.desc)}</span><small class="paid">${dShort(fromIso(x.date))}${userNote(x) ? ` · <span translate="no">“${esc(userNote(x))}”</span>` : ''}</small></span><span class="r">${eur2(-x.amt)}</span></button>`).join('')}
       ${ui.extraOpen ? `<button class="list-btn sub-row add-row" data-act="edit-extra" data-id=""><span>+ Overige inkomsten toevoegen</span><span class="r"></span></button>` : ''}</div>
     <div class="section-head out"><span>Uitgaven ${MONF[pm]}${past ? ' <small class="tag">werkelijk</small>' : ''}</span><b>−${eur(uitTot)}</b></div>
-    <div class="card tight">${grp('vast', 'Vaste lasten')}${grp('overboeking', 'Overboekingen')}${grp('sparen', 'Naar spaarrekening')}${ovUitHtml}</div></div>
+    <div class="card tight">${grp('vast', 'Vaste lasten')}${grp('overboeking', 'Overboekingen')}${budRow}${grp('sparen', 'Naar spaarrekening')}${ovUitHtml}</div></div>
     <p class="hint">Tik op een post voor de transacties en om de bedragen aan te passen.</p>
     <button class="btn" data-act="edit-line" data-id="">Post toevoegen</button>
     <button class="btn" data-act="month-tx" data-k="${pm}">Alle mutaties ${MONF[pm]} bekijken</button>`;
@@ -1695,7 +1703,7 @@ const txK = (t, P, y) => t.k != null && t.ky === y ? t.k : periodOf(P, fromIso(t
 // Werkelijke bedragen per post uit het maandplan (uit de bankimport). Overboekingen terug van de spaarrekening
 // tellen negatief; een terugboeking die je ook als 'Geld opnemen' hebt ingevoerd, telt maar één keer.
 function lineActuals(y, P) {
-  const act = {}, has = Array(12).fill(false), opn = S.moves.filter(m => m.kind === 'opname');
+  const act = {}, has = Array(12).fill(false), opn = S.moves.filter(m => m.kind === 'opname'), dep = {}, wd = {};
   for (const t of S.tx) {
     if (t.src !== 'bank') continue;
     const k = txK(t, P, y); if (k < 0 || k > 11) continue; has[k] = true;
@@ -1703,8 +1711,14 @@ function lineActuals(y, P) {
     const l = S.lines.find(x => 'line:' + x.id === g); if (!l) continue;
     if (l.type === 'sparen' && t.amt < 0 && opn.some(m => Math.abs(m.amt + t.amt) < 0.01 && Math.abs(dayDiff(fromIso(m.date), fromIso(t.date))) <= 5)) continue;
     (act[l.id] = act[l.id] || z12())[k] += l.type === 'inkomen' ? -t.amt : t.amt;
+    if (l.type === 'sparen') { if (t.amt > 0) (dep[l.id] = dep[l.id] || z12())[k] += t.amt; else (wd[l.id] = wd[l.id] || z12())[k] -= t.amt; }
   }
-  return { act, has };
+  return { act, has, dep, wd };
+}
+// storting deze maand: gepland (of meer als je al meer hebt overgemaakt) min wat je er deze maand weer af hebt gehaald
+function curSpaar(l, k, A, plan) {
+  const dep = A.dep && A.dep[l.id] ? A.dep[l.id][k] : 0, wd = A.wd && A.wd[l.id] ? A.wd[l.id][k] : 0;
+  return r2(Math.max(plan, dep) - wd);
 }
 function planActual(pl, A, cur) {   // plan met werkelijke bedragen voor voorbije maanden
   const q = { ...pl, inkomen: [...pl.inkomen], vast: [...pl.vast], sparen: [...pl.sparen], overboeking: [...pl.overboeking], vrij: [...pl.vrij] };
@@ -1714,6 +1728,11 @@ function planActual(pl, A, cur) {   // plan met werkelijke bedragen voor voorbij
       const plan = l.rest ? pl.restM[k] : +l.m[k] || 0, a = A.act[l.id] ? A.act[l.id][k] : 0, d = a - plan; if (!d) continue;
       q[l.type][k] += d; q.vrij[k] += l.type === 'inkomen' ? d : -d;
     }
+  }
+  // lopende maand: haal je in de maand weer geld van je spaarrekening, dan zakt die storting mee
+  if (cur >= 0 && cur < 12) for (const l of S.lines) if (l.type === 'sparen') {
+    const plan = l.rest ? pl.restM[cur] : +l.m[cur] || 0, d = curSpaar(l, cur, A, plan) - plan;
+    if (d) { q.sparen[cur] += d; q.vrij[cur] -= d; }
   }
   return q;
 }

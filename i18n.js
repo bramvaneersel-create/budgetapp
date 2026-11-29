@@ -83,6 +83,8 @@ window.I18N_EN = [
   ['Ook voor {} andere transacties met deze naam', 'Also for {} other transactions with this name'], ['Onthouden voor volgende imports', 'Remember for future imports'],
   ['Leeg laten zet de oorspronkelijke naam terug.', 'Leave empty to restore the original name.'], ['Oorspronkelijke naam terug', 'Original name restored'], ['Naam aangepast', 'Name changed'],
   ['Past nergens in', 'Fits nowhere'], ['past nergens in', 'fits nowhere'], ['Overig deze periode', 'Other this period'], ['jaar {}%', 'year {}%'], ['nog {} dit jaar', '{} left this year'],
+  ['{} uitgegeven aan maandbudgetten', '{} spent on monthly budgets'], ['Jaarbudgetten (deel per maand)', 'Annual budgets (monthly share)'],
+  ['gepland {} · {} weer opgenomen', 'planned {} · {} taken back'], ['+ {} van spaarrekening (telt hier niet mee)', '+ {} from savings (not counted here)'],
   ['Zoeken', 'Search'], ['Zoeken…', 'Search…'], ['Geen resultaten', 'No results'], ['Boekingen', 'Entries'],
   ['Standen spaarrekening {}', 'Savings account balances {}'], ['Sub-spaarrekeningen', 'Sub-savings accounts'], ['Nieuwe sub-spaarrekening', 'New sub-savings account'],
   ['+ Sub-spaarrekening toevoegen', '+ Add sub-savings account'], ['Spaardoel (optioneel)', 'Savings goal (optional)'], ['Overig', 'Other'],
