@@ -749,16 +749,24 @@ const spaarPosts = () => S.pots.filter(p => !p.vrij);
 
 /* ───────────── schermen ───────────── */
 // Gereserveerde opnames die na een week nog niet in je transacties staan
+// Gereserveerde opname (geld van spaar naar lopend): hoeveel is al gekoppeld aan binnengekomen transacties?
+const resLinked = m => r2(sum(S.tx.filter(t => t.bud === 'res:' + m.id).map(t => -t.amt)));
+const resLeft = m => r2(m.amt - resLinked(m));
+const resOpenList = () => S.moves.filter(m => m.kind === 'opname' && m.res && resLeft(m) > 0.5);
+function resBanner() {
+  return resOpenList().map(m => { const l = resLinked(m);
+    return `<div class="banner"><span>Nog ${eur2(resLeft(m))} overmaken van spaar naar lopend${m.note ? ` · <span translate="no">${esc(m.note)}</span>` : ''}${l ? `<small> (${eur2(l)} van ${eur2(m.amt)} binnen)</small>` : ''}</span><button data-act="res-open" data-id="${m.id}">Bekijk</button></div>`; }).join('');
+}
 function resHtml() {
   const lim = iso(addDays(today(), -7));
-  return S.moves.filter(m => m.kind === 'opname' && m.res && !m.linkTx && m.date <= lim).map(m => `<div class="card callout"><b>Opname niet gevonden</b>
+  return S.moves.filter(m => m.kind === 'opname' && m.res && !resLinked(m) && m.date <= lim).map(m => `<div class="card callout"><b>Opname niet gevonden</b>
     <div class="sub" style="margin-bottom:10px">De opname van ${eur2(m.amt)} op ${dLong(fromIso(m.date))}${m.note ? ` (<span translate="no">${esc(m.note)}</span>)` : ''} staat na een week nog niet in je ingelezen transacties. Verwijderen of handhaven?</div>
     <div class="two-btn" style="margin:0"><button class="btn" data-act="res-del" data-id="${m.id}">Verwijderen</button><button class="btn primary" data-act="res-keep" data-id="${m.id}">Handhaven</button></div></div>`).join('');
 }
 const pendN = () => S.pending && S.pending.items ? S.pending.items.filter(t => !t.done).length : 0;
 const pendingHtml = () => S.pending && S.pending.items.length && !BIMP ? `<div class="banner"><span>Nog ${pendN()} transacties te bekijken</span><button data-act="bank-resume">Verder</button></div>` : '';
 function renderDash(m) {
-  let h = header('Overzicht', `Boekjaar ${m.y}`) + pendingHtml() + resHtml();
+  let h = header('Overzicht', `Boekjaar ${m.y}`) + pendingHtml() + resBanner() + resHtml();
   if (!S.lines.length && !S.dyme.length) {
     return h + `<div class="card prose"><p><b>Welkom.</b> Lees je jaarbudget in, of bekijk de app eerst met demogegevens.</p>
       <button class="btn primary" data-act="pick-budget">Budget inlezen</button>
@@ -1032,9 +1040,9 @@ function renderSpaar(m) {
     const p = S.pots.find(c => c.id === x.pot);
     const ass = x.kind === 'koop' ? S.assets.find(a => a.id === x.asset) : null;
     const title = x.kind === 'koop' ? `Gekocht: ${ass?.name || ''}` : x.kind === 'opname' ? 'Opname naar lopende rekening' : x.kind === 'kas' ? (x.saldo != null ? 'Saldo ingevoerd' : 'Kasverschil') : x.kind === 'spaaruit' ? targetName(x.tg) : (p?.name || 'Uitgave');
-    const sub = x.kind === 'opname' && x.res ? (x.linkTx ? 'gekoppeld aan transactie' : 'gereserveerd') : x.kind === 'koop' ? (x.src === 'lopend' ? 'van lopende rekening' : 'van spaarrekening') : x.kind === 'kas' ? (x.saldo != null ? eur2(x.saldo) + ' · kasverschil' : 'kasverschil') : x.kind === 'uitgave' && p?.acct === 'lopend' ? 'van lopende rekening' : x.kind === 'spaaruit' ? 'van spaarrekening' : '';
+    const sub = x.kind === 'opname' && x.res ? (resLeft(x) > 0.5 ? `nog ${eur2(resLeft(x))} over te maken` : 'binnen op lopende rekening') : x.kind === 'koop' ? (x.src === 'lopend' ? 'van lopende rekening' : 'van spaarrekening') : x.kind === 'kas' ? (x.saldo != null ? eur2(x.saldo) + ' · kasverschil' : 'kasverschil') : x.kind === 'uitgave' && p?.acct === 'lopend' ? 'van lopende rekening' : x.kind === 'spaaruit' ? 'van spaarrekening' : '';
     const amt = x.kind === 'kas' ? (x.amt >= 0 ? '+' : '−') + eur2(Math.abs(x.amt)) : x.amt < 0 ? '+' + eur2(-x.amt) : '−' + eur2(x.amt);
-    return `<div class="mv" ${x.linkTx ? `data-act="edit-tx" data-id="${x.linkTx}"` : x.txId ? `data-act="edit-tx" data-id="${x.txId}"` : x.kind === 'uitgave' ? `data-act="edit-move" data-id="${x.id}"` : `data-act="del-move" data-id="${x.id}"`}><span class="dot ${x.kind === 'opname' ? 'o' : x.kind === 'kas' ? 'k' : x.kind === 'koop' ? 'b' : 'u'}">${x.kind === 'opname' ? '↑' : x.kind === 'kas' ? '=' : x.kind === 'koop' ? '↗' : esc(((x.kind === 'spaaruit' ? targetName(x.tg) : p?.name) || '?')[0])}</span>
+    return `<div class="mv" ${x.kind === 'opname' && x.res ? `data-act="res-open" data-id="${x.id}"` : x.linkTx ? `data-act="edit-tx" data-id="${x.linkTx}"` : x.txId ? `data-act="edit-tx" data-id="${x.txId}"` : x.kind === 'uitgave' ? `data-act="edit-move" data-id="${x.id}"` : `data-act="del-move" data-id="${x.id}"`}><span class="dot ${x.kind === 'opname' ? 'o' : x.kind === 'kas' ? 'k' : x.kind === 'koop' ? 'b' : 'u'}">${x.kind === 'opname' ? '↑' : x.kind === 'kas' ? '=' : x.kind === 'koop' ? '↗' : esc(((x.kind === 'spaaruit' ? targetName(x.tg) : p?.name) || '?')[0])}</span>
       <span class="t"><b>${esc(title)}</b><span>${dLong(fromIso(x.date))}${sub ? ' · ' + sub : ''}${x.note ? ' · ' + esc(x.note) : ''}</span></span><span class="a">${amt}</span></div>`;
   }).join('') : `<div class="empty">Nog geen mutaties</div>`) + `</div>`;
   return h;
@@ -1789,9 +1797,10 @@ function classify(t, ctx) {
   // geld van spaarrekening naar lopend: koppelen aan een gereserveerde opname (zelfde bedrag, rond dezelfde datum)
   if (credit) {
     const used = ctx.usedRes || (ctx.usedRes = new Set());
-    const rs = S.moves.find(m => m.kind === 'opname' && m.res && !m.linkTx && !used.has(m.id) &&
-      Math.abs(m.amt + t.amt) <= Math.max(0.01, m.amt * 0.01) && dayDiff(fromIso(m.date), fromIso(t.date)) >= -3 && dayDiff(fromIso(m.date), fromIso(t.date)) <= 10);
-    if (rs) { used.add(rs.id); return { cat: 'Uitgesloten overboekingen', target: 'res:' + rs.id, how: 'herkend', why: 'gereserveerde opname' }; }
+    const left = ctx.resLeft || (ctx.resLeft = Object.fromEntries(S.moves.filter(m => m.kind === 'opname' && m.res).map(m => [m.id, resLeft(m)])));
+    const ok = m => m.kind === 'opname' && m.res && left[m.id] > 0.5 && dayDiff(fromIso(m.date), fromIso(t.date)) >= -3 && dayDiff(fromIso(m.date), fromIso(t.date)) <= 30;
+    const rs = S.moves.find(m => ok(m) && Math.abs(left[m.id] + t.amt) <= Math.max(0.01, left[m.id] * 0.01)) || S.moves.find(m => ok(m) && -t.amt <= left[m.id] + 0.01);
+    if (rs) { used.add(rs.id); left[rs.id] = r2(left[rs.id] + t.amt); return { cat: 'Uitgesloten overboekingen', target: 'res:' + rs.id, how: 'herkend', why: 'gereserveerde opname' }; }
   }
   const r = ruleFor(t); if (r && validTarget(r)) return { cat: t.cat, target: r, how: 'regel', why: 'jouw regel' };
   if (isKruis(t)) return { cat: 'Uitgesloten overboekingen', target: '__kruis', how: 'herkend', why: 'kruispost' };
@@ -1885,7 +1894,7 @@ function bankClassify(list) {
   for (const t of fresh.sort((a, b) => a.date.localeCompare(b.date))) { const c = classify(t, ctx); t.cat = c.cat || 'Ongecategoriseerd'; t.how = c.how; t.why = c.why; t.target = c.target !== undefined ? c.target : S.catMap[t.cat]; if (!validTarget(t.target)) { t.target = ''; t.how = 'onzeker'; }
     // inkomsten die nergens aan gekoppeld zijn (bijv. een cadeau van oma) → Overige inkomsten van die maand
     if (t.amt < 0 && (!t.target || (t.target === '__ignore' && t.how !== 'regel')) && !['Uitgesloten overboekingen', 'Sparen', 'Beleggen'].includes(t.cat)) { t.target = '__extra'; t.how = 'herkend'; t.why = 'overige inkomsten'; } t.id = uid(); t.ky = S.settings.year; t.k = suggestK(t, P);
-    const sr = splitRuleFor(t); if (sr) { const ps = applySplit(sr, t);
+    const sr = !String(t.target || '').startsWith('res:') && splitRuleFor(t); if (sr) { const ps = applySplit(sr, t);
       if (ps.length > 1) { t.parts = ps; t.how = 'regel'; t.why = 'vaste splitsing'; t.target = ps[0].target; if (ps.some(x => !x.target)) t.grp = 'check'; }
       else if (ps.length === 1 && ps[0].target) { t.target = ps[0].target; t.how = 'regel'; t.why = 'vaste splitsing'; } } }
   const pend = (S.pending && S.pending.y === S.settings.year) ? S.pending.items : [];
@@ -1901,8 +1910,8 @@ function targetOptions(sel, allowEmpty) {
     [['vast', 'Vaste lasten'], ['overboeking', 'Overboekingen'], ['sparen', 'Naar spaarrekening'], ['inkomen', 'Inkomsten']].map(([ty, lb]) => {
       const ls = S.lines.filter(l => l.type === ty); if (ty === 'inkomen') return `<optgroup label="${T(lb)}">${ls.map(l => o('line:' + l.id, l.name)).join('')}${o('__extra', 'Overige inkomsten')}</optgroup>`;
       return ls.length ? `<optgroup label="${T(lb)}">${ls.map(l => o('line:' + l.id, l.name)).join('')}</optgroup>` : ''; }).join('') +
-    (() => { const rs = S.moves.filter(m => m.kind === 'opname' && m.res && (!m.linkTx || 'res:' + m.id === sel));
-      return rs.length ? `<optgroup label="${T('Opnames van spaarrekening')}">${rs.map(m => o('res:' + m.id, `Opname ${dShort(fromIso(m.date))} · ${eur(m.amt)}`)).join('')}</optgroup>` : ''; })() +
+    (() => { const rs = S.moves.filter(m => m.kind === 'opname' && m.res && (resLeft(m) > 0.5 || 'res:' + m.id === sel));
+      return rs.length ? `<optgroup label="${T('Opnames van spaarrekening')}">${rs.map(m => o('res:' + m.id, `Opname ${dShort(fromIso(m.date))} · nog ${eur(Math.max(0, resLeft(m)))} van ${eur(m.amt)}`)).join('')}</optgroup>` : ''; })() +
     o('__kruis', 'Kruispost (eigen rekening)') + o('__ignore', 'Niet meetellen');
 }
 function targetName(v) {
@@ -2046,7 +2055,7 @@ function bankSetTarget(id, v) {
 function txMove(t) {  // jaarbudget-uitgave voor een banktransactie; of koppeling aan een gereserveerde opname
   S.moves = S.moves.filter(m => m.txId !== t.id);
   for (const m of S.moves) if (m.linkTx === t.id && t.bud !== 'res:' + m.id) m.linkTx = null;
-  if (t.bud && t.bud.startsWith('res:')) { const m = S.moves.find(x => 'res:' + x.id === t.bud); if (m) { m.linkTx = t.id; m.amt = r2(Math.abs(t.amt)); m.date = t.date; } }
+  if (t.bud && t.bud.startsWith('res:')) { const m = S.moves.find(x => 'res:' + x.id === t.bud); if (m) { m.linkTx = t.id; const l = resLinked(m); if (l > m.amt) m.amt = l; } }
   if (t.spaar && t.amt && !(t.bud && t.bud.startsWith('pot:'))) S.moves.push({ id: uid(), kind: 'spaaruit', tg: txTarget(t), date: t.date, amt: t.amt, note: t.desc, txId: t.id, ...(t.k != null ? { k: t.k, ky: t.ky } : {}) });
   if (t.bud && t.bud.startsWith('pot:') && t.amt) S.moves.push({ id: uid(), kind: 'uitgave', pot: t.bud.slice(4), date: t.date, amt: t.amt, note: t.desc, txId: t.id, ...(t.k != null ? { k: t.k, ky: t.ky } : {}) });
 }
@@ -2487,7 +2496,21 @@ const ACT = {
   'sheet-uitgave': el => sheetMove('uitgave', el.dataset.pot),
   'sheet-saldo': () => sheetSaldo(),
   'pick-pot': el => { movePot = el.dataset.id; $$('.chips button').forEach(b => b.classList.toggle('on', b === el)); const h = $('#pot-hint'); if (h) h.textContent = T(potHint(S.pots.find(p => p.id === movePot))); },
-  'res-del': el => { S.moves = S.moves.filter(m => m.id !== el.dataset.id); save(); render(); toast('Opname verwijderd'); },
+  'res-open': el => {
+    const m = S.moves.find(x => x.id === el.dataset.id); if (!m) return;
+    const tx = S.tx.filter(t => t.bud === 'res:' + m.id).sort((a, b) => a.date.localeCompare(b.date));
+    openSheet('Opname van spaarrekening', `<div class="card"><div class="kv"><span>Aangemaakt</span><b>${dLong(fromIso(m.date))}</b></div>
+      <div class="kv"><span>Over te maken</span><b>${eur2(m.amt)}</b></div><div class="kv"><span>Al binnen op lopende rekening</span><b>${eur2(resLinked(m))}</b></div>
+      <div class="kv"><span>Nog over te maken</span><b>${eur2(Math.max(0, resLeft(m)))}</b></div></div>
+      ${tx.length ? `<h2>Gekoppelde transacties</h2><div class="card tight">${tx.map(t => `<button class="list-btn" data-act="edit-tx" data-id="${t.id}"><span translate="no">${esc(t.desc)}<small class="paid">${dShort(fromIso(t.date))}</small></span><span class="r">${eur2(-t.amt)}</span></button>`).join('')}</div>` : ''}
+      <label class="fld"><span>Bedrag</span><input id="res-amt" inputmode="decimal" value="${String(m.amt).replace('.', DEC)}"></label>
+      <p class="hint">De melding verdwijnt zodra het hele bedrag gekoppeld is aan binnengekomen transacties. Dat gebeurt bij de import vanzelf; je kunt ook zelf een transactie koppelen.</p>
+      <button class="btn primary" data-act="res-save" data-id="${m.id}">Opslaan</button>
+      <button class="btn danger" data-act="res-del" data-id="${m.id}">Opname verwijderen</button>`);
+  },
+  'res-save': el => { const m = S.moves.find(x => x.id === el.dataset.id), a = parseNum(val('#res-amt')); if (!m) return; if (!(a > 0)) return toast('Vul een bedrag in');
+    m.amt = r2(Math.max(a, resLinked(m))); save(); closeSheet(); render(); toast('Opgeslagen'); },
+  'res-del': el => { const id = el.dataset.id; S.moves = S.moves.filter(m => m.id !== id); for (const t of S.tx) if (t.bud === 'res:' + id) delete t.bud; closeSheet(); save(); render(); toast('Opname verwijderd'); },
   'res-keep': el => { const m = S.moves.find(x => x.id === el.dataset.id); if (m) m.res = false; save(); render(); toast('Opname gehandhaafd'); },
   'save-move': el => {
     const amt = parseNum(val('#f-amt')), date = val('#f-date'), kind = el.dataset.kind;
