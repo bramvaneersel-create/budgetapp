@@ -6,14 +6,22 @@
   --r:18px;
   color-scheme:light dark;
 }
+:root[data-theme=dark]{
+    --bg:#121211; --card:#1D1D1B; --card2:#242421; --ink:#F2EFE8; --muted:#9C978D; --faint:#6E6A62;
+    --line:rgba(255,255,255,.08); --accent:#62B898; --accent-ink:#0E1F18; --accent-soft:#1F3A30;
+    --ok:#62B898; --ok-soft:#1F3A30; --warn:#E0A84E; --warn-soft:#3D3020; --over:#E57A66; --over-soft:#43251F;
+    --fc:#3F6B5B; --fc-bg:#1F2E28; --track:#2C2B28; --shadow:none;
+  color-scheme:dark;
+}
 @media (prefers-color-scheme:dark){
-  :root{
+  :root:not([data-theme=light]){
     --bg:#121211; --card:#1D1D1B; --card2:#242421; --ink:#F2EFE8; --muted:#9C978D; --faint:#6E6A62;
     --line:rgba(255,255,255,.08); --accent:#62B898; --accent-ink:#0E1F18; --accent-soft:#1F3A30;
     --ok:#62B898; --ok-soft:#1F3A30; --warn:#E0A84E; --warn-soft:#3D3020; --over:#E57A66; --over-soft:#43251F;
     --fc:#3F6B5B; --fc-bg:#1F2E28; --track:#2C2B28; --shadow:none;
   }
 }
+:root[data-theme=light]{color-scheme:light}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--ink)}
 body{font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;overscroll-behavior-y:none}
@@ -316,7 +324,8 @@ h2{font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;le
 .kv.sub-kv.strong{color:var(--ink);font-weight:600}
 .kv.sub-kv span:last-child{font-variant-numeric:tabular-nums}
 .mv .dot.b{background:#E3E9F3;color:#3E5C8A}
-@media (prefers-color-scheme: dark){.mv .dot.b{background:#232C3B;color:#8FA9D6}}
+:root[data-theme=dark] .mv .dot.b{background:#232C3B;color:#8FA9D6}
+@media (prefers-color-scheme: dark){:root:not([data-theme=light]) .mv .dot.b{background:#232C3B;color:#8FA9D6}}
 .danger-link{color:var(--over);font-size:13px;margin-left:8px}
 #vchart{min-height:190px}
 /* bankimport */
@@ -447,3 +456,5 @@ h2.h-srch{display:flex;justify-content:space-between;align-items:center}
 .mb-sub .yr.ok{color:var(--ok)}
 .mb-sub .yr.warn{color:var(--over);font-weight:600}
 .ov-card .list-btn.grp[disabled]{opacity:1;color:var(--muted)}
+.theme-seg{margin:4px 0 12px}
+.auto-note .an-line{padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}

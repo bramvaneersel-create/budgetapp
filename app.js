@@ -101,6 +101,12 @@ function normalize(s) {
 /* 'Overig' is geen budget: wat nergens in past komt onder Overig (__uit). Een maandbudget met die naam
    wordt opgeheven en alles wat erop stond (transacties, koppelingen, regels) gaat naar Overig. */
 const OVERIG_RE = /^(overig|overige|overige uitgaven|other|others|miscellaneous)$/i;
+// Een uitgave hoort niet bij een opname (dat is geld dat binnenkomt). Eerder gekoppelde uitgaven → Overig, zodat ze weer meetellen.
+function fixResDebits() {
+  let n = 0; for (const t of S.tx || []) if (t.bud && t.bud.startsWith('res:') && t.amt > 0) { const id = t.bud.slice(4); t.bud = '__uit'; n++;
+    for (const m of S.moves) if (m.id === id && m.linkTx === t.id) m.linkTx = null; }
+  return n;
+}
 function migrateOverig(o) {
   o = o || S; if (!o) return;
   const ids = new Set();
@@ -192,7 +198,7 @@ function syncAutoStart() {
   const p = prevYearStart(); if (p) S.settings.startSavings = p.val;
 }
 let S = load();
-setLangFormats(S.settings.lang);
+setLangFormats(S.settings.lang); applyTheme(); setTimeout(() => { if (fixResDebits()) { save(); render(); } }, 0);
 const ui = { tab: 'dash', budMode: 'periode', sel: null, planMonth: null, chartMode: 'spaar', progMode: 'spaar' };
 
 /* ───────────── salarisdag: 15e, of de werkdag ervoor (weekend/feestdag) ───────────── */
@@ -639,7 +645,18 @@ function chartDetail(m) {
 const CHART_MODES = [['spaar', 'Spaarrekening'], ['beleg', 'Beleggingen'], ['samen', 'Samen']];
 // lijnkleur per weergave (licht / donker): spaarrekening groen, beleggingen paars, samen oranje
 const CHART_COL = { spaar: ['#2E7D5B', '#62B898'], beleg: ['#7B5EA7', '#B39DDB'], samen: ['#D9822B', '#F0A55A'] };
-const chartCol = mode => CHART_COL[mode][window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 1 : 0];
+// Weergave: 'auto' (volgt iPhone), 'light' of 'dark'
+const sysDark = () => !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+const isDark = () => { const t = S.settings.theme || 'auto'; return t === 'dark' || (t === 'auto' && sysDark()); };
+function applyTheme() {
+  const t = S.settings.theme || 'auto', root = document.documentElement;
+  if (t === 'auto') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', t);
+  try { localStorage.setItem('jaarbudget.theme', t); } catch (e) {}
+  for (const mt of document.querySelectorAll('meta[name=theme-color]')) { if (t === 'auto') { if (mt.dataset.media) mt.setAttribute('media', mt.dataset.media); } else { if (!mt.dataset.media) mt.dataset.media = mt.getAttribute('media') || ''; mt.removeAttribute('media'); mt.content = t === 'dark' ? '#121211' : '#F3F0E9'; } }
+  if (t === 'auto') { const m = document.querySelectorAll('meta[name=theme-color]'); if (m[0]) m[0].content = '#F3F0E9'; if (m[1]) m[1].content = '#121211'; }
+}
+if (window.matchMedia) try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if ((S.settings.theme || 'auto') === 'auto') render(); }); } catch (e) {}
+const chartCol = mode => CHART_COL[mode][isDark() ? 1 : 0];
 function mixCol(a, b, f) { const h = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), x = h(a), y = h(b);
   return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * f).toString(16).padStart(2, '0')).join(''); }
 const CHART_TITLE = { spaar: 'Verloop spaarrekening', samen: 'Verloop spaarrekening + beleggingen', beleg: 'Verloop beleggingen' };
@@ -750,7 +767,7 @@ const spaarPosts = () => S.pots.filter(p => !p.vrij);
 /* ───────────── schermen ───────────── */
 // Gereserveerde opnames die na een week nog niet in je transacties staan
 // Gereserveerde opname (geld van spaar naar lopend): hoeveel is al gekoppeld aan binnengekomen transacties?
-const resLinked = m => r2(sum(S.tx.filter(t => t.bud === 'res:' + m.id).map(t => -t.amt)));
+const resLinked = m => r2(sum(S.tx.filter(t => t.bud === 'res:' + m.id && t.amt < 0).map(t => -t.amt)));
 const resLeft = m => r2(m.amt - resLinked(m));
 const resOpenList = () => S.moves.filter(m => m.kind === 'opname' && m.res && resLeft(m) > 0.5);
 function resBanner() {
@@ -1074,6 +1091,7 @@ function renderInstel(m) {
     ${S.pending && S.pending.items.length ? `<button class="list-btn" data-act="bank-resume"><span>Import afmaken</span><span class="r">${pendN()}</span></button>` : ''}
     <button class="list-btn" data-act="sheet-kruis"><span>Kruisposten (eigen rekeningen)</span><span class="r">${(S.kruis || []).length}</span></button>
     <button class="list-btn" data-act="sheet-rules"><span>Regels voor indelen</span><span class="r">${Object.keys(S.rules || {}).length}</span></button>
+    <button class="list-btn" data-act="sheet-auto"><span>Automatisch doorvoeren</span><span class="r">${Object.keys(S.autoRules || {}).length}</span></button>
     <button class="list-btn" data-act="sheet-catmap"><span>Categorieën koppelen</span><span class="r">${Object.keys(dymeCats()).length}</span></button>
     <button class="list-btn danger" data-act="clear-tx"><span>Transacties wissen</span><span class="r"></span></button></div>`;
   h += `<h2>Back-up</h2><div class="card tight">
@@ -1085,7 +1103,9 @@ function renderInstel(m) {
   h += `<h2>Gegevens</h2><div class="card tight">
     <button class="list-btn" data-act="demo"><span>Demogegevens laden</span><span class="r"></span></button>
     <button class="list-btn danger" data-act="wipe"><span>Alles wissen</span><span class="r"></span></button></div>`;
-  h += `<div class="card tight" style="margin-top:24px"><button class="list-btn" data-act="sheet-lang"><span>Taal kiezen</span><span class="r" translate="no">${st.lang === 'en' ? 'English' : 'Nederlands'}</span></button></div>`;
+  const THEMES = [['auto', 'Zoals iPhone'], ['light', 'Licht'], ['dark', 'Donker']];
+  h += `<div class="card tight" style="margin-top:24px"><div class="list-btn plain"><span>Weergave</span></div><div class="seg theme-seg">${THEMES.map(([v, n]) => `<button data-act="theme" data-v="${v}" class="${(st.theme || 'auto') === v ? 'on' : ''}">${n}</button>`).join('')}</div></div>`;
+  h += `<div class="card tight" style="margin-top:12px"><button class="list-btn" data-act="sheet-lang"><span>Taal kiezen</span><span class="r" translate="no">${st.lang === 'en' ? 'English' : 'Nederlands'}</span></button></div>`;
   return h;
 }
 
@@ -1797,6 +1817,7 @@ function classify(t, ctx) {
   // geld van spaarrekening naar lopend: koppelen aan een gereserveerde opname (zelfde bedrag, rond dezelfde datum)
   if (credit) {
     const used = ctx.usedRes || (ctx.usedRes = new Set());
+    if (ctx.resPick && ctx.resPick.has(t)) return { cat: 'Uitgesloten overboekingen', target: 'res:' + ctx.resPick.get(t), how: 'herkend', why: 'gereserveerde opname' };
     const left = ctx.resLeft || (ctx.resLeft = Object.fromEntries(S.moves.filter(m => m.kind === 'opname' && m.res).map(m => [m.id, resLeft(m)])));
     const ok = m => m.kind === 'opname' && m.res && left[m.id] > 0.5 && dayDiff(fromIso(m.date), fromIso(t.date)) >= -3 && dayDiff(fromIso(m.date), fromIso(t.date)) <= 30;
     const rs = S.moves.find(m => ok(m) && Math.abs(left[m.id] + t.amt) <= Math.max(0.01, left[m.id] * 0.01)) || S.moves.find(m => ok(m) && -t.amt <= left[m.id] + 0.01);
@@ -1891,17 +1912,33 @@ function bankClassify(list) {
   const { own, nb, P, dup } = BPRE, fresh = list, skipped = BPRE.fresh.length - list.length;
   if (!fresh.length) { BPRE = null; closeSheet(); return toast('Geen transacties in deze periode'); }
   const hist = S.tx.filter(x => x.src === 'bank'), ctx = { own, nb, hist, P, y: S.settings.year };
+  // Opnames: bij meerdere precies gelijke bedragen kiest de app zelf de transactie die qua datum het dichtst bij ligt
+  ctx.resPick = new Map(); ctx.resLeft = {};
+  // komt het geld van een spaarrekening? (eigen rekening, spaar-/beleggingsbank, of een regel naar 'Naar spaarrekening') → voorkeur
+  const fromSav = t => { const r = ruleFor(t), l = r && r.startsWith('line:') && S.lines.find(x => 'line:' + x.id === r);
+    return (own && own.has && own.has(t.iban)) || /spaar|saving|trade ?republic|raisin|bunq|asn/i.test(`${t.desc} ${t.memo || ''}`) || (l && l.type === 'sparen') || splitRuleFor(t) || r === '__kruis' ? 0 : 1; };
+  for (const m of S.moves.filter(x => x.kind === 'opname' && x.res)) {
+    const left = resLeft(m); ctx.resLeft[m.id] = left; if (left <= 0.5) continue;
+    const dd = t => dayDiff(fromIso(m.date), fromIso(t.date));
+    const c = fresh.filter(t => t.amt < 0 && !ctx.resPick.has(t) && Math.abs(left + t.amt) <= 0.01 && dd(t) >= -3 && dd(t) <= 30).sort((a, b) => fromSav(a) - fromSav(b) || Math.abs(dd(a)) - Math.abs(dd(b)));
+    if (c[0]) { ctx.resPick.set(c[0], m.id); ctx.resLeft[m.id] = 0; }
+  }
   for (const t of fresh.sort((a, b) => a.date.localeCompare(b.date))) { const c = classify(t, ctx); t.cat = c.cat || 'Ongecategoriseerd'; t.how = c.how; t.why = c.why; t.target = c.target !== undefined ? c.target : S.catMap[t.cat]; if (!validTarget(t.target)) { t.target = ''; t.how = 'onzeker'; }
     // inkomsten die nergens aan gekoppeld zijn (bijv. een cadeau van oma) → Overige inkomsten van die maand
     if (t.amt < 0 && (!t.target || (t.target === '__ignore' && t.how !== 'regel')) && !['Uitgesloten overboekingen', 'Sparen', 'Beleggen'].includes(t.cat)) { t.target = '__extra'; t.how = 'herkend'; t.why = 'overige inkomsten'; } t.id = uid(); t.ky = S.settings.year; t.k = suggestK(t, P);
     const sr = !String(t.target || '').startsWith('res:') && splitRuleFor(t); if (sr) { const ps = applySplit(sr, t);
       if (ps.length > 1) { t.parts = ps; t.how = 'regel'; t.why = 'vaste splitsing'; t.target = ps[0].target; if (ps.some(x => !x.target)) t.grp = 'check'; }
       else if (ps.length === 1 && ps[0].target) { t.target = ps[0].target; t.how = 'regel'; t.why = 'vaste splitsing'; } } }
+  for (const t of fresh) {
+    t.pred = t.target;
+    if (String(t.target || '').startsWith('res:')) { t.done = true; t.auto = 'res'; continue; }   // opname gekoppeld: hoeft niet geaccordeerd
+    const a = !t.parts && autoFor(t); if (a) { t.target = a.target; t.pred = a.target; t.how = 'regel'; t.why = 'automatisch doorvoeren'; t.done = true; t.auto = 'rule'; }
+  }
   const pend = (S.pending && S.pending.y === S.settings.year) ? S.pending.items : [];
   BIMP = { items: [...fresh, ...pend].sort((a, b) => b.date.localeCompare(a.date)), dup, skipped, own, open: {} }; BPRE = null;
   sheetBankReview();
 }
-function targetOptions(sel, allowEmpty) {
+function targetOptions(sel, allowEmpty, credit = true) {
   const o = (v, txt) => `<option value="${v}"${sel === v ? ' selected' : ''}>${esc(txt)}</option>`;
   const pots = S.pots.filter(p => !p.sys);
   return (allowEmpty ? o('', '— Kies budget —') : '') + `<optgroup label="${T('Maandbudgetten')}">${S.dyme.map(d => o(d.id, d.name)).join('')}</optgroup>` +
@@ -1910,7 +1947,7 @@ function targetOptions(sel, allowEmpty) {
     [['vast', 'Vaste lasten'], ['overboeking', 'Overboekingen'], ['sparen', 'Naar spaarrekening'], ['inkomen', 'Inkomsten']].map(([ty, lb]) => {
       const ls = S.lines.filter(l => l.type === ty); if (ty === 'inkomen') return `<optgroup label="${T(lb)}">${ls.map(l => o('line:' + l.id, l.name)).join('')}${o('__extra', 'Overige inkomsten')}</optgroup>`;
       return ls.length ? `<optgroup label="${T(lb)}">${ls.map(l => o('line:' + l.id, l.name)).join('')}</optgroup>` : ''; }).join('') +
-    (() => { const rs = S.moves.filter(m => m.kind === 'opname' && m.res && (resLeft(m) > 0.5 || 'res:' + m.id === sel));
+    (() => { const rs = S.moves.filter(m => m.kind === 'opname' && m.res && ((credit && resLeft(m) > 0.5) || 'res:' + m.id === sel));
       return rs.length ? `<optgroup label="${T('Opnames van spaarrekening')}">${rs.map(m => o('res:' + m.id, `Opname ${dShort(fromIso(m.date))} · nog ${eur(Math.max(0, resLeft(m)))} van ${eur(m.amt)}`)).join('')}</optgroup>` : ''; })() +
     o('__kruis', 'Kruispost (eigen rekening)') + o('__ignore', 'Niet meetellen');
 }
@@ -1967,7 +2004,7 @@ function bankRow(t) {
     <div class="sp-sum">${t.parts.map(p => `<span><span translate="no">${p.target ? esc(T(targetName(p.target))) : `<i class="neg">${esc(T('Kies budget'))}</i>`}</span> ${eur(p.amt)}</span>`).join('')}</div>
     <div class="bsel"><button class="btn sp-open" data-act="split-open" data-id="${t.id}">Splitsing aanpassen</button><button class="sp-btn" data-act="bank-rename" data-id="${t.id}" aria-label="Andere naam">✎</button><select class="msel" data-bk="${t.id}" aria-label="Maand">${monthOptions(t.k)}</select><button class="ok-btn" data-act="bank-ok" data-id="${t.id}" aria-label="Akkoord, doorsturen"${t.parts.every(p => p.target) ? '' : ' disabled'}>✓</button></div></div>`;
   return `<div class="brow${t.changed ? ' chg' : ''}">${bankRowInfo(t)}
-    <div class="bsel"><select data-btx="${t.id}">${targetOptions(t.target, !t.target)}</select><select class="msel" data-bk="${t.id}" aria-label="Maand">${monthOptions(t.k)}</select><button class="sp-btn" data-act="bank-rename" data-id="${t.id}" aria-label="Andere naam">✎</button><button class="sp-btn" data-act="split-open" data-id="${t.id}" aria-label="Splitsen">⑂</button><button class="sp-btn" data-act="bank-kruis" data-id="${t.id}" aria-label="Kruispost">⇄</button><button class="ok-btn" data-act="bank-ok" data-id="${t.id}" aria-label="Akkoord, doorsturen"${t.target ? '' : ' disabled'}>✓</button></div></div>`;
+    <div class="bsel"><select data-btx="${t.id}">${targetOptions(t.target, !t.target, t.amt < 0)}</select><select class="msel" data-bk="${t.id}" aria-label="Maand">${monthOptions(t.k)}</select><button class="sp-btn" data-act="bank-rename" data-id="${t.id}" aria-label="Andere naam">✎</button><button class="sp-btn" data-act="split-open" data-id="${t.id}" aria-label="Splitsen">⑂</button><button class="sp-btn" data-act="bank-kruis" data-id="${t.id}" aria-label="Kruispost">⇄</button><button class="ok-btn" data-act="bank-ok" data-id="${t.id}" aria-label="Akkoord, doorsturen"${t.target ? '' : ' disabled'}>✓</button></div></div>`;
 }
 function bankDraft() {   // tussenstand steeds bewaren, zodat er nooit werk verloren gaat
   S.pending = { y: S.settings.year, items: BIMP.items, dup: BIMP.dup || 0, skipped: BIMP.skipped || 0 }; S.ownIbans = [...BIMP.own];
@@ -1985,6 +2022,7 @@ function sheetBankReview() {
       <button class="btn danger" data-act="bank-discard">Import weggooien</button>`, { kind: 'bankrev', closeLabel: 'Terug' });
   }
   if (SPED && SPED.ctx === 'imp') return openSheet('Bankexport inlezen', splitHtml(), { kind: 'bankrev', closeLabel: 'Annuleer' });
+  if (BIMP.ask) return sheetBankAsk();
   if (BIMP.sim) return sheetBankSim();
   const it = BIMP.items, todo = it.filter(t => !t.done), done = it.filter(t => t.done), grp = { check: [], learn: [] };
   // Elke transactie wordt beoordeeld. 'Geleerd' = ingedeeld op basis van eerdere keuzes (regels, terugkerend, kruisposten, splitsing);
@@ -1999,10 +2037,25 @@ function sheetBankReview() {
       (open ? `<div class="card tight">${list.map(k === 'done' ? drow : bankRow).join('')}</div>` : '');
   };
   const spend = sum(done.filter(t => t.target && t.target !== '__ignore' && !String(t.target).startsWith('line:') && t.amt > 0).map(t => t.amt));
+  const aRes = done.filter(t => t.auto === 'res'), aRule = done.filter(t => t.auto === 'rule');
+  const autoNote = aRes.length || aRule.length ? `<div class="card auto-note"><div class="lbl">Automatisch verwerkt</div>` +
+    aRes.map(t => { const mv = S.moves.find(x => 'res:' + x.id === t.target); return `<div class="an-line"><b>${eur2(-t.amt)}</b> ${T('binnen op {}').replace('{}', dShort(fromIso(t.date)))} → ${T('gekoppeld aan opname van {}').replace('{}', mv ? dShort(fromIso(mv.date)) : '')}</div>`; }).join('') +
+    (aRule.length ? `<div class="kv"><span>${T(aRule.length === 1 ? '1 vaste transactie doorgevoerd' : '{} vaste transacties doorgevoerd').replace('{}', aRule.length)}</span><b>${eur2(sum(aRule.map(t => Math.abs(t.amt))))}</b></div>` : '') +
+    `<p class="hint" style="margin:6px 0 0">Staan onder Afgehandeld; daar kun je ze terugzetten.</p></div>` : '';
   openSheet('Bankexport inlezen', `<p class="hint"><span>${it.length} nieuwe transacties</span>${BIMP.dup ? `<span> · ${BIMP.dup} al eerder ingelezen</span>` : ''}${BIMP.skipped ? `<span> · ${BIMP.skipped} buiten gekozen periode</span>` : ''}. <span>${todo.length ? `Nog ${todo.length} te beoordelen` : 'Alles beoordeeld'} · ${eur(spend)} naar je budgetten.</span></p>` +
-    sec('check', 'Controleren', grp.check, true, false) + sec('learn', 'Geleerd van eerdere keuzes', grp.learn, grp.check.length === 0, true) + sec('done', 'Afgehandeld', done, false, false) +
+    autoNote + sec('check', 'Controleren', grp.check, true, false) + sec('learn', 'Geleerd van eerdere keuzes', grp.learn, grp.check.length === 0, true) + sec('done', 'Afgehandeld', done, false, false) +
     `<p class="hint">Beoordeel elke transactie: kies een budget en een maand en tik op ✓. Alleen afgehandelde transacties worden opgeslagen; de rest blijft bewaard tot je verder gaat.</p>
     ${todo.length ? `<button class="btn primary" data-act="bank-later"${done.length ? '' : ' disabled'}>Opslaan · ${done.length} afgehandeld, ${todo.length} later</button>` : `<button class="btn primary" data-act="bank-do">Opslaan · alle ${done.length} transacties</button>`}`, { kind: 'bankrev', closeLabel: 'Annuleer' });
+}
+function sheetBankAsk() {
+  const t = BIMP.items.find(x => x.id === BIMP.ask); if (!t) { BIMP.ask = null; return sheetBankReview(); }
+  openSheet('Regel updaten?', `<div class="card"><div class="lbl" translate="no">${esc(t.desc)} · ${eur2(Math.abs(t.amt))}</div>
+    <div class="kv" style="margin-top:8px"><span>Voorspeld</span><b translate="no">${esc(T(targetName(t.pred)))}</b></div>
+    <div class="kv"><span>Jouw keuze</span><b translate="no">${esc(T(targetName(t.target)))}</b></div></div>
+    <p class="hint">Met een bijgewerkte regel deelt de app deze transactie de volgende keer zelf zo in.</p>
+    <label class="chk"><input type="checkbox" id="ask-auto"><span>${T('En voortaan automatisch doorvoeren (bij precies dit bedrag)')}</span></label>
+    <button class="btn primary" data-act="bank-ask" data-v="1">Ja, regel updaten</button>
+    <button class="btn" data-act="bank-ask" data-v="0">Alleen deze keer</button>`, { kind: 'bankrev', closeLabel: 'Terug' });
 }
 function sheetBankSim() {
   const { src, cands, pick } = BIMP.sim, t = BIMP.items.find(x => x.id === src), n = Object.values(pick).filter(Boolean).length, allOn = n === cands.length;
@@ -2015,14 +2068,20 @@ function sheetBankSim() {
 }
 function bankFix(t) {
   if (t.parts && t.parts.length <= 1) { if (!t.target && t.parts[0]) t.target = t.parts[0].target; delete t.parts; }
-  if (t.target && !validTarget(t.target)) { t.target = ''; if (t.how === 'regel') t.how = 'onzeker'; }
+  if (t.target && (!validTarget(t.target) || (t.target.startsWith('res:') && t.amt > 0))) { t.target = ''; if (t.how === 'regel') t.how = 'onzeker'; }
   if (t.parts) for (const p of t.parts) if (p.target && !validTarget(p.target)) p.target = '';
 }
 function bankOk(id) {
   const t = BIMP.items.find(x => x.id === id); if (!t) return; bankFix(t);
   if (!t.target || (t.parts && t.parts.some(p => !p.target))) return toast('Kies eerst een budget');
-  t.done = true; if (t.parts) { toast('Doorgestuurd'); return sheetBankReview(); } if (t.how === 'onzeker' || t.changed) { t.learn = true; if (t.how === 'onzeker') t.how = 'regel'; }
-  const cands = bankSimList(t).slice(0, 60);
+  t.done = true; if (t.parts) { toast('Doorgestuurd'); return sheetBankReview(); }
+  if (t.how === 'onzeker') { t.learn = true; t.how = 'regel'; }
+  else if (t.changed && t.pred && t.pred !== t.target && validTarget(t.pred)) { BIMP.scroll = $('#sheet-root .sheet')?.scrollTop || 0; BIMP.ask = t.id; return sheetBankReview(); }
+  else if (t.changed) t.learn = true;
+  bankAfterOk(t);
+}
+function bankAfterOk(t) {
+  const id = t.id, cands = bankSimList(t).slice(0, 60);
   if (!cands.length) { toast('Doorgestuurd'); return sheetBankReview(); }
   BIMP.scroll = $('#sheet-root .sheet')?.scrollTop || 0;
   BIMP.sim = { src: id, cands: cands.map(x => x.id), pick: Object.fromEntries(cands.map(x => [x.id, true])) };
@@ -2038,6 +2097,19 @@ function bankSimDone(apply) {
   BIMP.sim = null; sheetBankReview();
   const sh = $('#sheet-root .sheet'); if (sh) sh.scrollTop = BIMP.scroll || 0;
   toast(n ? `${n + 1} doorgestuurd` : 'Doorgestuurd');
+}
+// Automatisch doorvoeren: zelfde naam én precies hetzelfde bedrag → zonder vinkje opgeslagen
+const autoKey = t => { const k = bankKey(oName(t)); return k ? 'n:' + k : t.iban ? 'iban:' + t.iban : ''; };
+function autoFor(t) {
+  const a = S.autoRules && S.autoRules[autoKey(t)];
+  return a && Math.abs(a.amt - t.amt) <= 0.01 && validTarget(a.target) ? a : null;
+}
+function setAuto(t, on) {
+  const k = autoKey(t); if (!k) return 0; S.autoRules = S.autoRules || {};
+  if (!on) { delete S.autoRules[k]; return 0; }
+  S.autoRules[k] = { target: t.target, amt: r2(t.amt), name: t.desc }; learnRule(t, t.target);
+  let n = 0; if (BIMP) for (const x of BIMP.items) if (x !== t && !x.done && !x.parts && autoFor(x)) { x.target = t.target; x.how = 'regel'; x.done = true; x.auto = 'rule'; n++; }
+  return n;
 }
 function learnRule(t, target) {
   S.rules = S.rules || {};
@@ -2171,7 +2243,7 @@ function sheetTx(id) {
     ${t.o ? `<div class="kv"><span>Origineel</span><b translate="no" style="font-weight:400;text-align:right;max-width:65%">${esc(t.o.desc)} · ${dShort(fromIso(t.o.date))}</b></div>` : ''}</div>
     <label class="fld"><span>Naam</span><input id="tx-name" value="${esc(t.desc)}"></label>
     <label class="fld"><span>Datum</span><input type="date" id="tx-date" value="${t.date}"></label>
-    <div class="fld-row"><label class="fld"><span>Budget</span><select id="tx-target">${targetOptions(txTarget(t) || '', !txTarget(t))}</select></label>
+    <div class="fld-row"><label class="fld"><span>Budget</span><select id="tx-target">${targetOptions(txTarget(t) || '', !txTarget(t), t.amt < 0)}</select></label>
     <label class="fld" style="flex:0 0 96px"><span>Maand</span><select id="tx-k">${monthOptions(Math.max(0, Math.min(11, txK(t, periods(S.settings.year), S.settings.year))))}</select></label></div>
     ${grpSelect(txTarget(t) || '', 'tx:' + t.id, t.desc || t.cat)}
     ${k ? `<label class="chk"><input type="checkbox" id="tx-learn"> <span>Altijd zo indelen voor ‘<span translate="no">${esc(k)}</span>’</span></label>` : ''}
@@ -2561,6 +2633,9 @@ const ACT = {
       <label class="fld"><span>Naam in de app</span><input id="rn-name" value="${esc(t.desc)}" maxlength="100" autocomplete="off"></label>
       ${same ? `<label class="chk"><input type="checkbox" id="rn-all" checked><span>${T(same === 1 ? 'Ook voor 1 andere transactie met deze naam' : 'Ook voor {} andere transacties met deze naam').replace('{}', same)}</span></label>` : ''}
       <label class="chk"><input type="checkbox" id="rn-keep"${had || !t.o ? ' checked' : ''}><span>${T('Onthouden voor volgende imports')}</span></label>
+      <h2>Automatisch doorvoeren</h2>
+      <label class="chk"><input type="checkbox" id="rn-auto"${S.autoRules && S.autoRules[autoKey(t)] ? ' checked' : ''}${t.target && !t.parts ? '' : ' disabled'}><span>${T('Transacties met deze naam en precies dit bedrag ({}) voortaan zonder vinkje doorvoeren').replace('{}', eur2(Math.abs(t.amt)))}</span></label>
+      ${t.target && !t.parts ? '' : `<p class="hint">Kies eerst een budget.</p>`}
       <p class="hint">Leeg laten zet de oorspronkelijke naam terug.</p>
       <button class="btn primary" data-act="bank-rename-save" data-id="${t.id}">Opslaan</button><button class="btn" data-act="bank-rename-back">Terug</button>`, { kind: 'bank-rename' });
   },
@@ -2572,8 +2647,12 @@ const ACT = {
     set(t); if ($('#rn-all')?.checked) for (const x of BIMP.items) if (x !== t && !x.done && normTxt(oName(x)) === nk) set(x);
     S.aliases = S.aliases || {};
     if (back || !$('#rn-keep')?.checked) delete S.aliases[nk]; else S.aliases[nk] = name;
+    const au = $('#rn-auto'), wasAuto = !!(S.autoRules && S.autoRules[autoKey(t)]);
+    if (au && !au.disabled && au.checked !== wasAuto) {
+      if (au.checked) { t.done = true; t.auto = 'rule'; setAuto(t, true); } else setAuto(t, false);
+    }
     if (typeof bankDraft === 'function') bankDraft();
-    save(); sheetBankReview(); toast(back ? 'Oorspronkelijke naam terug' : 'Naam aangepast');
+    save(); sheetBankReview(); toast(au && au.checked !== wasAuto ? (au.checked ? 'Automatisch doorvoeren aan' : 'Automatisch doorvoeren uit') : back ? 'Oorspronkelijke naam terug' : 'Naam aangepast');
   },
   'split-open': el => { const t = BIMP.items.find(x => x.id === el.dataset.id); if (!t) return;
     openSplit('imp', t, t.parts ? t.parts.map(p => ({ ...p })) : [{ target: t.target, amt: r2(Math.abs(t.amt)) }, { target: '', amt: 0 }]); },
@@ -2589,7 +2668,20 @@ const ACT = {
   'bank-sim-all': () => { const p = BIMP.sim.pick, on = !Object.values(p).every(Boolean); for (const k in p) p[k] = on; sheetBankSim(); },
   'bank-from-do': () => { const v = val('#bank-from'); if (v) BPRE.from = v; bankClassify(BPRE.fresh.filter(t => t.date >= BPRE.from && t.date <= BPRE.y1)); },
   'bank-ok': el => bankOk(el.dataset.id),
-  'bank-undo': el => { const t = BIMP.items.find(x => x.id === el.dataset.id); if (t) t.done = false; sheetBankReview(); },
+  'sheet-auto': () => {
+    const A = Object.entries(S.autoRules || {});
+    openSheet('Automatisch doorvoeren', `<p class="hint">Transacties met deze naam en precies dit bedrag worden bij de import zonder vinkje opgeslagen. Aanzetten doe je in de import met ✎.</p>
+      <div class="card tight">${A.length ? A.map(([k, a]) => `<div class="list-btn plain"><span translate="no">${esc(a.name || k.replace(/^n:|^iban:/, ''))}<small class="paid">${esc(T(targetName(a.target)))}</small></span><span class="r">${eur2(Math.abs(a.amt))} <button class="link neg" data-act="auto-del" data-k="${esc(k)}">${T('Uit')}</button></span></div>`).join('') : '<div class="empty">Nog niets ingesteld</div>'}</div>`);
+  },
+  'auto-del': el => { if (S.autoRules) delete S.autoRules[el.dataset.k]; save(); ACT['sheet-auto'](); render(); toast('Automatisch doorvoeren uit'); },
+  'bank-undo': el => { const t = BIMP.items.find(x => x.id === el.dataset.id); if (t) { t.done = false; delete t.auto; } sheetBankReview(); },
+  'bank-ask': el => {
+    const t = BIMP.items.find(x => x.id === BIMP.ask); BIMP.ask = null; if (!t) return sheetBankReview();
+    const yes = el.dataset.v === '1'; t.learn = yes; let n = 0;
+    if (yes) { learnRule(t, t.target); if ($('#ask-auto')?.checked) n = setAuto(t, true); save(); }
+    if (n) toast(T('Regel bijgewerkt · {} ook automatisch doorgevoerd').replace('{}', n)); else if (yes) toast('Regel bijgewerkt');
+    bankAfterOk(t);
+  },
   'bank-ok-all': el => { const k = el.dataset.k; for (const t of BIMP.items) if (!t.done && t.target && (!t.parts || t.parts.every(p => p.target)) && t.grp === k) t.done = true; sheetBankReview(); toast('Doorgestuurd'); },
   'bank-sim-do': () => bankSimDone(true),
   'bank-sim-skip': () => bankSimDone(false),
@@ -2639,7 +2731,7 @@ const ACT = {
   'detail-scope': el => { const d = ui.detail; if (d) sheetBudgetDetail(d.kind, d.id, el.dataset.k === '' ? null : +el.dataset.k); },
   'line-detail': el => sheetBudgetDetail(el.dataset.kind || 'line', el.dataset.id, +el.dataset.k),
   'save-tx': el => {
-    const t = S.tx.find(x => x.id === el.dataset.id); if (!t) return; const v = val('#tx-target'); if (!v) return toast('Kies een budget');
+    const t = S.tx.find(x => x.id === el.dataset.id); if (!t) return; const v = val('#tx-target'); if (!v) return toast('Kies een budget'); if (v.startsWith('res:') && t.amt > 0) return toast('Een uitgave kun je niet aan een opname koppelen');
     const name = val('#tx-name').trim(), d = val('#tx-date');
     if (!d || !fromIso(d)) return toast('Kies een datum');
     if ((name && name !== t.desc) || d !== t.date) { if (!t.o) t.o = { desc: t.desc, date: t.date }; t.desc = name || t.desc; t.date = d; }
@@ -2725,6 +2817,7 @@ const ACT = {
   'pot-down': el => { const i = S.savPots.findIndex(p => p.id === el.dataset.id); if (i >= 0 && i < S.savPots.length - 1) { [S.savPots[i + 1], S.savPots[i]] = [S.savPots[i], S.savPots[i + 1]]; save(); render(); sheetPots(); } },
   'sheet-sort': () => openSheet('Sorteren', `<div class="card tight">${SORT_OPTS.map(([k, n]) =>
     `<button class="list-btn plain lang-opt" data-act="sort" data-s="${k}"><span>${n}</span><span class="r">${(S.settings.sort || 'groot') === k ? '✓' : ''}</span></button>`).join('')}</div>`),
+  theme: el => { S.settings.theme = el.dataset.v; applyTheme(); save(); render(); },
   'sheet-lang': () => openSheet('Taal kiezen', `<div class="card tight">${[['nl', 'Nederlands'], ['en', 'English']].map(([l, n]) =>
     `<button class="list-btn plain lang-opt" data-act="lang" data-l="${l}"><span translate="no">${n}</span><span class="r">${(S.settings.lang || 'nl') === l ? '✓' : ''}</span></button>`).join('')}</div>`),
   lang: el => { closeSheet(); S.settings.lang = el.dataset.l; setLangFormats(S.settings.lang); document.documentElement.lang = S.settings.lang; save(); render(); },
