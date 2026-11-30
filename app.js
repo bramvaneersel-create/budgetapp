@@ -1880,13 +1880,25 @@ function onBankRows(rows) {
   // dubbele overslaan (ook als je overlappende periodes inleest)
   const key = t => `${t.o ? t.o.date : t.date}|${t.amt}|${t.o ? t.o.desc : t.desc}|${t.memo}`, have = {}, seen = {};
   for (const t of S.tx) if (t.src === 'bank' && !(t.gid && t.pi)) { const k = t.pk || key(t); have[k] = (have[k] || 0) + 1; }   // gesplitst = één transactie
-  for (const k of S.txGone || []) have[k] = (have[k] || 0) + 1;  // bewust verwijderde transacties niet opnieuw inlezen
+  const goneN = {}; for (const k of S.txGone || []) goneN[k] = (goneN[k] || 0) + 1;  // eerder bewust verwijderd: eerst vragen
   for (const t of (S.pending && S.pending.items) || []) { const k = key(t); have[k] = (have[k] || 0) + 1; }  // nog te bekijken (later afmaken)
-  const nb = trainNB(), fresh = [], P = periods(S.settings.year); let dup = 0;
-  for (const t of items) { const k = key(t); seen[k] = (seen[k] || 0) + 1; if (seen[k] <= (have[k] || 0)) { dup++; continue; } fresh.push(t); }
+  const nb = trainNB(), fresh = [], gone = []; let dup = 0;
+  for (const t of items) { const k = key(t); seen[k] = (seen[k] || 0) + 1; if (seen[k] <= (have[k] || 0)) { dup++; continue; } if (seen[k] - (have[k] || 0) <= (goneN[k] || 0)) { t.goneKey = k; gone.push(t); continue; } fresh.push(t); }
+  const go = { fresh, dup, own, nb, rows };
+  if (gone.length) { BGONE = { ...go, gone, pick: {} }; return sheetBankGone(); }
+  bankAfterDedupe(go);
+}
+let BGONE = null;
+function sheetBankGone() {
+  const g = BGONE.gone;
+  openSheet('Eerder verwijderd', `<p class="hint">${T(g.length === 1 ? 'Deze transactie had je eerder verwijderd. Vink aan wat je toch opnieuw wilt inlezen.' : 'Deze {} transacties had je eerder verwijderd. Vink aan wat je toch opnieuw wilt inlezen.').replace('{}', g.length)}</p>
+    <div class="card tight">${g.map((t, i) => `<label class="txr grp-pick"><input type="checkbox" data-gone="${i}"${BGONE.pick[i] ? ' checked' : ''}><span class="t"><b translate="no">${esc(t.desc)}</b><span>${dShort(fromIso(t.date))} ${t.date.slice(0, 4)}</span></span><span class="a ${t.amt < 0 ? 'pos' : ''}">${t.amt < 0 ? '+' + eur2(-t.amt) : eur2(t.amt)}</span></label>`).join('')}</div>
+    <button class="btn primary" data-act="bank-gone-go">Verder</button>`, { kind: 'bankgone' });
+}
+function bankAfterDedupe({ fresh, dup, own, nb, rows }) {
   if (!fresh.length) { if (S.pending && S.pending.items.length) return bankResume(); return toast('Geen nieuwe transacties — alles was al ingelezen'); }
   // Periode kiezen: alleen het budgetjaar, en niet de periode die al via Dyme is ingelezen (anders dubbel)
-  const y = S.settings.year, y0 = `${y}-01-01`, y1 = `${y}-12-31`;
+  const y = S.settings.year, y0 = `${y}-01-01`, y1 = `${y}-12-31`, P = periods(y);
   const dy = S.tx.filter(x => x.src !== 'bank' && x.src !== 'hand' && x.date >= y0 && x.date <= y1).map(x => x.date).sort().pop();
   const def = dy ? iso(addDays(fromIso(dy), 1)) : y0;
   fresh.sort((a, b) => a.date.localeCompare(b.date));
@@ -2674,6 +2686,12 @@ const ACT = {
       <div class="card tight">${A.length ? A.map(([k, a]) => `<div class="list-btn plain"><span translate="no">${esc(a.name || k.replace(/^n:|^iban:/, ''))}<small class="paid">${esc(T(targetName(a.target)))}</small></span><span class="r">${eur2(Math.abs(a.amt))} <button class="link neg" data-act="auto-del" data-k="${esc(k)}">${T('Uit')}</button></span></div>`).join('') : '<div class="empty">Nog niets ingesteld</div>'}</div>`);
   },
   'auto-del': el => { if (S.autoRules) delete S.autoRules[el.dataset.k]; save(); ACT['sheet-auto'](); render(); toast('Automatisch doorvoeren uit'); },
+  'bank-gone-go': () => {
+    if (!BGONE) return closeSheet();
+    const g = BGONE.gone.filter((t, i) => $(`[data-gone="${i}"]`)?.checked);
+    for (const t of g) { const i = S.txGone.indexOf(t.goneKey); if (i >= 0) S.txGone.splice(i, 1); delete t.goneKey; BGONE.fresh.push(t); }
+    BGONE.dup += BGONE.gone.length - g.length; const go = BGONE; BGONE = null; save(); bankAfterDedupe(go);
+  },
   'bank-undo': el => { const t = BIMP.items.find(x => x.id === el.dataset.id); if (t) { t.done = false; delete t.auto; } sheetBankReview(); },
   'bank-ask': el => {
     const t = BIMP.items.find(x => x.id === BIMP.ask); BIMP.ask = null; if (!t) return sheetBankReview();
