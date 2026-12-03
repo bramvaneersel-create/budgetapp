@@ -780,6 +780,29 @@ function resHtml() {
     <div class="sub" style="margin-bottom:10px">De opname van ${eur2(m.amt)} op ${dLong(fromIso(m.date))}${m.note ? ` (<span translate="no">${esc(m.note)}</span>)` : ''} staat na een week nog niet in je ingelezen transacties. Verwijderen of handhaven?</div>
     <div class="two-btn" style="margin:0"><button class="btn" data-act="res-del" data-id="${m.id}">Verwijderen</button><button class="btn primary" data-act="res-keep" data-id="${m.id}">Handhaven</button></div></div>`).join('');
 }
+/* Budget verwijderd → de transacties van dit jaar die erop stonden gaan terug naar het importscherm (Controleren),
+   zodat je ze opnieuw kunt indelen. Losse uitgaven (met de hand) gaan naar Overig. Regels naar dit budget vervallen. */
+function requeueTarget(tg) {
+  const y = S.settings.year, inYear = t => (t.ky != null ? t.ky : +t.date.slice(0, 4)) === y, back = [];
+  if (S.pending && S.pending.y !== y && S.pending.items.length) {   // openstaande import van een ander jaar: niet mengen
+    for (const t of S.tx) if (txTarget(t) === tg && inYear(t)) { t.bud = '__uit'; txMove(t); }
+    toast('Transacties staan nu onder Overig'); return 0;
+  }
+  for (const t of [...S.tx]) {
+    if (txTarget(t) !== tg || !inYear(t)) continue;
+    if (t.src !== 'bank') { t.bud = '__uit'; txMove(t); continue; }
+    S.tx = S.tx.filter(x => x !== t); S.moves = S.moves.filter(m => m.txId !== t.id);
+    const { bud, gid, pi, ...rest } = t;
+    back.push({ ...rest, id: uid(), target: '', how: 'onzeker', why: 'budget verwijderd', grp: 'check', done: false, pred: '' });
+  }
+  for (const [k, v] of Object.entries(S.rules || {})) if (v === tg) delete S.rules[k];
+  for (const [k, v] of Object.entries(S.catMap || {})) if (v === tg) delete S.catMap[k];
+  for (const [k, v] of Object.entries(S.autoRules || {})) if (v.target === tg) delete S.autoRules[k];
+  for (const r of Object.values(S.splitRules || {})) { for (const x of r.rows || []) if (x.target === tg) x.target = ''; if (r.rest === tg) r.rest = ''; }
+  if (back.length) S.pending = { y, items: [...back, ...((S.pending && S.pending.items) || [])], dup: S.pending ? S.pending.dup || 0 : 0, skipped: S.pending ? S.pending.skipped || 0 : 0 };
+  return back.length;
+}
+function afterDelete(n) { save(); closeSheet(); render(); if (n) toast(T(n === 1 ? '1 transactie staat weer in het importscherm' : '{} transacties staan weer in het importscherm').replace('{}', n)); }
 const pendN = () => S.pending && S.pending.items ? S.pending.items.filter(t => !t.done).length : 0;
 const pendingHtml = () => S.pending && S.pending.items.length && !BIMP ? `<div class="banner"><span>Nog ${pendN()} transacties te bekijken</span><button data-act="bank-resume">Verder</button></div>` : '';
 function renderDash(m) {
@@ -906,14 +929,17 @@ function renderBudget(m) {
     const kb = ui.perK != null ? ui.perK : k, pb = m.P[kb];
     const mbS = kb === k ? mb : S.dyme.map(d => { const sp = m.sp[kb]?.[d.id] || 0, dl = +d.doel[kb] || 0, gr = +d.grens[kb] || dl; return { d, sp, dl, gr }; });
     const budS = sum(mbS.map(x => x.dl - x.sp));
+    const tdy = today(), daysLeft = kb === k ? Math.max(1, dayDiff(tdy, pb.end) + 1) : kb > k ? dayDiff(pb.start, pb.end) + 1 : 0;
+    // dagbedrag: wat je per dag nog kunt uitgeven tot het einde van de periode
+    const dayRate = rest => { if (!daysLeft || rest <= 0) return ''; const v = rest / daysLeft; return `<span class="mb-day">${v < 10 ? eur2(v) : eur(v)} ${T('per dag')}</span>`; };
     h += `<div class="card"><div class="row"><div class="lbl">Maandbudgetten · ${dShort(pb.start)} – ${dShort(pb.end)}</div>
       <label class="per-pick" aria-label="Andere maand"><span>${MON[kb]}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg><select data-perk="1">${MONF.map((n, i) => `<option value="${i}"${i === kb ? ' selected' : ''}>${n}${i === k ? ' (nu)' : ''}</option>`).join('')}</select></label></div>
       <div class="big ${budS >= 0 ? 'pos' : 'neg'}" style="margin:6px 0 2px">${eurS(budS)}</div>
       <div class="sub" style="margin-bottom:6px">${eur(sum(mbS.map(x => x.sp)))} uitgegeven van ${eur(sum(mbS.map(x => x.dl)))}</div>
-      ${mbS.map(x => `<button class="mb-row" data-act="line-detail" data-kind="dyme" data-id="${x.d.id}" data-k="${kb}">
+      <div class="mb-list" data-reorder="dyme">${mbS.map(x => `<button class="mb-row" data-act="line-detail" data-kind="dyme" data-id="${x.d.id}" data-k="${kb}">
         <span class="mb-top"><span class="n">${esc(x.d.name)}</span><span class="v"><b>${eur(x.sp)}</b> <small class="sub">/ ${eur(x.dl)}</small></span><span class="chev">›</span></span>
         ${bar(Math.max(0, x.sp), x.dl, x.gr)}
-        <span class="mb-sub ${x.dl - x.sp >= 0 ? '' : 'neg'}">${x.dl - x.sp >= 0 ? `nog ${eur(x.dl - x.sp)}` : `${eur(x.sp - x.dl)} te veel${yearHint(m, x.d, kb)}`}</span></button>`).join('')}</div>`;
+        <span class="mb-foot"><span class="mb-sub ${x.dl - x.sp >= 0 ? '' : 'neg'}">${x.dl - x.sp >= 0 ? `nog ${eur(x.dl - x.sp)}` : `${eur(x.sp - x.dl)} te veel${yearHint(m, x.d, kb)}`}</span>${dayRate(x.dl - x.sp)}</span></button>`).join('')}</div></div>`;
     h += overigHtml(m, kb);
     const ovK = pre ? 0 : sum(S.tx.filter(t => txTarget(t) === '__uit' && txK(t, m.P, m.y) === k).map(t => t.amt));
     h += `<div class="card"><div class="lbl" style="margin-bottom:6px">Spaarrekening na deze periode</div>
@@ -1473,15 +1499,15 @@ function sheetDyme(id) {
     ${id ? `<button class="btn danger" data-act="del-dyme" data-id="${d.id}">Verwijderen</button>` : ''}`);
 }
 function sheetPot(id) {
-  const p = S.pots.find(x => x.id === id) || { id: '', name: '', doel: 0, grens: 0, acct: 'spaar', vrij: true };
+  const p = S.pots.find(x => x.id === id) || { id: '', name: '', doel: 0, grens: 0, acct: 'lopend', vrij: true };
   const kas = p.sys === 'kas';
   openSheet(id ? p.name : 'Nieuw jaarbudget', `
     <label class="fld"><span>Naam</span><input id="p-name" value="${esc(p.name)}" maxlength="40"${kas ? ' disabled' : ''}></label>
     ${kas ? `<p class="hint">Kasverschil ontstaat vanzelf wanneer je het echte saldo van je spaarrekening invoert.</p>` : `
     <div class="fld-row"><label class="fld"><span>Doel per jaar</span><input id="p-doel" inputmode="decimal" value="${+p.doel ? numIn(p.doel) : ''}"></label>
     <label class="fld"><span>Grens per jaar</span><input id="p-grens" inputmode="decimal" value="${+p.grens ? numIn(p.grens) : ''}"></label></div>
-    <label class="fld"><span>Betaald van</span><select id="p-acct"><option value="spaar"${p.acct === 'spaar' ? ' selected' : ''}>Spaarrekening</option><option value="lopend"${p.acct === 'lopend' ? ' selected' : ''}>Lopende rekening</option></select></label>
-    <label class="fld"><span>Hoort bij vrije ruimte</span><select id="p-vrij"><option value="1"${p.vrij ? ' selected' : ''}>Ja — jaarbudget binnen je € per maand</option><option value="0"${!p.vrij ? ' selected' : ''}>Nee — aparte spaarpost</option></select></label>
+    ${!p.id ? '' : `<label class="fld"><span>Betaald van</span><select id="p-acct"><option value="spaar"${p.acct === 'spaar' ? ' selected' : ''}>Spaarrekening</option><option value="lopend"${p.acct === 'lopend' ? ' selected' : ''}>Lopende rekening</option></select></label>
+    <label class="fld"><span>Hoort bij vrije ruimte</span><select id="p-vrij"><option value="1"${p.vrij ? ' selected' : ''}>Ja — jaarbudget binnen je € per maand</option><option value="0"${!p.vrij ? ' selected' : ''}>Nee — aparte spaarpost</option></select></label>`}
     <p class="hint">Met een doel telt het resterende bedrag mee in de prognose: verspreid over het jaar bij de vrije ruimte, in December bij een aparte spaarpost (zoals Huis). Laat leeg om alleen bij te houden.</p>
     <button class="btn primary" data-act="save-pot" data-id="${p.id}">Opslaan</button>
     ${id ? `<button class="btn danger" data-act="del-pot" data-id="${p.id}">Verwijderen</button>` : ''}`}`);
@@ -2857,7 +2883,7 @@ const ACT = {
     if (l) Object.assign(l, data); else S.lines.push({ id: uid(), ...data });
     save(); closeSheet(); render(); toast('Opgeslagen');
   },
-  'del-line': el => { S.lines = S.lines.filter(l => l.id !== el.dataset.id); save(); closeSheet(); render(); },
+  'del-line': el => { const id = el.dataset.id; S.lines = S.lines.filter(l => l.id !== id); afterDelete(requeueTarget('line:' + id)); },
   'edit-dyme': el => sheetDyme(el.dataset.id),
   'edit-extra': el => sheetExtra(el.dataset.id, el.dataset.kind),
   'save-extra': el => {
@@ -2883,19 +2909,19 @@ const ACT = {
     if (d) Object.assign(d, { name, doel, grens }); else S.dyme.push({ id: uid(), name, doel, grens, cats: [] });
     save(); closeSheet(); render(); toast('Opgeslagen');
   },
-  'del-dyme': el => { S.dyme = S.dyme.filter(d => d.id !== el.dataset.id); save(); closeSheet(); render(); },
+  'del-dyme': el => { const id = el.dataset.id; S.dyme = S.dyme.filter(d => d.id !== id); afterDelete(requeueTarget(id)); },
   'edit-pot': el => sheetPot(el.dataset.id),
   'save-pot': el => {
     const name = val('#p-name').trim(); if (!name) return toast('Vul een naam in');
     const d = parseNum(val('#p-doel')), g = parseNum(val('#p-grens')), doel = isNaN(d) ? 0 : Math.abs(d);
-    const data = { name, doel, grens: isNaN(g) ? doel : Math.max(doel, Math.abs(g)), acct: val('#p-acct'), vrij: val('#p-vrij') === '1' };
+    const data = { name, doel, grens: isNaN(g) ? doel : Math.max(doel, Math.abs(g)), acct: $('#p-acct') ? val('#p-acct') : 'lopend', vrij: $('#p-vrij') ? val('#p-vrij') === '1' : true };
     const p = S.pots.find(x => x.id === el.dataset.id);
     if (p) Object.assign(p, data); else S.pots.splice(S.pots.length - 1, 0, { id: uid(), ...data });
     save(); closeSheet(); render(); toast('Opgeslagen');
   },
   'del-pot': el => {
-    if (S.moves.some(m => m.pot === el.dataset.id)) return toast('Er staan nog mutaties op deze post');
-    S.pots = S.pots.filter(p => p.id !== el.dataset.id); save(); closeSheet(); render();
+    const id = el.dataset.id; if (S.moves.some(m => m.pot === id && !m.txId)) return toast('Er staan nog mutaties op deze post');
+    S.pots = S.pots.filter(p => p.id !== id); afterDelete(requeueTarget('pot:' + id));
   },
   'sheet-catmap': () => sheetCatmap(),
   'save-catmap': () => { $$('[data-map]').forEach(s => { if (s.value) S.catMap[s.dataset.map] = s.value; else delete S.catMap[s.dataset.map]; }); save(); closeSheet(); render(); toast('Koppelingen opgeslagen'); },
@@ -2947,7 +2973,37 @@ const ACT = {
 };
 function updateGridTotal(g) { const t = $(`#grid-total-${g}`); if (t) t.textContent = eur(sum(gridVals(g))); const j = $(`#d-${g}-j`); if (j && (g === 'doel' || g === 'grens') && document.activeElement !== j) j.value = numIn(sum(gridVals(g))); }
 
+// Volgorde van maandbudgetten aanpassen: ingedrukt houden (± 0,4 s) en slepen
+let DRAG = null, dragEnd = 0;
+document.addEventListener('touchstart', e => {
+  const row = e.target.closest('[data-reorder] > .mb-row'); if (!row || e.touches.length > 1) return;
+  const y0 = e.touches[0].clientY, x0 = e.touches[0].clientX;
+  DRAG = { row, list: row.parentElement, y0, x0, on: false, timer: setTimeout(() => {
+    if (!DRAG) return; DRAG.on = true; DRAG.last = DRAG.y0; DRAG.off = 0;
+    row.classList.add('dragging'); DRAG.list.classList.add('reordering'); try { navigator.vibrate && navigator.vibrate(10); } catch (er) {}
+  }, 420) };
+}, { passive: true });
+document.addEventListener('touchmove', e => {
+  if (!DRAG) return; const t = e.touches[0];
+  if (!DRAG.on) { if (Math.abs(t.clientY - DRAG.y0) > 8 || Math.abs(t.clientX - DRAG.x0) > 8) { clearTimeout(DRAG.timer); DRAG = null; } return; }
+  e.preventDefault();
+  const { row, list } = DRAG; DRAG.off += t.clientY - DRAG.last; DRAG.last = t.clientY;
+  const prev = row.previousElementSibling, next = row.nextElementSibling;
+  if (next && DRAG.off > next.offsetHeight / 2) { const h = next.offsetHeight; list.insertBefore(next, row); DRAG.off -= h; }
+  else if (prev && DRAG.off < -prev.offsetHeight / 2) { const h = prev.offsetHeight; list.insertBefore(row, prev); DRAG.off += h; }
+  row.style.transform = `translateY(${DRAG.off}px) scale(1.02)`;
+}, { passive: false });
+const dragStop = () => {
+  if (!DRAG) return; clearTimeout(DRAG.timer); const d = DRAG; DRAG = null; if (!d.on) return;
+  dragEnd = Date.now(); d.row.classList.remove('dragging'); d.row.style.transform = ''; d.list.classList.remove('reordering');
+  const ids = [...d.list.children].map(r => r.dataset.id), pos = id => ids.indexOf(id);
+  if (d.list.dataset.reorder === 'dyme') { S.dyme.sort((a, b) => pos(a.id) - pos(b.id)); save(); render(); }
+};
+document.addEventListener('touchend', dragStop); document.addEventListener('touchcancel', dragStop);
+document.addEventListener('contextmenu', e => { if (e.target.closest('[data-reorder]')) e.preventDefault(); });
+document.addEventListener('gesturestart', e => e.preventDefault());   // geen knijp-zoom
 document.addEventListener('click', e => {
+  if (Date.now() - dragEnd < 400) { e.preventDefault(); return; }   // na slepen geen klik
   const el = e.target.closest('[data-act]'); if (!el || el.disabled) return;
   const f = ACT[el.dataset.act]; if (f) { e.preventDefault(); f(el, e); }
 });
