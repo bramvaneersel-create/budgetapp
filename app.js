@@ -18,6 +18,8 @@ function setLangFormats(l) {
   nf2 = new Intl.NumberFormat(L.loc, {style:'currency', currency:'EUR', minimumFractionDigits:2, maximumFractionDigits:2});
 }
 setLangFormats('nl');
+const INV_RE = /beleg|invest|aandel|\basn\b|etf|pensioen|crypto|trade ?republic|degiro|meesman|brand new day/i;
+const isInv = l => l.type === 'overboeking' && (l.inv != null ? !!l.inv : INV_RE.test(l.name));
 const LTYPES = [['inkomen','Inkomen'],['vast','Vaste lasten'],['sparen','Naar spaarrekening'],['overboeking','Overboeking']];
 const eur = v => nf0.format(Math.round(v) || 0);
 const eur2 = v => nf2.format(v || 0);
@@ -986,15 +988,18 @@ function renderBudget(m) {
     if (wd) return `<small class="paid diff">gepland ${eur(plan)} · ${eur(wd)} weer opgenomen</small>`;
     if (a == null) return ''; const ok = Math.abs(a - plan) <= Math.max(1, plan * 0.01);
     return `<small class="paid ${ok ? 'ok' : 'diff'}">${l.type === 'inkomen' ? 'ontvangen' : 'betaald'} ${eur(a)}${ok ? ' ✓' : ''}</small>`; };
-  const rows = (t, sign) => S.lines.filter(l => l.type === t).map(l => `<button class="list-btn sub-row" data-act="line-detail" data-kind="line" data-id="${l.id}" data-k="${pm}"><span>${esc(l.name)}${l.rest ? '<span class="tag">rest</span>' : ''}${paid(l)}</span><span class="r${amtOf(l) < 0 ? ' neg' : ''}">${sign}${eur(amtOf(l))}</span></button>`).join('');
-  const grp = (t, label) => S.lines.some(l => l.type === t) ? `<div class="list-btn plain grp"><span>${label}</span><span class="r">−${eur(pt[t][pm])}</span></div>` + rows(t, '') : '';
+  const rows = (t, sign, f = () => true) => `<div data-reorder="lines">` + S.lines.filter(l => l.type === t && f(l)).map(l => `<button class="list-btn sub-row" data-act="line-detail" data-kind="line" data-id="${l.id}" data-k="${pm}"><span>${esc(l.name)}${l.rest ? '<span class="tag">rest</span>' : ''}${paid(l)}</span><span class="r${amtOf(l) < 0 ? ' neg' : ''}">${sign}${eur(amtOf(l))}</span></button>`).join('') + `</div>`;
+  const grp = (t, label, f = () => true) => { const ls = S.lines.filter(l => l.type === t && f(l)); if (!ls.length) return '';
+    const tot = t === 'overboeking' ? sum(ls.map(amtOf)) : pt[t][pm];
+    return `<div class="list-btn plain grp"><span>${label}</span><span class="r">−${eur(tot)}</span></div>` + rows(t, '', f); };
+  const invTot = sum(S.lines.filter(isInv).map(amtOf)), overExp = pt.overboeking[pm] - invTot;
   const ex = S.extraInc.filter(e => e.k === pm);
   // maand- en jaarbudgetten die je van je lopende rekening betaalt: krijgen ook een plek, zodat inkomsten = uitgaven
   const keep = pl.keepM[pm], ddM = pl.dd[pm], potM = r2(keep - ddM);
   const spM = past || isCur ? sum(S.dyme.map(d => m.sp[pm]?.[d.id] || 0)) : null;
   const budRow = `<div class="list-btn plain grp"><span>Budgetten${spM != null ? `<small class="paid">${eur(spM)} uitgegeven aan maandbudgetten</small>` : ''}</span><span class="r">−${eur(keep)}</span></div>` +
     (potM > 0.5 ? `<div class="list-btn plain sub-row"><span>Maandbudgetten</span><span class="r">${eur(ddM)}</span></div><div class="list-btn plain sub-row"><span>Jaarbudgetten (deel per maand)</span><span class="r">${eur(potM)}</span></div>` : '');
-  const uitTot = pt.vast[pm] + pt.overboeking[pm] + pt.sparen[pm] + pl.ovUit[pm] + keep;
+  const uitTot = pt.vast[pm] + overExp + pl.ovUit[pm] + keep, savTot = pt.sparen[pm] + invTot;
   const exU = S.extraUit.filter(e => e.k === pm), txU = S.tx.filter(x => txTarget(x) === '__uit' && txK(x, m.P, m.y) === pm);
   // automatisch: uitgaven van spaarposten (bijv. Belegging/Capex) en gekochte beleggingen in deze maand
   const autoU = S.moves.filter(x => { if (!(x.kind === 'koop' || (x.kind === 'uitgave' && S.pots.some(p => p.id === x.pot && !p.vrij && !p.sys)))) return false;
@@ -1009,14 +1014,16 @@ function renderBudget(m) {
     `<button class="list-btn sub-row add-row" data-act="edit-extra" data-kind="uit" data-id=""><span>+ Overige uitgaven toevoegen</span><span class="r"></span></button>`);
   const onder = pt.vrij[pm] - pl.dd[pm] - pl.lopDoel / 12;
   h += `<h2>Maandplan</h2><div id="plan-swipe"><div class="month-chips">${MON.map((n, i) => `<button data-act="plan-month" data-k="${i}" class="${i === pm ? 'on' : ''}">${n}</button>`).join('')}</div>
-    <div class="section-head in"><span>Inkomsten ${MONF[pm]}${past ? ' <small class="tag">werkelijk</small>' : ''}</span><b>+${eur(pt.inkomen[pm])}</b></div>
+    <div class="section-head in"><button class="ana-btn" data-act="ana" data-s="in">Inkomsten ${MONF[pm]} <i>›</i></button><span class="sh-tag">${past ? ' <small class="tag">werkelijk</small>' : ''}</span><b>+${eur(pt.inkomen[pm])}</b></div>
     <div class="card tight">${rows('inkomen', '')}
       <button class="list-btn grp ex-toggle" data-act="extra-toggle"><span>Overige inkomsten <span class="chev">${ui.extraOpen ? '▾' : '▸'}</span></span><span class="r">${eur(pl.extra[pm])}</span></button>
       ${!ui.extraOpen ? '' : ex.map(e => `<button class="list-btn sub-row" data-act="edit-extra" data-id="${e.id}"><span>${esc(e.name)}</span><span class="r">${eur(e.amt)}</span></button>`).join('')}
       ${!ui.extraOpen ? '' : S.tx.filter(x => x.bud === '__extra' && txK(x, m.P, m.y) === pm).map(x => `<button class="list-btn sub-row" data-act="edit-tx" data-id="${x.id}"><span><span translate="no">${esc(x.desc)}</span><small class="paid">${dShort(fromIso(x.date))}${userNote(x) ? ` · <span translate="no">“${esc(userNote(x))}”</span>` : ''}</small></span><span class="r">${eur2(-x.amt)}</span></button>`).join('')}
       ${ui.extraOpen ? `<button class="list-btn sub-row add-row" data-act="edit-extra" data-id=""><span>+ Overige inkomsten toevoegen</span><span class="r"></span></button>` : ''}</div>
-    <div class="section-head out"><span>Uitgaven ${MONF[pm]}${past ? ' <small class="tag">werkelijk</small>' : ''}</span><b>−${eur(uitTot)}</b></div>
-    <div class="card tight">${grp('vast', 'Vaste lasten')}${grp('overboeking', 'Overboekingen')}${budRow}${grp('sparen', 'Naar spaarrekening')}${ovUitHtml}</div></div>
+    <div class="section-head out"><button class="ana-btn" data-act="ana" data-s="out">Uitgaven ${MONF[pm]} <i>›</i></button><span class="sh-tag">${past ? ' <small class="tag">werkelijk</small>' : ''}</span><b>−${eur(uitTot)}</b></div>
+    <div class="card tight">${grp('vast', 'Vaste lasten')}${grp('overboeking', 'Overboekingen', l => !isInv(l))}${budRow}${ovUitHtml}</div>
+    <div class="section-head sav"><button class="ana-btn" data-act="ana" data-s="sav">Sparen en investeren ${MONF[pm]} <i>›</i></button><span class="sh-tag">${past ? ' <small class="tag">werkelijk</small>' : ''}</span><b>${eur(savTot)}</b></div>
+    <div class="card tight">${grp('sparen', 'Naar spaarrekening')}${grp('overboeking', 'Beleggen', isInv)}</div></div>
     <p class="hint">Tik op een post voor de transacties en om de bedragen aan te passen.</p>
     <button class="btn" data-act="edit-line" data-id="">Post toevoegen</button>
     <button class="btn" data-act="month-tx" data-k="${pm}">Alle mutaties ${MONF[pm]} bekijken</button>`;
@@ -1473,6 +1480,7 @@ function sheetLine(id) {
   openSheet(id ? l.name : 'Nieuwe post', `
     <label class="fld"><span>Naam</span><input id="l-name" value="${esc(l.name)}" maxlength="60"></label>
     <label class="fld"><span>Soort</span><select id="l-type">${LTYPES.map(([v, t]) => `<option value="${v}"${l.type === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+    <label class="fld" id="l-inv-w"${l.type === 'overboeking' ? '' : ' hidden'}><span>Overboeking hoort bij</span><select id="l-inv"><option value="0"${l.id && !isInv(l) ? ' selected' : ''}>Uitgaven (bijv. gezamenlijke rekening)</option><option value="1"${l.id && isInv(l) ? ' selected' : ''}>Sparen en investeren (bijv. beleggen)</option></select></label>
     <label class="fld"><span>Bedrag</span><select id="l-rest"><option value="0"${!l.rest ? ' selected' : ''}>Vaste bedragen per maand</option><option value="1"${l.rest ? ' selected' : ''}>Restpost: wat overblijft (alleen bij sparen)</option></select></label>
     ${l.rest ? `<p class="hint">Dit bedrag rekent de app elke maand zelf uit: inkomen − vaste lasten − overboekingen − overig sparen − maandbudgetten − jaarbudgetten van je lopende rekening. Jaarbudgetten die je van je spaarrekening betaalt (zoals vakantie) gaan mee met deze storting. Pas je een budget aan, dan verandert deze storting mee.</p>
     <div class="month-grid">${MON.map((n, i) => `<label><span>${n}</span><input disabled value="${numIn(plan().restM[i])}"></label>`).join('')}</div>` : `
@@ -2592,6 +2600,159 @@ function demo() {
 /* ───────────── acties ───────────── */
 const val = id => $(id)?.value ?? '';
 const gridVals = g => { const v = z12(); $$(`[data-grid="${g}"]`).forEach(i => { const n = parseNum(i.value); v[+i.dataset.k] = isNaN(n) ? 0 : Math.abs(n); }); return v; };
+/* ───────────── Analyse (pijltje bij Inkomsten / Uitgaven / Sparen) ───────────── */
+function anaLookup() {
+  const L = {}, D = {}, Pt = {};
+  for (const b of [{ lines: S.lines, dyme: S.dyme, pots: S.pots }, ...Object.values(S.budgets || {})]) {
+    for (const l of b.lines || []) if (!L[l.id]) L[l.id] = l;
+    for (const d of b.dyme || []) if (!D[d.id]) D[d.id] = d;
+    for (const p of b.pots || []) if (!Pt[p.id]) Pt[p.id] = p;
+  }
+  return { L, D, Pt };
+}
+// soort van een transactie: in (inkomsten), out (uitgaven), sav (sparen/beleggen), of '' (telt niet mee)
+function anaKind(t, lk) {
+  const tg = txTarget(t); if (!tg) return { k: '', g: '' };
+  if (tg === '__extra') return { k: 'in', g: 'Overige inkomsten' };
+  if (tg === '__uit') return { k: 'out', g: 'Overig' };
+  if (tg.startsWith('line:')) { const l = lk.L[tg.slice(5)]; if (!l) return { k: '', g: '' };
+    if (l.type === 'inkomen') return { k: 'in', g: l.name };
+    if (l.type === 'sparen' || isInv(l)) return { k: 'sav', g: l.name };
+    return { k: 'out', g: l.type === 'vast' ? 'Vaste lasten' : l.name, sub: l.name }; }
+  if (tg.startsWith('pot:')) { const p = lk.Pt[tg.slice(4)]; return p ? { k: 'out', g: p.name } : { k: '', g: '' }; }
+  if (lk.D[tg]) return { k: 'out', g: lk.D[tg].name };
+  return { k: '', g: '' };
+}
+// naam van de tegenpartij, opgeschoond (winkelnummers, plaats en landcode eraf)
+function anaPayee(t) {
+  if (t.o && t.o.desc !== t.desc) return t.desc;
+  let s = String(t.desc || '').replace(/^(bck|c&m|sumup|zettle|sq|ccv|pay\.nl|mollie|adyen)\s*[*_]\s*/i, '').replace(/\s+via\s+tikkie.*$/i, '');
+  const w = s.split(/\s+/), out = [];
+  for (const x of w) { if (/\d/.test(x) && out.length) break; out.push(x); }
+  s = out.join(' ').replace(/\s+(nld|nl|bel|deu|fra|esp|pol|gbr|usa|irl|lux)$/i, '').replace(/\s+(b\.?v\.?|n\.?v\.?)$/i, '').trim();
+  return s || t.desc || '?';
+}
+function anaData(y) {
+  const lk = anaLookup(), P = periods(y), P0 = periods(y - 1), rows = [];
+  for (const t of S.tx) {
+    let yy = y, k = txK(t, P, y);
+    if (k < 0 || k > 11) { k = txK(t, P0, y - 1); yy = y - 1; if (k < 0 || k > 11) continue; }
+    const c = anaKind(t, lk); if (!c.k) continue;
+    rows.push({ t, y: yy, k, kind: c.k, g: c.g, sub: c.sub, v: c.k === 'in' ? -t.amt : t.amt, who: anaPayee(t) });
+  }
+  return rows;
+}
+// ── grafiekjes (svg) ──
+function anaBars(vals, { cmp = null, plan = null, upto = 11, col = 'var(--over)', fmt = eur } = {}) {
+  const W = 340, H = 130, pad = 18, bw = (W - 8) / 12, mx = Math.max(1, ...vals.map(v => Math.abs(v || 0)), ...(cmp || []).map(v => Math.abs(v || 0)), ...(plan || []).map(v => Math.abs(v || 0)));
+  const y = v => H - pad - Math.max(0, v) / mx * (H - pad - 14);
+  let g = '';
+  for (let k = 0; k < 12; k++) {
+    const x = 4 + k * bw, v = vals[k] || 0, fut = k > upto;
+    if (cmp && cmp[k]) g += `<rect x="${x + bw * .14}" y="${y(cmp[k])}" width="${bw * .72}" height="${H - pad - y(cmp[k])}" rx="3" fill="var(--line)"/>`;
+    if (!fut && v > 0) g += `<rect x="${x + bw * .26}" y="${y(v)}" width="${bw * .48}" height="${H - pad - y(v)}" rx="3" fill="${col}"/>`;
+    if (plan && plan[k] > 0) g += `<line x1="${x + bw * .12}" x2="${x + bw * .88}" y1="${y(plan[k])}" y2="${y(plan[k])}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="${fut ? '3 3' : ''}" opacity=".55"/>`;
+    g += `<text x="${x + bw / 2}" y="${H - 4}" text-anchor="middle" class="ana-ax">${MON[k][0]}</text>`;
+  }
+  return `<svg class="ana-chart" viewBox="0 0 ${W} ${H}" role="img">${g}</svg>`;
+}
+function anaHbars(items, col, fmt = eur) {
+  const mx = Math.max(1, ...items.map(i => Math.abs(i.v)));
+  return items.map(i => `<div class="ana-hb"><div class="ana-hb-top"><span translate="no">${esc(i.n)}${i.c ? ` <small class="sub">· ${i.c}×</small>` : ''}</span><b>${fmt(i.v)}</b></div><i style="width:${Math.max(2, Math.abs(i.v) / mx * 100).toFixed(1)}%;background:${col}"></i></div>`).join('');
+}
+const anaKpi = (lbl, val, sub, cls = '') => `<div class="ana-kpi"><span class="lbl">${lbl}</span><b class="${cls}">${val}</b>${sub ? `<small class="sub">${sub}</small>` : ''}</div>`;
+const anaPct = (a, b) => b ? Math.round((a - b) / Math.abs(b) * 100) : null;
+const anaVs = (a, b, upGood) => { const p = anaPct(a, b); if (p == null) return T('geen gegevens vorig jaar'); const good = upGood ? p >= 0 : p <= 0; return `<span class="${good ? 'pos' : 'neg'}">${p > 0 ? '+' : ''}${p}%</span> ${T('t.o.v. vorig jaar')}`; };
+function anaGroup(rows, key) { const M = new Map(); for (const r of rows) { const k = key(r), o = M.get(k) || { n: k, v: 0, c: 0 }; o.v += r.v; o.c++; M.set(k, o); } return [...M.values()]; }
+function anaPerK(rows) { const a = z12(); for (const r of rows) a[r.k] += r.v; return a; }
+
+function sheetAna(kind) {
+  const m = model(), y = m.y, upto = Math.max(0, Math.min(11, m.cur < 0 ? 11 : m.cur)), all = anaData(y);
+  const cur = all.filter(r => r.y === y && r.kind === kind && r.k <= upto), prev = all.filter(r => r.y === y - 1 && r.kind === kind);
+  const prevYtd = prev.filter(r => r.k <= upto), hasPrev = prev.length > 0;
+  const tot = sum(cur.map(r => r.v)), totP = sum(prevYtd.map(r => r.v)), perK = anaPerK(cur), perKP = hasPrev ? anaPerK(prev) : null;
+  const legend = (c, extra = '') => `<div class="legend"><span><i style="background:${c}"></i>${y}</span>${hasPrev ? `<span><i style="background:var(--line)"></i>${y - 1}</span>` : ''}${extra}</div>`;
+  let h = '';
+  if (kind === 'in') {
+    const exp = sum(m.pa.inkomen), col = 'var(--ok)';
+    h += `<div class="card"><div class="ana-kpis">${anaKpi(T('Tot nu toe'), eur(tot), hasPrev ? anaVs(tot, totP, true) : '')}${anaKpi(T('Verwacht {}').replace('{}', y), eur(exp), T('met je planning'))}</div></div>`;
+    h += `<h2>Per maand</h2><div class="card">${anaBars(perK, { cmp: perKP, plan: m.pl.inkomen, upto, col })}${legend(col, `<span><i class="l-plan"></i>${T('gepland')}</span>`)}</div>`;
+    const src = anaGroup(cur, r => r.g).sort((a, b) => b.v - a.v);
+    const vast = sum(cur.filter(r => r.g !== 'Overige inkomsten' && !/bonus|13e|vakantiegeld|toeslag/i.test(r.g)).map(r => r.v));
+    h += `<h2>Vast en eenmalig</h2><div class="card"><div class="ana-kpis">${anaKpi(T('Vast'), eur(vast), T('gem. {} per maand').replace('{}', eur(vast / Math.max(1, perK.filter(v => v > 0).length))))}${anaKpi(T('Eenmalig'), eur(tot - vast), T('bonus, terugbetalingen, enz.'))}</div>
+      <div class="ana-sep"></div>${anaHbars(src, col)}</div>`;
+    const who = anaGroup(cur, r => r.who).sort((a, b) => b.v - a.v).slice(0, 8);
+    h += `<h2>Van wie</h2><div class="card">${anaHbars(who, col)}</div>`;
+  }
+  if (kind === 'out') {
+    const col = 'var(--over)', plK = z12();
+    for (let k = 0; k < 12; k++) plK[k] = m.pl.vast[k] + sum(S.lines.filter(l => l.type === 'overboeking' && !isInv(l)).map(l => +l.m[k] || 0)) + m.pl.keepM[k] + (m.pl.ovUit[k] || 0);
+    const budYtd = sum(plK.slice(0, upto + 1));
+    h += `<div class="card"><div class="ana-kpis">${anaKpi(T('Tot nu toe'), eur(tot), hasPrev ? anaVs(tot, totP, false) : '')}${anaKpi(T('Gepland tot nu toe'), eur(budYtd), `<span class="${tot <= budYtd ? 'pos' : 'neg'}">${tot <= budYtd ? T('{} onder planning').replace('{}', eur(budYtd - tot)) : T('{} boven planning').replace('{}', eur(tot - budYtd))}</span>`)}</div></div>`;
+    h += `<h2>Per maand</h2><div class="card">${anaBars(perK, { cmp: perKP, plan: plK, upto, col })}${legend(col, `<span><i class="l-plan"></i>${T('gepland')}</span>`)}</div>`;
+    // per budget: uitgegeven vs budget tot nu toe
+    const bud = new Map(); const addB = (n, b) => bud.set(n, (bud.get(n) || 0) + b);
+    for (const d of S.dyme) addB(d.name, sum(d.doel.slice(0, upto + 1).map(Number)));
+    for (const p of S.pots.filter(p => p.vrij)) addB(p.name, (+p.doel || 0) * (upto + 1) / 12);
+    const byG = anaGroup(cur, r => r.g), byGP = new Map(anaGroup(prevYtd, r => r.g).map(o => [o.n, o.v]));
+    const cmpRows = [...new Set([...bud.keys(), ...byG.map(o => o.n)])].map(n => { const o = byG.find(x => x.n === n); return { n, v: o ? o.v : 0, b: bud.has(n) ? bud.get(n) : null, p: byGP.get(n) }; });
+    const saved = cmpRows.filter(r => r.b != null && r.b - r.v > 1).sort((a, b) => (b.b - b.v) - (a.b - a.v)).slice(0, 3);
+    const over = cmpRows.filter(r => r.b != null && r.v - r.b > 1).sort((a, b) => (b.v - b.b) - (a.v - a.b)).slice(0, 3);
+    if (saved.length || over.length) h += `<h2>Bespaard en overschreden</h2><div class="card tight">` +
+      saved.map(r => `<div class="list-btn plain"><span>${esc(r.n)}<small class="paid">${eur(r.v)} ${T('van')} ${eur(r.b)}</small></span><span class="r pos">${T('{} bespaard').replace('{}', eur(r.b - r.v))}</span></div>`).join('') +
+      over.map(r => `<div class="list-btn plain"><span>${esc(r.n)}<small class="paid">${eur(r.v)} ${T('van')} ${eur(r.b)}</small></span><span class="r neg">${T('{} te veel').replace('{}', eur(r.v - r.b))}</span></div>`).join('') + `</div>`;
+    h += `<h2>Waar het naartoe ging</h2><div class="card">${anaHbars(byG.filter(o => o.v > 0).sort((a, b) => b.v - a.v), col)}</div>`;
+    if (hasPrev) {
+      const ch = cmpRows.filter(r => r.p != null).map(r => ({ ...r, d: r.v - r.p })).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 5);
+      if (ch.length) h += `<h2>Grootste verschillen met ${y - 1}</h2><div class="card tight">` + ch.map(r => `<div class="list-btn plain"><span>${esc(r.n)}<small class="paid">${eur(r.p)} → ${eur(r.v)}</small></span><span class="r ${r.d > 0 ? 'neg' : 'pos'}">${r.d > 0 ? '+' : '−'}${eur(Math.abs(r.d))}</span></div>`).join('') + `</div>`;
+    }
+    const vari = cur.filter(r => !String(txTarget(r.t)).startsWith('line:'));   // zonder vaste lasten en overboekingen
+    const who = anaGroup(vari, r => r.who).filter(o => o.v > 0).sort((a, b) => b.v - a.v).slice(0, 10);
+    h += `<h2>${T('Meeste geld naar')}</h2><div class="card">${anaHbars(who, col)}</div>`;
+    const freq = anaGroup(vari, r => r.who).sort((a, b) => b.c - a.c).slice(0, 5);
+    h += `<h2>${T('Vaakst')}</h2><div class="card tight">${freq.map(o => `<div class="list-btn plain"><span translate="no">${esc(o.n)}<small class="paid">${T('gem. {} per keer').replace('{}', eur2(o.v / o.c))}</small></span><span class="r">${o.c}× · ${eur(o.v)}</span></div>`).join('')}</div>`;
+    const big = [...vari].sort((a, b) => b.v - a.v).slice(0, 5);
+    h += `<h2>${T('Grootste uitgaven')}</h2><div class="card tight">${big.map(r => `<button class="list-btn" data-act="edit-tx" data-id="${r.t.id}"><span translate="no">${esc(r.t.desc)}<small class="paid">${dShort(fromIso(r.t.date))} · ${esc(r.g)}</small></span><span class="r">${eur2(r.v)}</span></button>`).join('')}</div>`;
+    // terugkerende bedragen die duurder werden (abonnementen e.d.)
+    const rec = new Map(); for (const r of all.filter(r => r.kind === 'out')) { const a = rec.get(r.who) || []; a.push(r); rec.set(r.who, a); }
+    const up = [];
+    for (const [n, a] of rec) {
+      const ks = new Set(a.map(r => r.y * 12 + r.k)); if (ks.size < 3 || a.length > ks.size) continue;   // ongeveer één keer per maand
+      a.sort((p, q) => p.t.date.localeCompare(q.t.date)); const f = a[0].v, l = a[a.length - 1].v;
+      const near = x => a.filter(r => Math.abs(r.v - x) <= Math.max(0.05, x * 0.02)).length;   // vaste bedragen: blijven gelijk tot ze stijgen
+      if (f > 0 && l > f * 1.01 && l - f >= 0.5 && l < f * 2 && near(f) + near(l) >= a.length * 0.8) up.push({ n, f, l, d: (l - f) * 12 });
+    }
+    if (up.length) h += `<h2>${T('Duurder geworden')}</h2><div class="card tight">${up.sort((a, b) => b.d - a.d).slice(0, 6).map(u => `<div class="list-btn plain"><span translate="no">${esc(u.n)}<small class="paid">${eur2(u.f)} → ${eur2(u.l)}</small></span><span class="r neg">+${eur(u.d)} ${T('per jaar')}</span></div>`).join('')}</div>`;
+  }
+  if (kind === 'sav') {
+    const col = 'var(--sav)', inc = anaPerK(all.filter(r => r.y === y && r.kind === 'in' && r.k <= upto)), incP = anaPerK(all.filter(r => r.y === y - 1 && r.kind === 'in'));
+    const incT = sum(inc), q = incT ? tot / incT : 0, qP = sum(incP.slice(0, upto + 1)) ? totP / sum(incP.slice(0, upto + 1)) : null;
+    h += `<div class="card"><div class="ana-kpis">${anaKpi(T('Gespaard en belegd'), eur(tot), hasPrev ? anaVs(tot, totP, true) : '')}${anaKpi(T('Spaarquote'), `${Math.round(q * 100)}%`, qP != null && hasPrev ? T('vorig jaar {}%').replace('{}', Math.round(qP * 100)) : T('van je inkomen'))}</div></div>`;
+    const qK = perK.map((v, k) => inc[k] ? Math.max(0, v / inc[k] * 100) : 0), qKP = hasPrev ? perKP.map((v, k) => incP[k] ? Math.max(0, v / incP[k] * 100) : 0) : null;
+    h += `<h2>Per maand</h2><div class="card">${anaBars(perK, { cmp: perKP, upto, col })}${legend(col)}</div>`;
+    h += `<h2>${T('Spaarquote per maand')}</h2><div class="card">${anaBars(qK, { cmp: qKP, upto, col })}<div class="legend"><span>${T('% van je inkomen dat je spaarde of belegde')}</span></div></div>`;
+    // vermogensgroei sinds 1 januari
+    const A = (m.assets || []).filter(a => a.used), aStart = sum(A.map(a => a.start)), aNow = sum(A.map(a => a.now)), rend = sum(A.map(a => a.result));
+    const sk = (arr) => sum((arr || []).slice(0, upto + 1));
+    const opn = sk(m.opn), uit = sk(m.spaarUitg) + sk(m.koopSp), kas = sk(m.kas), rente = m.renteA || 0;
+    const sIn = m.savingsNow - m.start - rente + opn + uit - kas;   // ingelegd op de spaarrekening (sluit precies aan op de stand)
+    const aIn = sum(A.map(a => a.inlegNow + a.koop)), aRend = aNow - aStart - aIn;
+    const pm = v => Math.abs(v) < 0.5 ? `<b>${eur(0)}</b>` : `<b class="${v > 0 ? 'pos' : 'neg'}">${v > 0 ? '+' : '−'}${eur(Math.abs(v))}</b>`;
+    const head = (a, b) => `<div class="ana-kpis">${anaKpi(T('Begin {}').replace('{}', y), eur(a))}${anaKpi(T('Nu'), eur(b), `<span class="${b >= a ? 'pos' : 'neg'}">${b >= a ? '+' : '−'}${eur(Math.abs(b - a))}</span>`)}</div><div class="ana-sep"></div>`;
+    h += `<h2>${T('Spaarrekening sinds 1 januari')}</h2><div class="card">${head(m.start, m.savingsNow)}
+      <div class="kv"><span>${T('Ingelegd')}</span>${pm(sIn)}</div><div class="kv"><span>${T('Rente')}</span>${pm(rente)}</div>
+      <div class="kv"><span>${T('Opgenomen')}</span>${pm(-opn)}</div><div class="kv"><span>${T('Uitgegeven vanaf spaarrekening')}</span>${pm(-uit)}</div>
+      ${kas ? `<div class="kv"><span>${T('Kasverschil')}</span>${pm(kas)}</div>` : ''}</div>`;
+    if (A.length) h += `<h2>${T('Beleggingen sinds 1 januari')}</h2><div class="card">${head(aStart, aNow)}
+      <div class="kv"><span>${T('Ingelegd en gekocht')}</span>${pm(aIn)}</div><div class="kv"><span>${T('Rendement')}</span>${pm(aRend)}</div></div>`;
+    h += `<h2>${T('Op koers?')}</h2><div class="card"><div class="ana-kpis">${anaKpi(T('Verwacht 31 dec'), eur(m.eind))}${anaKpi(T('Gepland'), eur(m.planEind), `<span class="${m.eind >= m.planEind ? 'pos' : 'neg'}">${m.eind >= m.planEind ? '+' : '−'}${eur(Math.abs(m.eind - m.planEind))}</span>`)}</div></div>`;
+    const byG = anaGroup(cur, r => r.g).sort((a, b) => b.v - a.v);
+    h += `<h2>${T('Waar het naartoe ging')}</h2><div class="card">${anaHbars(byG, col)}</div>`;
+  }
+  if (!hasPrev) h += `<p class="hint">${T('Vergelijken met {} kan zodra er transacties van dat jaar in de app staan.').replace('{}', y - 1)}</p>`;
+  openSheet({ in: T('Inkomsten {}'), out: T('Uitgaven {}'), sav: T('Sparen en investeren {}') }[kind].replace('{}', y), h);
+}
+
 const ACT = {
   tab: el => { ui.tab = el.dataset.tab; ui.sel = null; ui.perK = null; closeSheet(); render(); const t = el.dataset.scroll && document.getElementById(el.dataset.scroll); if (t) t.scrollIntoView({ block: 'start' }); else window.scrollTo(0, 0); },
   'close-sheet': () => {
@@ -2762,6 +2923,7 @@ const ACT = {
     save(); render(); reopenDetail(); toast('Groep verwijderd');
   },
   'ov-toggle': () => { ui.ovOpen = !ui.ovOpen; render(); },
+  ana: el => sheetAna(el.dataset.s),
   'extra-toggle': () => { ui.extraOpen = !ui.extraOpen; render(); },
   'sub-toggle': () => { ui.subOpen = !ui.subOpen; render(); },
   'month-tx': el => sheetMonthTx(+el.dataset.k),
@@ -2878,7 +3040,7 @@ const ACT = {
   'save-line': el => {
     const name = val('#l-name').trim(); if (!name) return toast('Vul een naam in');
     const l = S.lines.find(x => x.id === el.dataset.id), type = val('#l-type'), rest = val('#l-rest') === '1' && type === 'sparen';
-    const data = { name, type, rest, m: $('[data-grid="m"]') ? gridVals('m') : (l ? l.m : z12()) };
+    const data = { name, type, rest, m: $('[data-grid="m"]') ? gridVals('m') : (l ? l.m : z12()), ...(type === 'overboeking' && $('#l-inv') ? { inv: val('#l-inv') === '1' } : {}) };
     if (rest) S.lines.forEach(x => { if (x !== l) x.rest = false; });
     if (l) Object.assign(l, data); else S.lines.push({ id: uid(), ...data });
     save(); closeSheet(); render(); toast('Opgeslagen');
@@ -2976,7 +3138,7 @@ function updateGridTotal(g) { const t = $(`#grid-total-${g}`); if (t) t.textCont
 // Volgorde van maandbudgetten aanpassen: ingedrukt houden (± 0,4 s) en slepen
 let DRAG = null, dragEnd = 0;
 document.addEventListener('touchstart', e => {
-  const row = e.target.closest('[data-reorder] > .mb-row'); if (!row || e.touches.length > 1) return;
+  const row = e.target.closest('[data-reorder] > [data-id]'); if (!row || e.touches.length > 1) return;
   const y0 = e.touches[0].clientY, x0 = e.touches[0].clientX;
   DRAG = { row, list: row.parentElement, y0, x0, on: false, timer: setTimeout(() => {
     if (!DRAG) return; DRAG.on = true; DRAG.last = DRAG.y0; DRAG.off = 0;
@@ -2997,7 +3159,9 @@ const dragStop = () => {
   if (!DRAG) return; clearTimeout(DRAG.timer); const d = DRAG; DRAG = null; if (!d.on) return;
   dragEnd = Date.now(); d.row.classList.remove('dragging'); d.row.style.transform = ''; d.list.classList.remove('reordering');
   const ids = [...d.list.children].map(r => r.dataset.id), pos = id => ids.indexOf(id);
-  if (d.list.dataset.reorder === 'dyme') { S.dyme.sort((a, b) => pos(a.id) - pos(b.id)); save(); render(); }
+  // alleen de verschoven posten wisselen van plek; de rest van de lijst blijft staan
+  const reord = arr => { const idx = arr.map((x, i) => ids.includes(x.id) ? i : -1).filter(i => i >= 0), sel = idx.map(i => arr[i]).sort((a, b) => pos(a.id) - pos(b.id)); idx.forEach((i, j) => { arr[i] = sel[j]; }); };
+  const L = { dyme: S.dyme, lines: S.lines, pots: S.pots }[d.list.dataset.reorder]; if (L) { reord(L); save(); render(); }
 };
 document.addEventListener('touchend', dragStop); document.addEventListener('touchcancel', dragStop);
 document.addEventListener('contextmenu', e => { if (e.target.closest('[data-reorder]')) e.preventDefault(); });
@@ -3031,6 +3195,7 @@ document.addEventListener('change', e => {
   if (t.dataset.spamt != null && SPED) { const v = parseNum(t.value); SPED.rows[+t.dataset.spamt].amt = isNaN(v) ? 0 : r2(Math.abs(v)); return showSplit(); }
   if (t.id === 'sp-learn' && SPED) { SPED.learn = t.checked; return; }
   if (t.dataset.perk) { ui.perK = +t.value; render(); return; }
+  if (t.id === 'l-type') { const w = $('#l-inv-w'); if (w) w.hidden = t.value !== 'overboeking'; }
   if (t.id === 'f-tg') { const h = $('#pot-hint'); if (h) h.textContent = T(uitgHint(t.value)); if (t.value.startsWith('pot:')) movePot = t.value.slice(4); return; }
   if (t.dataset.btx) { bankSetTarget(t.dataset.btx, t.value); return; }
   if (t.dataset.bk) { const x = BIMP.items.find(y => y.id === t.dataset.bk); if (x) { x.k = +t.value; x.kSet = true; } return; }
