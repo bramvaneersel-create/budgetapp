@@ -1449,7 +1449,9 @@ function sheetAssetVal(id) {
   openSheet('Waarde invoeren', `<label class="fld"><span>Belegging of bezitting</span><select id="v-asset">${list.map(a => `<option value="${a.id}"${a.id === sel ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
     <label class="fld"><span>Datum</span><input type="date" id="v-date" value="${mx}" min="${y}-01-01" max="${mx}"></label>
     <label class="fld"><span>Waarde op die datum</span><input id="v-amt" inputmode="decimal" placeholder="€ 0" autofocus></label>
-    <p class="hint">De ingevoerde waarde is leidend: inleg en aankopen daarna tellen erbij op. Het verschil met wat je hebt ingelegd zie je als koersresultaat.</p>
+    <label class="fld"><span>Waarvan net bijgekocht</span><input id="v-koop" inputmode="decimal" placeholder="€ 0 (optioneel)"></label>
+    <label class="fld"><span>Betaald van</span><select id="v-src"><option value="spaar">Spaarrekening</option><option value="lopend">Lopende rekening</option></select></label>
+    <p class="hint">Heb je bijgekocht? Vul dat bedrag in: het gaat van je rekening af en telt niet als rendement. De ingevoerde waarde is leidend: inleg en aankopen daarna tellen erbij op. Het verschil met wat je hebt ingelegd zie je als koersresultaat.</p>
     <button class="btn primary" data-act="save-assetval">Opslaan</button>`, { kind: 'assetval' });
 }
 function sheetKoop() {
@@ -2978,7 +2980,9 @@ const ACT = {
     if (!a) return; if (isNaN(v)) return toast('Vul een bedrag in');
     if (!d || d.slice(0, 4) !== y) return toast(`Kies een datum in ${y}`); if (d > iso(today())) return toast('Datum ligt in de toekomst');
     a.vals = a.vals.filter(x => x.date !== d); a.vals.push({ id: uid(), date: d, amt: r2(v) });
-    save(); closeSheet(); render(); toast('Waarde opgeslagen');
+    const kp = parseNum(val('#v-koop'));   // aankoop op dezelfde dag: gaat van de rekening af, de waarde blijft leidend
+    if (kp > 0) S.moves.push({ id: uid(), kind: 'koop', asset: a.id, date: d, amt: r2(kp), src: val('#v-src') || 'spaar' });
+    save(); closeSheet(); render(); toast(kp > 0 ? 'Waarde en aankoop opgeslagen' : 'Waarde opgeslagen');
   },
   'save-koop': () => {
     const a = val('#k-asset'), d = val('#k-date'), v = parseNum(val('#k-amt')), y = String(S.settings.year);
