@@ -489,3 +489,10 @@ input:not([type=checkbox]):not([type=radio]),textarea,select{font-size:16px}
 .ana-hb i{display:block;height:6px;border-radius:3px}
 .legend i.l-plan{display:inline-block;width:12px;height:0;border-top:1.5px dashed var(--ink);opacity:.55;vertical-align:middle;margin-right:5px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+/* hypotheek en leningen */
+button.card.debt{display:block;width:100%;text-align:left;font:inherit;color:inherit}
+.debt .row{align-items:flex-start}
+.debt .r{text-align:right}
+.debt-name{font-size:18px;display:block;margin-top:2px}
+.debt-bal{font-size:20px;display:block;margin-top:2px;font-variant-numeric:tabular-nums}
+.debt-bar{height:6px;margin:12px 0 8px}
