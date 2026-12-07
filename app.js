@@ -54,7 +54,7 @@ const ASSET_TYPES = [
   { id: 'rekening', nl: 'Beleggingsrekening', beleg: true, ret: 5 }, { id: 'aandelen', nl: 'Aandelen', beleg: true, ret: 7 },
   { id: 'crypto', nl: 'Crypto', beleg: true, ret: 0 }, { id: 'pensioen', nl: 'Pensioen', beleg: false, ret: 4 },
   { id: 'woning', nl: 'Woning', beleg: false, ret: 3 }, { id: 'auto', nl: 'Auto', beleg: false, ret: -15 },
-  { id: 'rek', nl: 'Andere rekening', beleg: false, ret: 0 }, { id: 'overig', nl: 'Overige bezitting', beleg: false, ret: 0 }];
+  { id: 'rek', nl: 'Spaarrekening', beleg: false, ret: 0 }, { id: 'overig', nl: 'Overige bezitting', beleg: false, ret: 0 }];
 const ASSET_COLORS = ['#3E5C8A', '#C2643A', '#2F8C8C', '#8C6D3E', '#B5527E', '#5E7D3A', '#6B6BB8'];
 const aType = a => ASSET_TYPES.find(t => t.id === a.type) || ASSET_TYPES[ASSET_TYPES.length - 1];
 const isBeleg = a => aType(a).beleg;
@@ -146,7 +146,7 @@ function balanceAt(d, excl) {
     else { const p = S.pots.find(x => x.id === m.pot); if (p && p.acct === 'spaar') act[k] += m.amt; }
   }
   let b = start;
-  for (let k = 0; k <= kd; k++) { b += pa.sparen[k] - act[k]; if (k < kd) b += b * r; }
+  for (let k = 0; k <= kd; k++) { b += pa.sparen[k] - (pa.ext ? pa.ext[k] : 0) - act[k]; if (k < kd) b += b * r; }
   return b;
 }
 const saldoEntries = () => S.moves.filter(m => m.kind === 'kas' && m.saldo != null).sort((a, b) => a.date.localeCompare(b.date));
@@ -411,7 +411,8 @@ function potsNow(m) {
   const upto = m.cur < 0 ? -1 : Math.min(m.cur, 11), t = iso(m.T), bal = {};
   for (const p of S.savPots) bal[p.id] = 0;
   bal.start = m.start;
-  for (const l of S.lines.filter(x => x.type === 'sparen')) {
+  const exL = extLineIds();
+  for (const l of S.lines.filter(x => x.type === 'sparen' && !exL.has(x.id))) {
     let d = 0; for (let k = 0; k <= upto; k++) d += lineAmt(m, l, k);
     const p = S.savPots.find(x => x.line === l.id); bal[p ? p.id : 'rest'] += d;
   }
@@ -544,7 +545,7 @@ function model() {
   let bal = start, rente = 0, balA = start, renteA = 0;
   const fcPath = [start], periodStart = z12();   // saldo na elke periode; saldo op elke salarisdag (na storting)
   for (let k = 0; k < 12; k++) {
-    const dep = pa.sparen[k];   // ook januari: het startsaldo is de stand op 1 januari, vóór de storting
+    const dep = pa.sparen[k] - pa.ext[k];   // ook januari: het startsaldo is de stand op 1 januari, vóór de storting
     const act = opn[k] + spaarUitg[k] + koopSp[k] - kas[k];
     const fut = k >= Math.max(cur, 0) ? predOpn[k] + predSpaar[k] : 0;
     periodStart[k] = bal + dep;
@@ -557,7 +558,7 @@ function model() {
   let pb = start, prente = 0, ping = 0; const planPath = [start];
   for (let k = 0; k < 12; k++) {
     let out = 0; for (const p of S.pots) if (+p.doel > 0 && p.acct === 'spaar' && !p.sys) out += p.vrij ? p.doel / 12 : (k === 11 ? +p.doel : 0);
-    pb += pl.sparen[k] - out; const i = pb * r; prente += i; pb += i; planPath.push(pb);
+    pb += pl.sparen[k] - (pl.ext ? pl.ext[k] : 0) - out; const i = pb * r; prente += i; pb += i; planPath.push(pb);
     ping += pl.vrij[k] - pl.dd[k] - pl.lopDoel / 12;
   }
   const band = cur > 11 ? 0 : 1.28 * Math.sqrt(sd2);
@@ -573,7 +574,7 @@ function model() {
   const AM = assetModel(y, P, T);
   return { y, P, T, cur, inYear, frac, elapsed, pl, pa, LA, sp, first, hasData, unmapped, lineF, dyAct, dyExp, kind, opn, spaarUitg, lopUitg, kas,
     potSpent, potRem, predOpn, predLop, predSpaar, result, ingEnd, start, eind, savingsNow, rente, renteA, planEind: pb, planRente: prente,
-    planIng: ping, band, dyYtd, vrijExp, lastKas, kasThisPeriod, deposits: sum(pa.sparen),
+    planIng: ping, band, dyYtd, vrijExp, lastKas, kasThisPeriod, deposits: sum(pa.sparen) - sum(pa.ext),
     ...(() => {
       const beleg = AM.invInleg, koop = sum(S.moves.filter(x => x.kind === 'koop' && x.date.slice(0, 4) === String(y)).map(x => x.amt));
       return { beleg, koop, totaalGespaard: (bal - start) + beleg + koop };
@@ -1049,13 +1050,15 @@ function renderSpaar(m) {
       (loans.length > 1 ? loans.map(x => `<div class="kv sub-kv"><span translate="no">${esc(x.d.name)}</span><span class="${x.b < 0 ? 'neg' : ''}">${sgn(x.b)}</span></div>`).join('') : '') : '');
   h += `<div class="card"><div class="lbl">${any || DN.length ? 'Totaal vermogen' : 'Huidige stand'}</div>
     <div class="big" style="margin:6px 0 4px">${eur(m.savingsNow + m.invNow + m.othNow + debtsNet())}</div>
-    ${any || subs.length ? `<div class="kv" style="margin-top:8px"><span>Spaarrekening</span><b>${eur(m.savingsNow)}</b></div>${subKv}` : ''}
+    ${(() => { const ex = m.otherA.filter(x => x.a.type === 'rek');
+      if (ex.length) return `<div class="kv" style="margin-top:8px"><span>${T('Rekeningen')}</span><b>${eur(m.savingsNow + sum(ex.map(x => x.now)))}</b></div><div class="kv sub-kv"><span translate="no">${esc(mainAcc())}</span><span>${eur(m.savingsNow)}</span></div>` + ex.map(x => `<div class="kv sub-kv"><span translate="no">${esc(x.name)}</span><span>${eur(x.now)}</span></div>`).join('');
+      return any || subs.length ? `<div class="kv" style="margin-top:8px"><span translate="no">${esc(mainAcc())}</span><b>${eur(m.savingsNow)}</b></div>${subKv}` : ''; })()}
     ${m.hasInv ? `<div class="kv"><span>Beleggingen</span><b>${eur(m.invNow)}</b></div>` +
       (m.belegA.length > 1 ? m.belegA.map(x => `<div class="kv sub-kv"><span>${esc(x.name)}</span><span>${eur(x.now)}</span></div>`).join('') : '') : ''}
-    ${m.otherA.map(x => `<div class="kv"><span>${esc(x.name)}</span><b>${eur(x.now)}</b></div>`).join('')}${debtKv}
-    <div class="sub" style="margin-top:6px">${m.cur < 0 ? 'Startsaldo boekjaar' : `Spaarrekening per salarisdag ${dLong(lastPay)}: ${eur(m.periodStart[k0])}`}${m.lastKas ? ` · laatst ingevoerd ${dShort(fromIso(m.lastKas.date))}` : ''}</div>
+    ${m.otherA.filter(x => x.a.type !== 'rek').map(x => `<div class="kv"><span>${esc(x.name)}</span><b>${eur(x.now)}</b></div>`).join('')}${debtKv}
+    <div class="sub" style="margin-top:6px">${m.cur < 0 ? 'Startsaldo boekjaar' : `${esc(mainAcc())} ${T("per salarisdag")} ${dLong(lastPay)}: ${eur(m.periodStart[k0])}`}${m.lastKas ? ` · laatst ingevoerd ${dShort(fromIso(m.lastKas.date))}` : ''}</div>
     <div class="divider" style="margin:14px 0"></div>`;
-  const pots = any || DN.length ? [{ id: 'spaar', label: 'Spaarrekening', amt: m.savingsNow, color: POT_COLORS[0] }] : potsNow(m); for (const x of [...m.belegA, ...m.otherA]) pots.push({ id: x.id, label: x.name, amt: x.now, color: x.color });
+  const pots = any || DN.length ? [{ id: 'spaar', label: m.otherA.some(x => x.a.type === 'rek') ? T('Rekeningen') : mainAcc(), amt: m.savingsNow + sum(m.otherA.filter(x => x.a.type === 'rek').map(x => x.now)), color: POT_COLORS[0] }] : potsNow(m); for (const x of [...m.belegA, ...m.otherA.filter(x => x.a.type !== 'rek')]) pots.push({ id: x.id, label: x.name, amt: x.now, color: x.color });
   // woning (overwaarde: waarde min hypotheek) en uitgeleend geld horen ook in de verdeling
   if (H.length) pots.push({ id: 'woning', label: T('Woning'), amt: house - sum(hyp.map(x => x.b)), color: '#B8875A' });
   const lent = sum(loans.filter(x => x.b > 0).map(x => x.b)); if (lent > 0.5) pots.push({ id: 'uitgeleend', label: T('Uitgeleend'), amt: lent, color: '#8C7AB8' });
@@ -1063,7 +1066,7 @@ function renderSpaar(m) {
   h += `<div class="row"><div class="lbl">${any ? 'Verdeling vermogen' : 'Verdeling spaarpotten'}</div><button class="info-btn" data-act="sheet-pots" aria-label="Spaarpotten en prioriteit">i</button></div>
     <div class="pots"><div class="donut-wrap">${donut(pots)}</div>
     <div class="pot-legend">${shown.map(p => `<div class="pl"><i style="background:${p.color}"></i><span class="n">${esc(p.label)}</span><b class="${p.amt < -0.5 ? 'neg' : ''}">${eur(p.amt)}</b><small>${tot > 0 && p.amt > 0 ? Math.round(p.amt / tot * 100) + '%' : ''}</small></div>`).join('')}</div></div>
-    <div class="two-btn" style="margin:16px 0 0"><button class="btn primary" data-act="sheet-saldo">Saldo spaarrekening</button><button class="btn primary" data-act="sheet-assetval">Waarde belegging</button></div></div>`;
+    <div class="two-btn" style="margin:16px 0 0"><button class="btn primary" data-act="sheet-saldo">Saldo rekening</button><button class="btn primary" data-act="sheet-assetval">Waarde belegging</button></div></div>`;
   // grafiek met keuze: spaarrekening, samen of beleggingen
   const cm = m.hasInv ? ui.chartMode : 'spaar', cs = chartSeries(m, cm);
   h += `<div class="card" id="ch-card" style="--cl:${chartCol(cm)}"><div class="row"><div class="lbl" id="ch-title">${CHART_TITLE[cm]} ${m.y}</div><span class="sub" style="font-size:12px" id="ch-exp">${eur(cs.end)} verwacht</span></div>
@@ -1120,7 +1123,7 @@ function renderInstel(m) {
     <div class="ys-mid"><span class="lbl">Budgetjaar</span><b translate="no">${st.year}</b></div>
     <button class="ys-btn" data-act="year-step" data-d="1" aria-label="Volgend jaar">›</button></div>`;
   h += `<h2>Vermogen</h2><div class="card tight">
-    <button class="list-btn" data-act="sheet-accounts"><span>Spaarrekening</span><span class="r">${saldoEntries().length ? saldoEntries().length + ' saldi' : ''}</span></button>
+    <button class="list-btn" data-act="sheet-rekeningen"><span>Rekeningen</span><span class="r">${1 + extAccs().length}</span></button>
     <button class="list-btn" data-act="sheet-wealth"><span>Beleggingen en bezittingen</span><span class="r">${S.assets.length}</span></button></div>`;
   h += `<h2>Salaris</h2>
     <label class="fld"><span>Salaris op dag</span><input type="number" inputmode="numeric" min="1" max="28" data-set="payday" value="${st.payday}"></label>
@@ -1422,9 +1425,26 @@ function sheetMonthTx(k) {
       : '<div class="empty">Nog geen boekingen in deze maand</div>'}</div>`, { kind: 'monthtx' });
 }
 
+function sheetRekeningen() {
+  const m = model(), ext = m.assets.filter(x => x.a.type === 'rek');
+  openSheet('Rekeningen', `<div class="card tight">
+    <button class="list-btn" data-act="sheet-accounts"><span translate="no">${esc(mainAcc())}<small class="paid">${T('hoofdrekening · stortingen, opnames en saldi')}</small></span><span class="r">${eur(m.savingsNow)}</span></button>
+    ${ext.map(x => `<button class="list-btn" data-act="edit-asset" data-id="${x.id}"><span translate="no">${esc(x.name)}<small class="paid">${T('spaarrekening')}${x.a.line && x.a.line !== 'none' ? ' · ' + T('storting via {}').replace('{}', esc((S.lines.find(l => l.id === x.a.line) || {}).name || '')) : ''}</small></span><span class="r">${eur(x.now)}</span></button>`).join('')}</div>
+    <button class="btn primary" data-act="add-rek">+ Rekening toevoegen</button>
+    <p class="hint">Kies een rekening om de naam, het saldo en de rente aan te passen. Bij een extra rekening kies je welke post onder Sparen ernaartoe gaat; die storting telt dan niet meer mee voor ${esc(mainAcc())}.</p>`, { kind: 'rekeningen' });
+}
 function sheetAccounts() {
   const st = S.settings, y = st.year, pv = prevYearStart();
-  openSheet('Spaarrekening', `<label class="fld"><span>Saldo 1 Januari ${y} (vóór storting)</span><input inputmode="decimal" data-set="startSavings" value="${numIn(st.startSavings)}"${st.startAuto ? ' disabled' : ''}></label>
+  const m = model(), subs = subAccounts(m), subT = sum(subs.map(p => p.amt));
+  const subHtml = `<div class="lbl" style="margin:4px 0 8px">${T('Spaardoelen op deze rekening')}</div><div class="card tight">` +
+    subs.map(p => { const pc = p.doel > 0 ? Math.min(100, Math.max(0, p.amt / p.doel * 100)) : null;
+      return `<div class="list-btn sub-acc${pc !== null ? ' has-goal' : ''}"><span class="sa-main" data-act="edit-savpot" data-id="${p.id}" data-back="acc" translate="no">${esc(p.name)}${p.doel > 0 ? `<small class="paid">${Math.round(pc)}% ${T('van {}').replace('{}', eur(p.doel))}</small>` : ''}</span><span class="r">${eur(p.amt)}<button class="sa-del" data-act="del-savpot" data-id="${p.id}" data-back="acc" aria-label="Verwijderen">×</button></span>${pc !== null ? `<i class="goal-line"><i style="width:${pc.toFixed(1)}%"></i></i>` : ''}</div>`; }).join('') +
+    `<div class="list-btn plain"><span>${T('Vrij beschikbaar')}</span><span class="r">${eur(m.savingsNow - subT)}</span></div>` +
+    `<button class="list-btn add-row" data-act="edit-savpot" data-id="" data-back="acc"><span>+ ${T('Spaardoel toevoegen')}</span><span class="r"></span></button></div>`;
+  openSheet(mainAcc(), `<div class="card"><div class="lbl">${T('Saldo nu')}</div><div class="big" style="margin:4px 0 0">${eur(m.savingsNow)}</div></div>
+    ${subHtml}
+    <label class="fld" style="margin-top:16px"><span>Naam</span><input id="acc-name" value="${esc(mainAcc())}" maxlength="40"></label>
+    <label class="fld"><span>Saldo 1 Januari ${y} (vóór storting)</span><input inputmode="decimal" data-set="startSavings" value="${numIn(st.startSavings)}"${st.startAuto ? ' disabled' : ''}></label>
     <label class="chk"><input type="checkbox" id="auto-start"${st.startAuto ? ' checked' : ''}${pv ? '' : ' disabled'}> <span>Automatisch overnemen uit ${y - 1}</span></label>
     <p class="hint" style="margin-top:-8px">${pv ? `Stand einde ${y - 1}: ${eur(pv.end)}. De storting van Januari komt er vanzelf bij. Werkt mee als je in ${y - 1} nog saldi of transacties toevoegt.` : `Er zijn nog geen gegevens van ${y - 1} in de app.`}</p>
     <label class="fld"><span>Rente (% per jaar)</span><input inputmode="decimal" data-set="interest" value="${numIn(st.interest)}"></label>
@@ -1440,17 +1460,17 @@ function sheetWealth() {
     <button class="btn primary" data-act="edit-asset" data-id="">+ Toevoegen</button>
     <p class="hint">Alles hier verschijnt in de cirkel onder Vermogen. Beleggingen tellen ook mee in de grafiek en de prognose voor beleggingen.</p>`, { kind: 'wealth' });
 }
-function sheetAsset(id) {
-  const a = S.assets.find(x => x.id === id), y = S.settings.year, t = a ? a.type : 'aandelen', cand = S.lines.filter(l => l.type === 'overboeking' || (l.type === 'sparen' && !l.rest));
+function sheetAsset(id, preset) {
+  const a = S.assets.find(x => x.id === id), y = S.settings.year, t = a ? a.type : preset || 'aandelen', isRek = t === 'rek', cand = S.lines.filter(l => l.type === 'overboeking' || (l.type === 'sparen' && !l.rest));
   const typeOpt = g => ASSET_TYPES.filter(x => x.beleg === g).map(x => `<option value="${x.id}"${x.id === t ? ' selected' : ''}>${x.nl}</option>`).join('');
   const lv = a ? a.line : 'none', lo = (v, txt) => `<option value="${v}"${lv === v ? ' selected' : ''}>${esc(txt)}</option>`;
   const vals = a ? [...a.vals].sort((p, q) => q.date.localeCompare(p.date)) : [];
-  openSheet(a ? a.name : 'Belegging of bezitting toevoegen', `
+  openSheet(a ? a.name : isRek ? 'Rekening toevoegen' : 'Belegging of bezitting toevoegen', `
     <label class="fld"><span>Soort</span><select id="a-type"><optgroup label="${T('Beleggingen')}">${typeOpt(true)}</optgroup><optgroup label="${T('Andere bezittingen')}">${typeOpt(false)}</optgroup></select></label>
-    <label class="fld"><span>Naam</span><input id="a-name" value="${esc(a ? a.name : '')}" placeholder="bijv. Aandelen of Woning"></label>
-    <div class="fld-row"><label class="fld"><span>Waarde begin ${y}</span><input id="a-start" inputmode="decimal" value="${a ? numIn(a.start[y] || 0) : ''}" placeholder="€ 0"></label>
-    <label class="fld"><span>Verwacht rendement (% per jaar)</span><input id="a-ret" inputmode="decimal" value="${a ? numIn(a.ret) : ''}" placeholder="${String(aType({ type: t }).ret).replace('.', DEC)}"></label></div>
-    <label class="fld"><span>Vaste inleg via</span><select id="a-line">${lo('none', 'Geen vaste inleg')}${lo('', 'Automatisch (overboeking met ‘beleg’ of ‘ASN’ in de naam)')}${cand.map(l => lo(l.id, l.name)).join('')}</select></label>
+    <label class="fld"><span>Naam</span><input id="a-name" value="${esc(a ? a.name : '')}" placeholder="${isRek ? 'bijv. ING Oranje spaarrekening' : 'bijv. Aandelen of Woning'}"></label>
+    <div class="fld-row"><label class="fld"><span>${isRek ? `Saldo begin ${y}` : `Waarde begin ${y}`}</span><input id="a-start" inputmode="decimal" value="${a ? numIn(a.start[y] || 0) : ''}" placeholder="€ 0"></label>
+    <label class="fld"><span>${isRek ? 'Rente (% per jaar)' : 'Verwacht rendement (% per jaar)'}</span><input id="a-ret" inputmode="decimal" value="${a ? numIn(a.ret) : ''}" placeholder="${String(aType({ type: t }).ret).replace('.', DEC)}"></label></div>
+    <label class="fld"><span>${isRek ? 'Storting via (post onder Sparen)' : 'Vaste inleg via'}</span><select id="a-line">${lo('none', 'Geen vaste inleg')}${lo('', 'Automatisch (overboeking met ‘beleg’ of ‘ASN’ in de naam)')}${cand.map(l => lo(l.id, l.name)).join('')}</select></label>
     <p class="hint">Losse aankopen (zoals aandelen die je zelf koopt) boek je met ‘Belegging gekocht’. Een negatief rendement kan ook, bijvoorbeeld voor een auto.</p>
     ${a ? `<div class="lbl" style="margin:16px 0 8px">Ingevoerde waarden ${y}</div><div class="card tight">${vals.filter(v => v.date.slice(0, 4) === String(y)).map(v => `<div class="list-btn plain"><span>${dLong(fromIso(v.date))}</span><span class="r">${eur2(v.amt)} <button class="link danger-link" data-act="del-assetval" data-id="${a.id}" data-vid="${v.id}">Wis</button></span></div>`).join('') || '<div class="empty">Nog geen waarden ingevoerd</div>'}</div>
       <button class="btn" data-act="sheet-assetval" data-id="${a.id}">Waarde invoeren</button>` : ''}
@@ -1797,6 +1817,10 @@ function curSpaar(l, k, A, plan) {
   const dep = A.dep && A.dep[l.id] ? A.dep[l.id][k] : 0, wd = A.wd && A.wd[l.id] ? A.wd[l.id][k] : 0;
   return r2(Math.max(plan, dep) - wd);
 }
+// Rekeningen: de hoofdrekening (alle berekeningen zoals altijd) + extra spaarrekeningen (bezitting soort 'rek')
+const mainAcc = () => S.settings.accName || 'Trade Republic';
+const extAccs = () => S.assets.filter(a => a.type === 'rek');
+const extLineIds = () => new Set(extAccs().map(a => a.line).filter(x => x && x !== 'none'));
 function planActual(pl, A, cur) {   // plan met werkelijke bedragen voor voorbije maanden
   const q = { ...pl, inkomen: [...pl.inkomen], vast: [...pl.vast], sparen: [...pl.sparen], overboeking: [...pl.overboeking], vrij: [...pl.vrij] };
   for (let k = 0; k < Math.min(cur, 12); k++) {
@@ -1810,6 +1834,12 @@ function planActual(pl, A, cur) {   // plan met werkelijke bedragen voor voorbij
   if (cur >= 0 && cur < 12) for (const l of S.lines) if (l.type === 'sparen') {
     const plan = l.rest ? pl.restM[cur] : +l.m[cur] || 0, d = curSpaar(l, cur, A, plan) - plan;
     if (d) { q.sparen[cur] += d; q.vrij[cur] -= d; }
+  }
+  // stortingen naar een andere spaarrekening gaan niet naar de hoofdrekening
+  q.ext = z12(); pl.ext = z12(); const ex = extLineIds();
+  for (const l of S.lines) if (l.type === 'sparen' && ex.has(l.id)) for (let k = 0; k < 12; k++) {
+    const plan = l.rest ? pl.restM[k] : +l.m[k] || 0; pl.ext[k] += plan;
+    q.ext[k] += k < cur && A.has[k] ? (A.act[l.id] ? A.act[l.id][k] : 0) : k === cur ? curSpaar(l, k, A, plan) : plan;
   }
   return q;
 }
@@ -2832,7 +2862,7 @@ function sheetAna(kind) {
     const aIn = sum(A.map(a => a.inlegNow + a.koop)), aRend = aNow - aStart - aIn;
     const pm = v => Math.abs(v) < 0.5 ? `<b>${eur(0)}</b>` : `<b class="${v > 0 ? 'pos' : 'neg'}">${v > 0 ? '+' : '−'}${eur(Math.abs(v))}</b>`;
     const head = (a, b) => `<div class="ana-kpis">${anaKpi(T('Begin {}').replace('{}', y), eur(a))}${anaKpi(T('Nu'), eur(b), `<span class="${b >= a ? 'pos' : 'neg'}">${b >= a ? '+' : '−'}${eur(Math.abs(b - a))}</span>`)}</div><div class="ana-sep"></div>`;
-    h += `<h2>${T('Spaarrekening sinds 1 januari')}</h2><div class="card">${head(m.start, m.savingsNow)}
+    h += `<h2>${esc(mainAcc())} ${T('sinds 1 januari')}</h2><div class="card">${head(m.start, m.savingsNow)}
       <div class="kv"><span>${T('Ingelegd')}</span>${pm(sIn)}</div><div class="kv"><span>${T('Rente')}</span>${pm(rente)}</div>
       <div class="kv"><span>${T('Opgenomen')}</span>${pm(-opn)}</div><div class="kv"><span>${T('Uitgegeven vanaf spaarrekening')}</span>${pm(-uit)}</div>
       ${kas ? `<div class="kv"><span>${T('Kasverschil')}</span>${pm(kas)}</div>` : ''}</div>`;
@@ -2900,6 +2930,8 @@ const ACT = {
   },
   'sheet-saldi': () => sheetSaldi(),
   'sheet-accounts': () => sheetAccounts(),
+  'sheet-rekeningen': () => sheetRekeningen(),
+  'add-rek': () => sheetAsset('', 'rek'),
   'sheet-wealth': () => sheetWealth(),
   'bank-toggle': el => { const k = el.dataset.k; BIMP.open[k] = !($(`[data-act=bank-toggle][data-k=${k}] .chev`).textContent === '▾'); sheetBankReview(); },
   'bank-do': () => bankCommit(),
@@ -3107,7 +3139,7 @@ const ACT = {
   'chart-mode': el => switchChart(el.dataset.mode),
   'prog-mode': el => { ui.progMode = el.dataset.mode; render(); },
   'sheet-pots': () => sheetPots(),
-  'edit-savpot': el => sheetSavPot(el.dataset.id),
+  'edit-savpot': el => { ui.savBack = el.dataset.back || ''; sheetSavPot(el.dataset.id); },
   'save-savpot': el => {
     const name = val('#sp-name').trim(); if (!name) return toast('Vul een naam in');
     const data = { name, line: val('#sp-line') || null, post: val('#sp-post') || null, doel: Math.max(0, parseNum(val('#sp-doel')) || 0), lineName: null, postName: null };
@@ -3120,9 +3152,9 @@ const ACT = {
       for (const x of [...S.lines, ...S.pots]) if (x.name === old && (x.id === id || x.type === 'sparen' || x.acct === 'spaar')) x.name = name; };
     if (data.line) rn(S.lines, data.line);
     if (data.post) rn(S.pots, data.post);
-    save(); render(); sheetPots(); toast('Opgeslagen');
+    save(); render(); ui.savBack === 'acc' ? sheetAccounts() : sheetPots(); toast('Opgeslagen');
   },
-  'del-savpot': el => { S.savPots = S.savPots.filter(p => p.id !== el.dataset.id); save(); render(); sheetPots(); toast('Verwijderd'); },
+  'del-savpot': el => { if (el.dataset.back) ui.savBack = el.dataset.back; S.savPots = S.savPots.filter(p => p.id !== el.dataset.id); save(); render(); ui.savBack === 'acc' ? sheetAccounts() : sheetPots(); toast('Verwijderd'); },
   'pot-up': el => { const i = S.savPots.findIndex(p => p.id === el.dataset.id); if (i > 0) { [S.savPots[i - 1], S.savPots[i]] = [S.savPots[i], S.savPots[i - 1]]; save(); render(); sheetPots(); } },
   'pot-down': el => { const i = S.savPots.findIndex(p => p.id === el.dataset.id); if (i >= 0 && i < S.savPots.length - 1) { [S.savPots[i + 1], S.savPots[i]] = [S.savPots[i], S.savPots[i + 1]]; save(); render(); sheetPots(); } },
   'sheet-sort': () => openSheet('Sorteren', `<div class="card tight">${SORT_OPTS.map(([k, n]) =>
@@ -3301,6 +3333,7 @@ document.addEventListener('change', e => {
   if (t.dataset.perk) { ui.perK = +t.value; render(); return; }
   if (t.id === 'db-kind') { const h = t.value === 'hypotheek'; document.querySelectorAll('.db-h').forEach(e => e.hidden = !h); document.querySelectorAll('.db-l').forEach(e => e.hidden = h);
     $('#db-amt-l').textContent = T(h ? 'Schuld bij ingang' : 'Bedrag'); $('#db-exp-l').textContent = T(t.value === 'uitlening' ? 'Terugbetaling als inkomen in het maandoverzicht' : 'Maandlast (bruto) als uitgave in het maandoverzicht'); }
+  if (t.id === 'acc-name') { S.settings.accName = t.value.trim() || 'Trade Republic'; save(); render(); }
   if (t.id === 'l-type') { const w = $('#l-inv-w'); if (w) w.hidden = t.value !== 'overboeking'; }
   if (t.id === 'f-tg') { const h = $('#pot-hint'); if (h) h.textContent = T(uitgHint(t.value)); if (t.value.startsWith('pot:')) movePot = t.value.slice(4); return; }
   if (t.dataset.btx) { bankSetTarget(t.dataset.btx, t.value); return; }

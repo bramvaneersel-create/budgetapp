@@ -500,3 +500,5 @@ button.card.debt{display:block;width:100%;text-align:left;font:inherit;color:inh
 .list-btn.debt-row>span:first-child{flex:1 1 0;min-width:0}
 .debt-line{display:block;flex:0 0 100%;height:3px;border-radius:2px;background:var(--track);overflow:hidden}
 .debt-line i{display:block;height:100%;border-radius:2px}
+.sub-acc .sa-main{cursor:pointer}
+.sa-del{margin-left:10px;width:26px;height:26px;border-radius:50%;color:var(--muted);font-size:18px;line-height:1;background:var(--track)}
