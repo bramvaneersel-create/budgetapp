@@ -1038,8 +1038,15 @@ function renderSpaar(m) {
   const k0 = Math.min(Math.max(m.cur, 0), 11), lastPay = m.P[k0].start, any = m.hasInv || m.otherA.length;
   const subs = subAccounts(m), subTot = sum(subs.map(p => p.amt));
   const subKv = subs.length ? subs.map(p => `<div class="kv sub-kv"><span>${esc(p.name)}</span><span>${eur(p.amt)}</span></div>`).join('') + `<div class="kv sub-kv"><span>Overig</span><span>${eur(m.savingsNow - subTot)}</span></div>` : '';
-  const DN = (S.debts || []).filter(d => d.inNet !== false), debtKv = DN.map(d => { const b = debtCalc(d, today()).bal;
-    return (d.kind === 'hypotheek' && +d.house ? `<div class="kv"><span>${T('Woning')}</span><b>${eur(+d.house)}</b></div>` : '') + `<div class="kv"><span translate="no">${esc(d.name)}</span><b class="${d.kind === 'uitlening' ? '' : 'neg'}">${d.kind === 'uitlening' ? '' : '−'}${eur(b)}</b></div>`; }).join('');
+  const DN = (S.debts || []).filter(d => d.inNet !== false), sgn = v => `${v < -0.5 ? '−' : ''}${eur(Math.abs(v))}`;
+  const H = DN.filter(d => d.kind === 'hypotheek'), Lo = DN.filter(d => d.kind !== 'hypotheek');
+  const house = sum(H.map(d => +d.house || 0)), hyp = H.map(d => ({ d, b: debtCalc(d, today()).bal }));
+  const loans = Lo.map(d => ({ d, b: debtSign(d) * debtCalc(d, today()).bal }));
+  const debtKv = (H.length ? `<div class="kv"><span>${T('Woning')}</span><b class="${house - sum(hyp.map(x => x.b)) < -0.5 ? 'neg' : ''}">${sgn(house - sum(hyp.map(x => x.b)))}</b></div>` +
+      (house ? `<div class="kv sub-kv"><span>${T('Waarde woning')}</span><span>${eur(house)}</span></div>` : '') +
+      hyp.map(x => `<div class="kv sub-kv"><span translate="no">${esc(x.d.name)}</span><span class="neg">−${eur(x.b)}</span></div>`).join('') : '') +
+    (loans.length ? `<div class="kv"><span>${T('Leningen')}</span><b class="${sum(loans.map(x => x.b)) < -0.5 ? 'neg' : ''}">${sgn(sum(loans.map(x => x.b)))}</b></div>` +
+      (loans.length > 1 ? loans.map(x => `<div class="kv sub-kv"><span translate="no">${esc(x.d.name)}</span><span class="${x.b < 0 ? 'neg' : ''}">${sgn(x.b)}</span></div>`).join('') : '') : '');
   h += `<div class="card"><div class="lbl">${any || DN.length ? 'Totaal vermogen' : 'Huidige stand'}</div>
     <div class="big" style="margin:6px 0 4px">${eur(m.savingsNow + m.invNow + m.othNow + debtsNet())}</div>
     ${any || subs.length ? `<div class="kv" style="margin-top:8px"><span>Spaarrekening</span><b>${eur(m.savingsNow)}</b></div>${subKv}` : ''}
@@ -1054,7 +1061,6 @@ function renderSpaar(m) {
     <div class="pots"><div class="donut-wrap">${donut(pots)}</div>
     <div class="pot-legend">${shown.map(p => `<div class="pl"><i style="background:${p.color}"></i><span class="n">${esc(p.label)}</span><b class="${p.amt < -0.5 ? 'neg' : ''}">${eur(p.amt)}</b><small>${tot > 0 && p.amt > 0 ? Math.round(p.amt / tot * 100) + '%' : ''}</small></div>`).join('')}</div></div>
     <div class="two-btn" style="margin:16px 0 0"><button class="btn primary" data-act="sheet-saldo">Saldo spaarrekening</button><button class="btn primary" data-act="sheet-assetval">Waarde belegging</button></div></div>`;
-  h += debtsHtml();
   // grafiek met keuze: spaarrekening, samen of beleggingen
   const cm = m.hasInv ? ui.chartMode : 'spaar', cs = chartSeries(m, cm);
   h += `<div class="card" id="ch-card" style="--cl:${chartCol(cm)}"><div class="row"><div class="lbl" id="ch-title">${CHART_TITLE[cm]} ${m.y}</div><span class="sub" style="font-size:12px" id="ch-exp">${eur(cs.end)} verwacht</span></div>
@@ -1091,6 +1097,7 @@ function renderSpaar(m) {
   }
   if (any) h += `<div class="card"><div class="kv total" style="margin:0;padding:0;border:0"><span>Verwacht vermogen einde jaar</span><b>${eur(m.eind + m.invEnd + m.othEnd)}</b></div></div>`;
   const mv = S.moves.filter(x => fromIso(x.date).getFullYear() === m.y).sort((a, b) => b.date.localeCompare(a.date));
+  h += debtsHtml();
   h += `<h2 class="h-srch"><span>Mutaties ${m.y}</span>${mv.length ? srchBtn('mv-list') : ''}</h2><div class="card tight" id="mv-list">` + (mv.length ? mv.map(x => {
     const p = S.pots.find(c => c.id === x.pot);
     const ass = x.kind === 'koop' ? S.assets.find(a => a.id === x.asset) : null;
@@ -2638,19 +2645,31 @@ function debtsHtml() {
   const D = S.debts || [];
   let h = `<h2 class="h-srch"><span>Hypotheek en leningen</span><button class="link" data-act="debt-edit" data-id="">+ Toevoegen</button></h2>`;
   if (!D.length) return h + `<div class="card"><p class="hint" style="margin:0">Voeg je hypotheek, studieschuld of een lening toe. De app rekent uit wat je per maand betaalt, hoeveel rente en aflossing dat is, en wat je nog schuldig bent.</p></div>`;
-  return h + D.map(d => {
-    const c = debtCalc(d, today()), L = +d.amount || 0, frac = L ? Math.min(1, Math.max(0, 1 - c.bal / L)) : 0, own = d.kind === 'uitlening';
-    const yrs = Math.floor(c.left / 12), mo = c.left % 12;
-    return `<button class="card debt" data-act="debt-edit" data-id="${d.id}">
-      <div class="row"><div><div class="lbl">${esc(T(DEBT_KIND[d.kind]))}</div><b class="debt-name" translate="no">${esc(d.name)}</b></div>
-        <div class="r"><div class="lbl">${own ? T('Nog te ontvangen') : T('Nog schuld')}</div><b class="${own ? 'pos' : 'neg'} debt-bal">${eur(c.bal)}</b></div></div>
+  return h + `<div class="card tight">` + D.map(d => {
+    const c = debtCalc(d, today()), own = d.kind === 'uitlening', L = +d.amount || 0, frac = L ? Math.min(1, Math.max(0, 1 - c.bal / L)) : 0;
+    const sub = c.vorm === 'opbouw' ? T('rente loopt op') : !c.left ? T('Afgelopen') : `${eur(c.next.pay)} ${T('p/m')} · ${T('nog {} jr').replace('{}', Math.ceil(c.left / 12))}`;
+    return `<button class="list-btn debt-row" data-act="debt-open" data-id="${d.id}"><span translate="no">${esc(d.name)}<small class="paid">${sub}</small></span><span class="r ${own ? 'pos' : 'neg'}">${own ? '' : '−'}${eur(c.bal)}</span>
+      <i class="debt-line"><i style="width:${(frac * 100).toFixed(1)}%;background:${own ? 'var(--ok)' : 'var(--sav)'}"></i></i></button>`; }).join('') + `</div>`;
+}
+function sheetDebtInfo(id) {
+  const d = (S.debts || []).find(x => x.id === id); if (!d) return;
+  const c = debtCalc(d, today()), L = +d.amount || 0, frac = L ? Math.min(1, Math.max(0, 1 - c.bal / L)) : 0, own = d.kind === 'uitlening';
+  const yrs = Math.floor(c.left / 12), mo = c.left % 12;
+  openSheet(d.name, `<div class="card"><div class="row"><div class="lbl">${esc(T(DEBT_KIND[d.kind]))}</div><div class="lbl">${own ? T('Nog te ontvangen') : T('Nog schuld')}</div></div>
+      <div class="big ${own ? 'pos' : 'neg'}" style="text-align:right;margin:4px 0 2px">${eur(c.bal)}</div>
       <div class="bar debt-bar"><i class="fill" style="width:${(frac * 100).toFixed(1)}%;background:${own ? 'var(--ok)' : 'var(--sav)'}"></i></div>
-      <div class="kv"><span>${c.vorm === 'opbouw' ? T('Rente loopt op (er wordt niet afgelost)') : T('Per maand (bruto)')}</span><b>${c.vorm === 'opbouw' ? '+' + eur2(c.next.int) : eur2(c.next.pay)}</b></div>
+      <div class="sub">${T('{}% afgelost van {}').replace('{}', Math.round(frac * 100)).replace('{}', eur(L))}</div></div>
+    <div class="card"><div class="kv"><span>${c.vorm === 'opbouw' ? T('Rente loopt op (er wordt niet afgelost)') : T('Per maand (bruto)')}</span><b>${c.vorm === 'opbouw' ? '+' + eur2(c.next.int) : eur2(c.next.pay)}</b></div>
       ${c.vorm !== 'opbouw' ? `<div class="kv sub-kv"><span>${T('waarvan rente')}</span><span>${eur2(c.next.int)}</span></div><div class="kv sub-kv"><span>${T('waarvan aflossing')}</span><span>${eur2(Math.max(0, c.next.prin))}</span></div>` : ''}
       ${c.vorm === 'opbouw' ? `<div class="kv"><span>${T('Opgebouwde rente')}</span><b>${eur(c.pInt)}</b></div>` : `<div class="kv"><span>${own ? T('Al terugbetaald') : T('Al betaald')}</span><b>${eur(c.paid)}</b></div>
       <div class="kv sub-kv"><span>${T('rente')}</span><span>${eur(c.pInt)}</span></div><div class="kv sub-kv"><span>${T('aflossing')}</span><span>${eur(Math.max(0, c.pPrin))}</span></div>`}
-      <div class="sub" style="margin-top:6px">${c.left ? T('Nog {} jaar en {} mnd · tot {}').replace('{}', yrs).replace('{}', mo).replace('{}', MONF[c.end.getMonth()] + ' ' + c.end.getFullYear()) : T('Afgelopen')}${d.inNet === false ? ' · ' + T('telt niet mee in vermogen') : ''}${d.inExp ? ' · ' + T(own ? 'in maandoverzicht als inkomen' : 'in maandoverzicht als uitgave') : ''}</div>
-    </button>`; }).join('');
+      ${d.kind === 'hypotheek' && +d.house ? `<div class="kv"><span>${T('Waarde woning')}</span><b>${eur(+d.house)}</b></div><div class="kv sub-kv"><span>${T('Overwaarde')}</span><span>${eur(+d.house - c.bal)}</span></div>` : ''}</div>
+    <div class="card"><div class="kv"><span>${T('Rente')}</span><b>${String(+d.rate || 0).replace('.', DEC)}%</b></div>
+      <div class="kv"><span>${T('Ingangsdatum')}</span><b>${dShort(fromIso(d.start))} ${String(d.start).slice(0, 4)}</b></div>
+      <div class="kv"><span>${T('Looptijd')}</span><b>${c.left ? T('nog {} jaar en {} mnd').replace('{}', yrs).replace('{}', mo) : T('Afgelopen')}</b></div>
+      <div class="kv"><span>${T('Einddatum')}</span><b>${MONF[c.end.getMonth()]} ${c.end.getFullYear()}</b></div>
+      <div class="sub" style="margin-top:6px">${d.inNet === false ? T('telt niet mee in vermogen') : T('telt mee in je vermogen')}${d.inExp ? ' · ' + T(own ? 'in maandoverzicht als inkomen' : 'in maandoverzicht als uitgave') : ''}</div></div>
+    <button class="btn" data-act="debt-edit" data-id="${d.id}">Aanpassen</button>`);
 }
 function sheetDebt(id) {
   const d = (S.debts || []).find(x => x.id === id) || { id: '', kind: 'hypotheek', name: '', amount: '', rate: '', years: 30, start: iso(today()), vorm: 'annuitair', afbetalen: true, house: '', inNet: true, inExp: false };
@@ -2996,6 +3015,7 @@ const ACT = {
   'ov-toggle': () => { ui.ovOpen = !ui.ovOpen; render(); },
   ana: el => sheetAna(el.dataset.s),
   'debt-edit': el => sheetDebt(el.dataset.id),
+  'debt-open': el => sheetDebtInfo(el.dataset.id),
   'debt-save': el => {
     const kind = val('#db-kind'), name = val('#db-name').trim() || T(DEBT_KIND[kind]).replace(/ \(.*\)/, ''), amount = parseNum(val('#db-amt')), rate = parseNum(val('#db-rate')) || 0, years = parseNum(val('#db-years')), start = val('#db-start');
     if (!(amount > 0)) return toast('Vul een bedrag in'); if (!(years > 0)) return toast('Vul een looptijd in'); if (!start) return toast('Kies een ingangsdatum');
