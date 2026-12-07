@@ -1051,8 +1051,8 @@ function renderSpaar(m) {
   h += `<div class="card"><div class="lbl">${any || DN.length ? 'Totaal vermogen' : 'Huidige stand'}</div>
     <div class="big" style="margin:6px 0 4px">${eur(m.savingsNow + m.invNow + m.othNow + debtsNet())}</div>
     ${(() => { const ex = m.otherA.filter(x => x.a.type === 'rek');
-      if (ex.length) return `<div class="kv" style="margin-top:8px"><span>${T('Rekeningen')}</span><b>${eur(m.savingsNow + sum(ex.map(x => x.now)))}</b></div><div class="kv sub-kv"><span translate="no">${esc(mainAcc())}</span><span>${eur(m.savingsNow)}</span></div>` + ex.map(x => `<div class="kv sub-kv"><span translate="no">${esc(x.name)}</span><span>${eur(x.now)}</span></div>`).join('');
-      return any || subs.length ? `<div class="kv" style="margin-top:8px"><span translate="no">${esc(mainAcc())}</span><b>${eur(m.savingsNow)}</b></div>${subKv}` : ''; })()}
+      return `<div class="kv" style="margin-top:8px"><span>${T('Rekeningen')}</span><b>${eur(m.savingsNow + sum(ex.map(x => x.now)))}</b></div><div class="kv sub-kv"><span translate="no">${esc(mainAcc())}</span><span>${eur(m.savingsNow)}</span></div>` + ex.map(x => `<div class="kv sub-kv"><span translate="no">${esc(x.name)}</span><span>${eur(x.now)}</span></div>`).join('');
+})()}
     ${m.hasInv ? `<div class="kv"><span>Beleggingen</span><b>${eur(m.invNow)}</b></div>` +
       (m.belegA.length > 1 ? m.belegA.map(x => `<div class="kv sub-kv"><span>${esc(x.name)}</span><span>${eur(x.now)}</span></div>`).join('') : '') : ''}
     ${m.otherA.filter(x => x.a.type !== 'rek').map(x => `<div class="kv"><span>${esc(x.name)}</span><b>${eur(x.now)}</b></div>`).join('')}${debtKv}
