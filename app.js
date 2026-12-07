@@ -1055,7 +1055,10 @@ function renderSpaar(m) {
     ${m.otherA.map(x => `<div class="kv"><span>${esc(x.name)}</span><b>${eur(x.now)}</b></div>`).join('')}${debtKv}
     <div class="sub" style="margin-top:6px">${m.cur < 0 ? 'Startsaldo boekjaar' : `Spaarrekening per salarisdag ${dLong(lastPay)}: ${eur(m.periodStart[k0])}`}${m.lastKas ? ` · laatst ingevoerd ${dShort(fromIso(m.lastKas.date))}` : ''}</div>
     <div class="divider" style="margin:14px 0"></div>`;
-  const pots = any ? [{ id: 'spaar', label: 'Spaarrekening', amt: m.savingsNow, color: POT_COLORS[0] }] : potsNow(m); for (const x of [...m.belegA, ...m.otherA]) pots.push({ id: x.id, label: x.name, amt: x.now, color: x.color });
+  const pots = any || DN.length ? [{ id: 'spaar', label: 'Spaarrekening', amt: m.savingsNow, color: POT_COLORS[0] }] : potsNow(m); for (const x of [...m.belegA, ...m.otherA]) pots.push({ id: x.id, label: x.name, amt: x.now, color: x.color });
+  // woning (overwaarde: waarde min hypotheek) en uitgeleend geld horen ook in de verdeling
+  if (H.length) pots.push({ id: 'woning', label: T('Woning'), amt: house - sum(hyp.map(x => x.b)), color: '#B8875A' });
+  const lent = sum(loans.filter(x => x.b > 0).map(x => x.b)); if (lent > 0.5) pots.push({ id: 'uitgeleend', label: T('Uitgeleend'), amt: lent, color: '#8C7AB8' });
   const shown = [...pots].sort((a, b) => b.amt - a.amt), tot = sum(pots.map(p => Math.max(0, p.amt)));
   h += `<div class="row"><div class="lbl">${any ? 'Verdeling vermogen' : 'Verdeling spaarpotten'}</div><button class="info-btn" data-act="sheet-pots" aria-label="Spaarpotten en prioriteit">i</button></div>
     <div class="pots"><div class="donut-wrap">${donut(pots)}</div>
