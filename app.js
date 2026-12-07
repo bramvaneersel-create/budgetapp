@@ -1902,6 +1902,7 @@ function classify(t, ctx) {
     const rs = S.moves.find(m => ok(m) && Math.abs(left[m.id] + t.amt) <= Math.max(0.01, left[m.id] * 0.01)) || S.moves.find(m => ok(m) && -t.amt <= left[m.id] + 0.01);
     if (rs) { used.add(rs.id); left[rs.id] = r2(left[rs.id] + t.amt); return { cat: 'Uitgesloten overboekingen', target: 'res:' + rs.id, how: 'herkend', why: 'gereserveerde opname' }; }
   }
+  const sr = sigRuleFor(t); if (sr) return { cat: t.cat, target: sr, how: 'regel', why: 'jouw regel' };
   const r = ruleFor(t); if (r && validTarget(r)) return { cat: t.cat, target: r, how: 'regel', why: 'jouw regel' };
   if (isKruis(t)) return { cat: 'Uitgesloten overboekingen', target: '__kruis', how: 'herkend', why: 'kruispost' };
   // terugkerend: zelfde tegenpartij, (bijna) zelfde bedrag, ongeveer een maand eerder
@@ -2144,7 +2145,7 @@ function sheetBankAsk() {
     <div class="kv" style="margin-top:8px"><span>Voorspeld</span><b translate="no">${esc(T(targetName(t.pred)))}</b></div>
     <div class="kv"><span>Jouw keuze</span><b translate="no">${esc(T(targetName(t.target)))}</b></div></div>
     <p class="hint">Met een bijgewerkte regel deelt de app deze transactie de volgende keer zelf zo in.</p>
-    <label class="chk"><input type="checkbox" id="ask-auto"><span>${T('En voortaan automatisch doorvoeren (bij precies dit bedrag)')}</span></label>
+    <label class="chk"><input type="checkbox" id="ask-auto"><span>${T('En deze mutatie voortaan automatisch doorvoeren')}</span></label>
     <button class="btn primary" data-act="bank-ask" data-v="1">Ja, regel updaten</button>
     <button class="btn" data-act="bank-ask" data-v="0">Alleen deze keer</button>`, { kind: 'bankrev', closeLabel: 'Terug' });
 }
@@ -2190,22 +2191,44 @@ function bankSimDone(apply) {
   toast(n ? `${n + 1} doorgestuurd` : 'Doorgestuurd');
 }
 // Automatisch doorvoeren: zelfde naam én precies hetzelfde bedrag → zonder vinkje opgeslagen
+// Herkenning op naam + omschrijving + bedrag (bijv. FBTO zorgverzekering ≠ FBTO reisverzekering)
+const SIG_STOP = new Set(['naam', 'name', 'omschrijving', 'description', 'iban', 'kenmerk', 'reference', 'mandate', 'creditor', 'recurrent', 'sepa', 'direct', 'debit', 'value', 'date', 'datum', 'tijd', 'time', 'via', 'van', 'voor', 'the', 'and', 'eur']);
+const sigOf = t => [...new Set(String(t.memo || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !/\d/.test(w) && !SIG_STOP.has(w)))].sort().slice(0, 14);
+function sigSim(a, b) { a = a || []; b = b || []; if (!a.length && !b.length) return 1; if (!a.length || !b.length) return 0.5; const B = new Set(b); const i = a.filter(w => B.has(w)).length; return i / (a.length + b.length - i); }
+const amtNear = (a, b, pct = 0.05) => Math.abs(a - b) <= Math.max(1, Math.abs(b) * pct);
 const autoKey = t => { const k = bankKey(oName(t)); return k ? 'n:' + k : t.iban ? 'iban:' + t.iban : ''; };
 function autoFor(t) {
-  const a = S.autoRules && S.autoRules[autoKey(t)];
-  return a && Math.abs(a.amt - t.amt) <= 0.01 && validTarget(a.target) ? a : null;
+  const base = autoKey(t); if (!base || !S.autoRules) return null; const sg = sigOf(t);
+  for (const [k, a] of Object.entries(S.autoRules)) {
+    if (k !== base && !k.startsWith(base + '|')) continue;
+    const ok = a.sig ? sigSim(a.sig, sg) >= 0.6 && amtNear(t.amt, a.amt) : Math.abs(a.amt - t.amt) <= 0.01;   // oude regels: precies hetzelfde bedrag
+    if (ok && validTarget(a.target)) return a;
+  }
+  return null;
 }
 function setAuto(t, on) {
-  const k = autoKey(t); if (!k) return 0; S.autoRules = S.autoRules || {};
-  if (!on) { delete S.autoRules[k]; return 0; }
-  S.autoRules[k] = { target: t.target, amt: r2(t.amt), name: t.desc }; learnRule(t, t.target);
-  let n = 0; if (BIMP) for (const x of BIMP.items) if (x !== t && !x.done && !x.parts && autoFor(x)) { x.target = t.target; x.how = 'regel'; x.done = true; x.auto = 'rule'; n++; }
+  const base = autoKey(t); if (!base) return 0; S.autoRules = S.autoRules || {}; const sg = sigOf(t);
+  for (const [k, a] of Object.entries(S.autoRules)) if ((k === base || k.startsWith(base + '|')) && (!a.sig || sigSim(a.sig, sg) >= 0.6) && (a.sig ? amtNear(t.amt, a.amt) : Math.abs(a.amt - t.amt) <= 0.01)) delete S.autoRules[k];
+  if (!on) return 0;
+  S.autoRules[base + '|' + sg.join(' ')] = { target: t.target, amt: r2(t.amt), name: t.desc, sig: sg, memo: String(t.memo || '').slice(0, 60) }; learnRule(t, t.target);
+  let n = 0; if (BIMP) for (const x of BIMP.items) if (x !== t && !x.done && !x.parts && autoFor(x)) { x.target = autoFor(x).target; x.how = 'regel'; x.done = true; x.auto = 'rule'; n++; }
   return n;
+}
+// regel met omschrijving: de beste match op omschrijving (en bij gelijke stand het dichtstbijzijnde bedrag)
+function sigRuleFor(t) {
+  const L = S.sigRules && S.sigRules[autoKey(t)]; if (!L || !L.length) return null; const sg = sigOf(t);
+  let best = null, bs = -1;
+  for (const r of L) { const sc = sigSim(r.sig, sg) - Math.min(0.2, Math.abs(r.amt - t.amt) / Math.max(1, Math.abs(r.amt)) * 0.2); if (sc > bs) { bs = sc; best = r; } }
+  return best && bs >= 0.5 && validTarget(best.target) ? best.target : null;
 }
 function learnRule(t, target) {
   S.rules = S.rules || {};
   if (t.iban && !t.code?.startsWith('BA') && /overschrijving|online bankieren|incasso|transfer|direct debit|ideal/.test(t.kindTxt || '')) S.rules['iban:' + t.iban] = target;
   const k = bankKey(oName(t)); if (k) S.rules['n:' + k] = target;
+  const ak = autoKey(t); if (ak) {   // ook onthouden met omschrijving en bedrag
+    S.sigRules = S.sigRules || {}; const sg = sigOf(t), L = (S.sigRules[ak] || []).filter(r => !(sigSim(r.sig, sg) >= 0.8 && amtNear(t.amt, r.amt, 0.25)));
+    L.push({ sig: sg, amt: r2(t.amt), target }); S.sigRules[ak] = L.slice(-10);
+  }
 }
 function bankSetTarget(id, v) {
   const t = BIMP.items.find(x => x.id === id); if (!t) return;
@@ -2337,7 +2360,8 @@ function sheetTx(id) {
     <div class="fld-row"><label class="fld"><span>Budget</span><select id="tx-target">${targetOptions(txTarget(t) || '', !txTarget(t), t.amt < 0)}</select></label>
     <label class="fld" style="flex:0 0 96px"><span>Maand</span><select id="tx-k">${monthOptions(Math.max(0, Math.min(11, txK(t, periods(S.settings.year), S.settings.year))))}</select></label></div>
     ${grpSelect(txTarget(t) || '', 'tx:' + t.id, t.desc || t.cat)}
-    ${k ? `<label class="chk"><input type="checkbox" id="tx-learn"> <span>Altijd zo indelen voor ‘<span translate="no">${esc(k)}</span>’</span></label>` : ''}
+    ${k ? `<label class="chk"><input type="checkbox" id="tx-learn"${autoFor(t) ? ' checked' : ''}> <span>${T('Deze mutatie automatisch doorvoeren')}</span></label>
+    <p class="hint" style="margin-top:-6px">${T('Komen naam, omschrijving en bedrag (bijna) overeen, dan wordt hij bij de import vanzelf zo ingedeeld en doorgevoerd.')}</p>` : ''}
     <button class="btn primary" data-act="save-tx" data-id="${t.id}">Opslaan</button>
     ${txTarget(t) !== '__kruis' ? `<button class="btn" data-act="tx-kruis" data-id="${t.id}">⇄ Kruispost (eigen rekening)</button>` : ''}
     ${linkBtn('tx:' + t.id)}
@@ -2958,7 +2982,7 @@ const ACT = {
       ${same ? `<label class="chk"><input type="checkbox" id="rn-all" checked><span>${T(same === 1 ? 'Ook voor 1 andere transactie met deze naam' : 'Ook voor {} andere transacties met deze naam').replace('{}', same)}</span></label>` : ''}
       <label class="chk"><input type="checkbox" id="rn-keep"${had || !t.o ? ' checked' : ''}><span>${T('Onthouden voor volgende imports')}</span></label>
       <h2>Automatisch doorvoeren</h2>
-      <label class="chk"><input type="checkbox" id="rn-auto"${S.autoRules && S.autoRules[autoKey(t)] ? ' checked' : ''}${t.target && !t.parts ? '' : ' disabled'}><span>${T('Transacties met deze naam en precies dit bedrag ({}) voortaan zonder vinkje doorvoeren').replace('{}', eur2(Math.abs(t.amt)))}</span></label>
+      <label class="chk"><input type="checkbox" id="rn-auto"${S.autoRules && S.autoRules[autoKey(t)] ? ' checked' : ''}${t.target && !t.parts ? '' : ' disabled'}><span>${T('Deze mutatie automatisch doorvoeren')}</span></label>
       ${t.target && !t.parts ? '' : `<p class="hint">Kies eerst een budget.</p>`}
       <p class="hint">Leeg laten zet de oorspronkelijke naam terug.</p>
       <button class="btn primary" data-act="bank-rename-save" data-id="${t.id}">Opslaan</button><button class="btn" data-act="bank-rename-back">Terug</button>`, { kind: 'bank-rename' });
@@ -2994,8 +3018,8 @@ const ACT = {
   'bank-ok': el => bankOk(el.dataset.id),
   'sheet-auto': () => {
     const A = Object.entries(S.autoRules || {});
-    openSheet('Automatisch doorvoeren', `<p class="hint">Transacties met deze naam en precies dit bedrag worden bij de import zonder vinkje opgeslagen. Aanzetten doe je in de import met ✎.</p>
-      <div class="card tight">${A.length ? A.map(([k, a]) => `<div class="list-btn plain"><span translate="no">${esc(a.name || k.replace(/^n:|^iban:/, ''))}<small class="paid">${esc(T(targetName(a.target)))}</small></span><span class="r">${eur2(Math.abs(a.amt))} <button class="link neg" data-act="auto-del" data-k="${esc(k)}">${T('Uit')}</button></span></div>`).join('') : '<div class="empty">Nog niets ingesteld</div>'}</div>`);
+    openSheet('Automatisch doorvoeren', `<p class="hint">Transacties waarvan naam, omschrijving en bedrag (bijna) overeenkomen worden bij de import zonder vinkje opgeslagen. Aanzetten doe je bij een transactie met ‘Deze mutatie automatisch doorvoeren’.</p>
+      <div class="card tight">${A.length ? A.map(([k, a]) => `<div class="list-btn plain"><span translate="no">${esc(a.name || k.replace(/^n:|^iban:/, '').split('|')[0])}<small class="paid">${a.memo ? esc(a.memo) + ' · ' : ''}${esc(T(targetName(a.target)))}</small></span><span class="r">${a.sig ? '≈ ' : ''}${eur2(Math.abs(a.amt))} <button class="link neg" data-act="auto-del" data-k="${esc(k)}">${T('Uit')}</button></span></div>`).join('') : '<div class="empty">Nog niets ingesteld</div>'}</div>`);
   },
   'auto-del': el => { if (S.autoRules) delete S.autoRules[el.dataset.k]; save(); ACT['sheet-auto'](); render(); toast('Automatisch doorvoeren uit'); },
   'bank-gone-go': () => {
@@ -3079,7 +3103,7 @@ const ACT = {
     if ((name && name !== t.desc) || d !== t.date) { if (!t.o) t.o = { desc: t.desc, date: t.date }; t.desc = name || t.desc; t.date = d; }
     t.bud = v === S.catMap[t.cat] ? undefined : v; if (t.bud === undefined) delete t.bud;
     t.k = +val('#tx-k'); t.ky = S.settings.year;
-    if ($('#tx-learn')?.checked) learnRule(t, v);
+    const lc = $('#tx-learn'); if (lc) { const was = !!autoFor(t); if (lc.checked) { learnRule(t, v); setAuto({ ...t, target: v }, true); } else if (was) setAuto(t, false); }
     if ($('#grp-sel') && $("#grp-sel").dataset.gbk === v) grpSave('tx:' + t.id, t.desc || t.cat);
     txMove(t); save(); render(); reopenDetail(); toast('Opgeslagen');
   },
