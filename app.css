@@ -502,3 +502,12 @@ button.card.debt{display:block;width:100%;text-align:left;font:inherit;color:inh
 .debt-line i{display:block;height:100%;border-radius:2px}
 .sub-acc .sa-main{cursor:pointer}
 .sa-del{margin-left:10px;width:26px;height:26px;border-radius:50%;color:var(--muted);font-size:18px;line-height:1;background:var(--track)}
+.amt-row{display:flex;gap:10px;align-items:stretch}
+.amt-row .fld{flex:1;margin:0}
+.amt-sign{flex:0 0 56px;border-radius:14px;background:var(--card);font-size:26px;font-weight:600;color:var(--over)}
+.amt-sign.inc{color:var(--ok)}
+.amt-row{margin-bottom:12px}
+.amt-row{display:flex;gap:10px;align-items:stretch;margin-bottom:12px}
+.amt-row .fld{flex:1;margin:0}
+.amt-sign{flex:0 0 56px;border-radius:14px;background:var(--card);font-size:26px;font-weight:600;color:var(--over)}
+.amt-sign.inc{color:var(--ok)}

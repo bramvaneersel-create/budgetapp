@@ -274,11 +274,11 @@ function plan() {
   t.debt = {}; for (const d of (S.debts || []).filter(x => x.inExp)) { const a = z12().map((_, k) => debtPayMonth(d, +S.settings.year, k)); t.debt[d.id] = a; for (let k = 0; k < 12; k++) t[d.kind === 'uitlening' ? 'inkomen' : 'vast'][k] += a[k]; }
   t.extra = z12(); for (const e of S.extraInc) if (e.k >= 0 && e.k < 12) { t.extra[e.k] += +e.amt || 0; t.inkomen[e.k] += +e.amt || 0; }
   if (S.tx.some(x => x.bud === '__extra')) { const y = +S.settings.year, P = periods(y);   // ontvangen overige inkomsten uit de bankimport
-    for (const x of S.tx) if (x.bud === '__extra') { const k = txK(x, P, y); if (k >= 0 && k < 12) { t.extra[k] -= x.amt; t.inkomen[k] -= x.amt; } } }
+    for (const x of S.tx) if (x.bud === '__extra' && !x.spaar) { const k = txK(x, P, y); if (k >= 0 && k < 12) { t.extra[k] -= x.amt; t.inkomen[k] -= x.amt; } } }
   // overige uitgaven (zelf ingevoerd of uit de bankimport): gaan af van de vrije ruimte van die maand
   t.ovUit = z12(); for (const e of S.extraUit) if (e.k >= 0 && e.k < 12) t.ovUit[e.k] += +e.amt || 0;
   if (S.tx.some(x => txTarget(x) === '__uit')) { const y = +S.settings.year, P = periods(y);
-    for (const x of S.tx) if (txTarget(x) === '__uit') { const k = txK(x, P, y); if (k >= 0 && k < 12) t.ovUit[k] += x.amt; } }
+    for (const x of S.tx) if (txTarget(x) === '__uit' && !x.spaar) { const k = txK(x, P, y); if (k >= 0 && k < 12) t.ovUit[k] += x.amt; } }
   for (const d of S.dyme) for (let k = 0; k < 12; k++) { t.dd[k] += +d.doel[k] || 0; t.dg[k] += +d.grens[k] || 0; }
   const vp = S.pots.filter(p => p.vrij);
   t.potDoel = sum(vp.map(p => p.doel)); t.potGrens = sum(vp.map(p => +p.grens || +p.doel));
@@ -1108,7 +1108,7 @@ function renderSpaar(m) {
     const p = S.pots.find(c => c.id === x.pot);
     const ass = x.kind === 'koop' ? S.assets.find(a => a.id === x.asset) : null;
     const title = x.kind === 'koop' ? `Gekocht: ${ass?.name || ''}` : x.kind === 'opname' ? 'Opname naar lopende rekening' : x.kind === 'kas' ? (x.saldo != null ? 'Saldo ingevoerd' : 'Kasverschil') : x.kind === 'spaaruit' ? targetName(x.tg) : (p?.name || 'Uitgave');
-    const sub = x.kind === 'opname' && x.res ? (resLeft(x) > 0.5 ? `nog ${eur2(resLeft(x))} over te maken` : 'binnen op lopende rekening') : x.kind === 'koop' ? (x.src === 'lopend' ? 'van lopende rekening' : 'van spaarrekening') : x.kind === 'kas' ? (x.saldo != null ? eur2(x.saldo) + ' · kasverschil' : 'kasverschil') : x.kind === 'uitgave' && p?.acct === 'lopend' ? 'van lopende rekening' : x.kind === 'spaaruit' ? 'van spaarrekening' : '';
+    const sub = x.kind === 'opname' && x.res ? (resLeft(x) > 0.5 ? `nog ${eur2(resLeft(x))} over te maken` : 'binnen op lopende rekening') : x.kind === 'koop' ? (x.src === 'lopend' ? 'van lopende rekening' : 'van spaarrekening') : x.kind === 'kas' ? (x.saldo != null ? eur2(x.saldo) + ' · kasverschil' : 'kasverschil') : x.kind === 'uitgave' && p?.acct === 'lopend' ? 'van lopende rekening' : x.kind === 'spaaruit' ? (x.amt < 0 ? 'naar spaarrekening' : 'van spaarrekening') : '';
     const amt = x.kind === 'kas' ? (x.amt >= 0 ? '+' : '−') + eur2(Math.abs(x.amt)) : x.amt < 0 ? '+' + eur2(-x.amt) : '−' + eur2(x.amt);
     return `<div class="mv" ${x.kind === 'opname' && x.res ? `data-act="res-open" data-id="${x.id}"` : x.linkTx ? `data-act="edit-tx" data-id="${x.linkTx}"` : x.txId ? `data-act="edit-tx" data-id="${x.txId}"` : x.kind === 'uitgave' ? `data-act="edit-move" data-id="${x.id}"` : `data-act="del-move" data-id="${x.id}"`}><span class="dot ${x.kind === 'opname' ? 'o' : x.kind === 'kas' ? 'k' : x.kind === 'koop' ? 'b' : 'u'}">${x.kind === 'opname' ? '↑' : x.kind === 'kas' ? '=' : x.kind === 'koop' ? '↗' : esc(((x.kind === 'spaaruit' ? targetName(x.tg) : p?.name) || '?')[0])}</span>
       <span class="t"><b>${esc(title)}</b><span>${dLong(fromIso(x.date))}${sub ? ' · ' + sub : ''}${x.note ? ' · ' + esc(x.note) : ''}</span></span><span class="a">${amt}</span></div>`;
@@ -1220,18 +1220,20 @@ function uitgTargets(sel) {
   const o = (v, txt) => `<option value="${v}"${sel === v ? ' selected' : ''}>${esc(txt)}</option>`, pots = S.pots.filter(p => !p.sys), vast = S.lines.filter(l => l.type === 'vast');
   return `<optgroup label="${T('Maandbudgetten')}">${S.dyme.map(d => o(d.id, d.name)).join('')}</optgroup>` +
     (pots.length ? `<optgroup label="${T('Jaarbudgetten')}">${pots.map(p => o('pot:' + p.id, p.name)).join('')}</optgroup>` : '') +
-    (vast.length ? `<optgroup label="${T('Vaste lasten')}">${vast.map(l => o('line:' + l.id, l.name)).join('')}</optgroup>` : '') + `<optgroup label="${T('Past nergens in')}">${o('__uit', 'Overig')}</optgroup>`;
+    (vast.length ? `<optgroup label="${T('Vaste lasten')}">${vast.map(l => o('line:' + l.id, l.name)).join('')}</optgroup>` : '') + `<optgroup label="${T('Past nergens in')}">${o('__uit', 'Overig')}</optgroup>` +
+    `<optgroup label="${T('Inkomsten')}">${o('__extra', 'Overige inkomsten')}</optgroup>`;
 }
-function uitgHint(tg) { return tg.startsWith('pot:') ? potHint(S.pots.find(p => 'pot:' + p.id === tg)) : 'Gaat van je spaarrekening af · telt mee in dit budget'; }
+function uitgHint(tg) { return tg === '__extra' ? 'Komt bij je spaarrekening · telt als overige inkomsten' : tg.startsWith('pot:') ? potHint(S.pots.find(p => 'pot:' + p.id === tg)) : 'Gaat van je spaarrekening af · telt mee in dit budget'; }
 function sheetMove(kind, potId) {
   const pots = S.pots.filter(p => !p.sys);
   if (kind === 'uitgave') { movePot = potId || (pots.some(p => p.id === movePot) ? movePot : pots[0]?.id); }
   const p = S.pots.find(x => x.id === movePot), m = model();
   const pre = kind === 'uitgave' && potId && p && !p.vrij && m.potRem[p.id] ? numIn(m.potRem[p.id]) : '';
-  openSheet(kind === 'opname' ? 'Geld opnemen' : 'Losse uitgave', `
+  openSheet(kind === 'opname' ? 'Geld opnemen' : 'Losse uitgave of inkomst', `
     <p class="hint">${kind === 'opname' ? 'Je haalt geld van je spaarrekening naar je lopende rekening. Dit is een reservering: hij telt meteen mee in de berekening, en bij het inlezen van je bankexport koppelt de app hem aan de echte overboeking.' : 'Een uitgave die niet via je bankexport binnenkomt, zoals een aankoop vanaf je spaarrekening. Kies op welk budget hij telt.'}</p>
     ${kind === 'uitgave' ? `<label class="fld"><span>Budget</span><select id="f-tg">${uitgTargets(potId ? 'pot:' + potId : 'pot:' + movePot)}</select></label><p class="hint" id="pot-hint">${uitgHint(potId ? 'pot:' + potId : 'pot:' + movePot)}</p>` : ''}
-    <label class="fld"><span>Bedrag</span><input id="f-amt" class="amount" inputmode="decimal" placeholder="€ 0" value="${pre}" autofocus></label>
+    ${kind === 'uitgave' ? `<div class="amt-row"><button class="amt-sign" id="f-sign" data-act="amt-sign" aria-label="Uitgave of inkomst">−</button><label class="fld"><span id="f-amt-l">${T('Uitgave')}</span><input id="f-amt" class="amount" inputmode="decimal" placeholder="€ 0" value="${pre}" autofocus></label></div>
+    <p class="hint" style="margin-top:-6px">${T('Tik op − om er een inkomst van te maken: die komt dan bij je spaarrekening.')}</p>` : `<label class="fld"><span>Bedrag</span><input id="f-amt" class="amount" inputmode="decimal" placeholder="€ 0" value="${pre}" autofocus></label>`}
     <label class="fld"><span>Datum</span><input id="f-date" type="date" value="${iso(today())}"></label>
     <label class="fld"><span>Notitie</span><input id="f-note" placeholder="optioneel" maxlength="80"></label>
     <button class="btn primary" data-act="save-move" data-kind="${kind}">Opslaan</button>`);
@@ -2930,15 +2932,18 @@ const ACT = {
     m.amt = r2(Math.max(a, resLinked(m))); save(); closeSheet(); render(); toast('Opgeslagen'); },
   'res-del': el => { const id = el.dataset.id; S.moves = S.moves.filter(m => m.id !== id); for (const t of S.tx) if (t.bud === 'res:' + id) delete t.bud; closeSheet(); save(); render(); toast('Opname verwijderd'); },
   'res-keep': el => { const m = S.moves.find(x => x.id === el.dataset.id); if (m) m.res = false; save(); render(); toast('Opname gehandhaafd'); },
+  'amt-sign': el => { const inc = el.dataset.inc !== '1'; el.dataset.inc = inc ? '1' : ''; el.textContent = inc ? '+' : '−'; el.classList.toggle('inc', inc);
+    $('#f-amt-l').textContent = T(inc ? 'Inkomst (komt bij spaarrekening)' : 'Uitgave'); const tg = $('#f-tg');
+    if (inc && tg) { tg.value = '__extra'; const h = $('#pot-hint'); if (h) h.textContent = T(uitgHint('__extra')); } },
   'save-move': el => {
-    const amt = parseNum(val('#f-amt')), date = val('#f-date'), kind = el.dataset.kind;
-    if (!(amt > 0)) return toast('Vul een bedrag in'); if (!date) return toast('Vul een datum in');
+    const sg = $('#f-sign')?.dataset.inc === '1' ? -1 : 1, amt = Math.abs(parseNum(val('#f-amt')) || 0) * sg, date = val('#f-date'), kind = el.dataset.kind;
+    if (!amt) return toast('Vul een bedrag in'); if (!date) return toast('Vul een datum in');
     const tg = kind === 'uitgave' ? val('#f-tg') : '', note = val('#f-note').trim();
     if (tg && !tg.startsWith('pot:')) {   // van spaarrekening, op een maandbudget / vaste last / overige uitgaven
       const t = { id: uid(), src: 'hand', spaar: true, date, amt: r2(amt), desc: note || targetName(tg), cat: '', bud: tg };
       S.tx.push(t); txMove(t);
     } else S.moves.push({ id: uid(), kind, date, amt: r2(amt), note, ...(kind === 'uitgave' ? { pot: tg ? tg.slice(4) : movePot } : { res: true }) });
-    save(); closeSheet(); render(); toast(kind === 'opname' ? 'Opname gereserveerd' : 'Uitgave opgeslagen');
+    save(); closeSheet(); render(); toast(kind === 'opname' ? 'Opname gereserveerd' : amt < 0 ? 'Inkomst opgeslagen' : 'Uitgave opgeslagen');
   },
   'save-saldo': el => {
     const v = parseNum(val('#f-saldo')), d = val('#f-sdate'), id = el.dataset.id, y = String(S.settings.year);
