@@ -743,7 +743,7 @@ function actionsHtml(withImport) {
   return `<div class="actions">
     <button class="act" data-act="sheet-opname"><span class="ic">${ICON.out}</span><b>Geld opnemen<small>reservering, wordt gekoppeld bij import</small></b></button>
     <button class="act" data-act="sheet-uitgave"><span class="ic">${ICON.tag}</span><b>Losse uitgave<small>op elk budget, ook vanaf spaarrekening</small></b></button>
-    ${withImport ? '' : `<button class="act wide" data-act="sheet-koop"><span class="ic">${ICON.up}</span><b>Belegging gekocht<small>bijv. losse aandelen, buiten je vaste inleg</small></b></button>`}
+    ${withImport ? '' : `<button class="act wide" data-act="sheet-koop"><span class="ic">${ICON.up}</span><b>Beleggingen beheren<small>aandelen of andere beleggingen kopen of verkopen</small></b></button>`}
     ${withImport ? `<button class="act wide" data-act="pick-dyme"><span class="ic">${ICON.imp}</span><b>Bankexport inlezen<small>${S.lastImport ? 'Laatst: ' + dLong(fromIso(S.lastImport)) + ' · ' + S.tx.length + ' transacties' : 'Nog niets ingelezen'}</small></b></button>` : ''}
   </div>`;
 }
@@ -1107,8 +1107,8 @@ function renderSpaar(m) {
   h += `<h2 class="h-srch"><span>Mutaties ${m.y}</span>${mv.length ? srchBtn('mv-list') : ''}</h2><div class="card tight" id="mv-list">` + (mv.length ? mv.map(x => {
     const p = S.pots.find(c => c.id === x.pot);
     const ass = x.kind === 'koop' ? S.assets.find(a => a.id === x.asset) : null;
-    const title = x.kind === 'koop' ? `Gekocht: ${ass?.name || ''}` : x.kind === 'opname' ? 'Opname naar lopende rekening' : x.kind === 'kas' ? (x.saldo != null ? 'Saldo ingevoerd' : 'Kasverschil') : x.kind === 'spaaruit' ? (x.tg ? targetName(x.tg) : x.note || T('Uitgave')) : (p?.name || 'Uitgave');
-    const sub = x.kind === 'opname' && x.res ? (resLeft(x) > 0.5 ? `nog ${eur2(resLeft(x))} over te maken` : 'binnen op lopende rekening') : x.kind === 'koop' ? (x.src === 'lopend' ? 'van lopende rekening' : 'van spaarrekening') : x.kind === 'kas' ? (x.saldo != null ? eur2(x.saldo) + ' · kasverschil' : 'kasverschil') : x.kind === 'uitgave' && p?.acct === 'lopend' ? 'van lopende rekening' : x.kind === 'spaaruit' ? (x.amt < 0 ? 'naar spaarrekening' : 'van spaarrekening') : '';
+    const title = x.kind === 'koop' ? `${x.amt < 0 ? 'Verkocht' : 'Gekocht'}: ${ass?.name || ''}` : x.kind === 'opname' ? 'Opname naar lopende rekening' : x.kind === 'kas' ? (x.saldo != null ? 'Saldo ingevoerd' : 'Kasverschil') : x.kind === 'spaaruit' ? (x.tg ? targetName(x.tg) : x.note || T('Uitgave')) : (p?.name || 'Uitgave');
+    const sub = x.kind === 'opname' && x.res ? (resLeft(x) > 0.5 ? `nog ${eur2(resLeft(x))} over te maken` : 'binnen op lopende rekening') : x.kind === 'koop' && x.amt < 0 ? (x.src === 'lopend' ? 'naar lopende rekening' : 'naar spaarrekening') : x.kind === 'koop' ? (x.src === 'lopend' ? 'van lopende rekening' : 'van spaarrekening') : x.kind === 'kas' ? (x.saldo != null ? eur2(x.saldo) + ' · kasverschil' : 'kasverschil') : x.kind === 'uitgave' && p?.acct === 'lopend' ? 'van lopende rekening' : x.kind === 'spaaruit' ? (x.amt < 0 ? 'naar spaarrekening' : 'van spaarrekening') : '';
     const amt = x.kind === 'kas' ? (x.amt >= 0 ? '+' : '−') + eur2(Math.abs(x.amt)) : x.amt < 0 ? '+' + eur2(-x.amt) : '−' + eur2(x.amt);
     return `<div class="mv" ${x.kind === 'opname' && x.res ? `data-act="res-open" data-id="${x.id}"` : x.linkTx ? `data-act="edit-tx" data-id="${x.linkTx}"` : x.txId ? `data-act="edit-tx" data-id="${x.txId}"` : x.kind === 'uitgave' ? `data-act="edit-move" data-id="${x.id}"` : `data-act="del-move" data-id="${x.id}"`}><span class="dot ${x.kind === 'opname' ? 'o' : x.kind === 'kas' ? 'k' : x.kind === 'koop' ? 'b' : 'u'}">${x.kind === 'opname' ? '↑' : x.kind === 'kas' ? '=' : x.kind === 'koop' ? '↗' : esc(((x.kind === 'spaaruit' ? targetName(x.tg) : p?.name) || '?')[0])}</span>
       <span class="t"><b>${esc(title)}</b><span>${dLong(fromIso(x.date))}${sub ? ' · ' + sub : ''}${x.note ? ' · ' + esc(x.note) : ''}</span></span><span class="a">${amt}</span></div>`;
@@ -1413,7 +1413,7 @@ function sheetMonthTx(k) {
   for (const m of S.moves) { if (m.txId || m.kind === 'kas' && m.saldo != null && !m.amt) continue; const dt = fromIso(m.date);
     const mk = m.k != null && m.ky === y ? m.k : periodOf(P, dt); if (mk !== k || dt.getFullYear() !== y) continue;
     const p = S.pots.find(x => x.id === m.pot), a = S.assets.find(x => x.id === m.asset);
-    const name = m.kind === 'opname' ? 'Opname van spaarrekening' : m.kind === 'kas' ? 'Kasverschil' : m.kind === 'koop' ? `Gekocht: ${a?.name || ''}` : (m.note || p?.name || 'Uitgave');
+    const name = m.kind === 'opname' ? 'Opname van spaarrekening' : m.kind === 'kas' ? 'Kasverschil' : m.kind === 'koop' ? `${m.amt < 0 ? 'Verkocht' : 'Gekocht'}: ${a?.name || ''}` : (m.note || p?.name || 'Uitgave');
     items.push({ date: m.date, name, bud: m.kind === 'uitgave' ? (p?.name || '') : m.kind === 'koop' ? 'Beleggingen' : 'Spaarrekening', note: m.kind === 'uitgave' ? '' : m.note || '', amt: m.kind === 'kas' ? -m.amt : m.amt, own: true,
       act: m.kind === 'uitgave' ? `data-act="edit-move" data-id="${m.id}"` : `data-act="del-move" data-id="${m.id}"` }); }
   const cmp = { new: (a, b) => b.date.localeCompare(a.date), old: (a, b) => a.date.localeCompare(b.date), hi: (a, b) => Math.abs(b.amt) - Math.abs(a.amt), lo: (a, b) => Math.abs(a.amt) - Math.abs(b.amt),
@@ -1473,7 +1473,7 @@ function sheetAsset(id, preset) {
     <div class="fld-row"><label class="fld"><span>${isRek ? `Saldo begin ${y}` : `Waarde begin ${y}`}</span><input id="a-start" inputmode="decimal" value="${a ? numIn(a.start[y] || 0) : ''}" placeholder="€ 0"></label>
     <label class="fld"><span>${isRek ? 'Rente (% per jaar)' : 'Verwacht rendement (% per jaar)'}</span><input id="a-ret" inputmode="decimal" value="${a ? numIn(a.ret) : ''}" placeholder="${String(aType({ type: t }).ret).replace('.', DEC)}"></label></div>
     <label class="fld"><span>${isRek ? 'Storting via (post onder Sparen)' : 'Vaste inleg via'}</span><select id="a-line">${lo('none', 'Geen vaste inleg')}${lo('', 'Automatisch (overboeking met ‘beleg’ of ‘ASN’ in de naam)')}${cand.map(l => lo(l.id, l.name)).join('')}</select></label>
-    <p class="hint">Losse aankopen (zoals aandelen die je zelf koopt) boek je met ‘Belegging gekocht’. Een negatief rendement kan ook, bijvoorbeeld voor een auto.</p>
+    <p class="hint">Losse aan- en verkopen (zoals aandelen) boek je met ‘Beleggingen beheren’ op Overzicht. Een negatief rendement kan ook, bijvoorbeeld voor een auto.</p>
     ${a ? `<div class="lbl" style="margin:16px 0 8px">Ingevoerde waarden ${y}</div><div class="card tight">${vals.filter(v => v.date.slice(0, 4) === String(y)).map(v => `<div class="list-btn plain"><span>${dLong(fromIso(v.date))}</span><span class="r">${eur2(v.amt)} <button class="link danger-link" data-act="del-assetval" data-id="${a.id}" data-vid="${v.id}">Wis</button></span></div>`).join('') || '<div class="empty">Nog geen waarden ingevoerd</div>'}</div>
       <button class="btn" data-act="sheet-assetval" data-id="${a.id}">Waarde invoeren</button>` : ''}
     <button class="btn primary" data-act="save-asset" data-id="${a ? a.id : ''}">Opslaan</button>
@@ -1493,12 +1493,14 @@ function sheetKoop() {
   const y = S.settings.year, t = today(), mx = iso(t.getFullYear() > y ? D(y, 11, 31) : t), list = S.assets.filter(isBeleg);
   if (!list.length) return toast('Voeg eerst een belegging toe');
   const sel = (list.find(a => a.type === 'aandelen') || list[0]).id;
-  openSheet('Belegging gekocht', `<label class="fld"><span>Belegging</span><select id="k-asset">${list.map(a => `<option value="${a.id}"${a.id === sel ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
-    <label class="fld"><span>Bedrag</span><input id="k-amt" inputmode="decimal" placeholder="€ 0" autofocus></label>
+  const sell = ui.koopSell === true;
+  openSheet('Beleggingen beheren', `<div class="seg koop-seg"><button data-act="koop-mode" data-v="0" class="${sell ? '' : 'on'}">${T('Gekocht')}</button><button data-act="koop-mode" data-v="1" class="${sell ? 'on' : ''}">${T('Verkocht')}</button></div>
+    <label class="fld"><span>Belegging</span><select id="k-asset">${list.map(a => `<option value="${a.id}"${a.id === sel ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
+    <label class="fld"><span>${sell ? 'Opbrengst' : 'Bedrag'}</span><input id="k-amt" inputmode="decimal" placeholder="€ 0" autofocus></label>
     <div class="fld-row"><label class="fld"><span>Datum</span><input type="date" id="k-date" value="${mx}" min="${y}-01-01" max="${mx}"></label>
-    <label class="fld"><span>Betaald van</span><select id="k-src"><option value="spaar">Spaarrekening</option><option value="lopend">Lopende rekening</option></select></label></div>
+    <label class="fld"><span>${sell ? 'Bijgeschreven op' : 'Betaald van'}</span><select id="k-src"><option value="spaar">${esc(mainAcc())}</option><option value="lopend">Lopende rekening</option></select></label></div>
     <label class="fld"><span>Notitie</span><input id="k-note" placeholder="bijv. 10 aandelen ASML"></label>
-    <p class="hint">Voor aankopen naast je vaste maandelijkse inleg. Het bedrag gaat van de gekozen rekening af en komt bij de waarde van de belegging.</p>
+    <p class="hint">${sell ? 'De opbrengst komt bij de gekozen rekening en gaat van de waarde van de belegging af. Klopt de waarde daarna niet precies, vul dan de actuele waarde in via ‘Waarde belegging’.' : 'Voor aankopen naast je vaste maandelijkse inleg. Het bedrag gaat van de gekozen rekening af en komt bij de waarde van de belegging.'}</p>
     <button class="btn primary" data-act="save-koop">Opslaan</button>`, { kind: 'koop' });
 }
 
@@ -3188,7 +3190,7 @@ const ACT = {
   'del-rule': el => { delete S.rules[el.dataset.k]; save(); sheetRules(); },
   'edit-asset': el => sheetAsset(el.dataset.id),
   'sheet-assetval': el => sheetAssetVal(el.dataset.id),
-  'sheet-koop': () => sheetKoop(),
+  'sheet-koop': () => { ui.koopSell = false; sheetKoop(); },
   'save-asset': el => {
     const name = val('#a-name').trim(), type = val('#a-type'); if (!name) return toast('Vul een naam in');
     const st = parseNum(val('#a-start')), rt = parseNum(val('#a-ret')), y = S.settings.year;
@@ -3212,9 +3214,12 @@ const ACT = {
     const a = val('#k-asset'), d = val('#k-date'), v = parseNum(val('#k-amt')), y = String(S.settings.year);
     if (isNaN(v) || v <= 0) return toast('Vul een bedrag in');
     if (!d || d.slice(0, 4) !== y) return toast(`Kies een datum in ${y}`); if (d > iso(today())) return toast('Datum ligt in de toekomst');
-    S.moves.push({ id: uid(), kind: 'koop', asset: a, src: val('#k-src'), date: d, amt: r2(Math.abs(v)), note: val('#k-note').trim() });
-    save(); closeSheet(); render(); toast('Aankoop opgeslagen');
+    const sell = ui.koopSell === true;   // verkoop = negatieve aankoop: geld terug op de rekening, waarde belegging omlaag
+    S.moves.push({ id: uid(), kind: 'koop', asset: a, src: val('#k-src'), date: d, amt: r2(Math.abs(v)) * (sell ? -1 : 1), note: val('#k-note').trim(), ...(sell ? { sell: true } : {}) });
+    save(); closeSheet(); render(); toast(sell ? 'Verkoop opgeslagen' : 'Aankoop opgeslagen');
   },
+  'koop-mode': el => { ui.koopSell = el.dataset.v === '1'; const keep = { a: val('#k-asset'), v: val('#k-amt'), d: val('#k-date'), n: val('#k-note') }; sheetKoop();
+    $('#k-asset').value = keep.a; $('#k-amt').value = keep.v; $('#k-date').value = keep.d; $('#k-note').value = keep.n; },
   'year-step': el => { const ny = S.settings.year + (+el.dataset.d); if (ny < 2000 || ny > 2100) return; switchYear(ny); save(); render(); },
   'budget-detail': el => sheetBudgetDetail(el.dataset.kind, el.dataset.id, null),
   'edit-saldo': el => sheetSaldo(el.dataset.id),
@@ -3222,7 +3227,7 @@ const ACT = {
   'del-move': el => {
     const x = S.moves.find(m => m.id === el.dataset.id); if (!x) return;
     const p = S.pots.find(c => c.id === x.pot);
-    openSheet('Mutatie', `<div class="card tight"><div class="kv"><span>${x.kind === 'opname' ? 'Opname' : x.kind === 'kas' ? 'Kasverschil' : x.kind === 'koop' ? 'Gekocht: ' + esc(S.assets.find(a => a.id === x.asset)?.name || '') : esc(p?.name || '')}</span><b>${eur2(x.amt)}</b></div><div class="kv"><span>Datum</span><b>${dLong(fromIso(x.date))}</b></div>${x.note ? `<div class="kv"><span>Notitie</span><b>${esc(x.note)}</b></div>` : ''}</div>
+    openSheet('Mutatie', `<div class="card tight"><div class="kv"><span>${x.kind === 'opname' ? 'Opname' : x.kind === 'kas' ? 'Kasverschil' : x.kind === 'koop' ? (x.amt < 0 ? 'Verkocht: ' : 'Gekocht: ') + esc(S.assets.find(a => a.id === x.asset)?.name || '') : esc(p?.name || '')}</span><b>${eur2(x.amt)}</b></div><div class="kv"><span>Datum</span><b>${dLong(fromIso(x.date))}</b></div>${x.note ? `<div class="kv"><span>Notitie</span><b>${esc(x.note)}</b></div>` : ''}</div>
       <button class="btn danger" data-act="del-move-do" data-id="${x.id}">Verwijderen</button>`);
   },
   'del-move-do': el => { S.moves = S.moves.filter(m => m.id !== el.dataset.id); save(); render(); if (ui.detail && $('#sheet-root .sheet[data-kind="mv"]')) reopenDetail(); else closeSheet(); toast('Verwijderd'); },
