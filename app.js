@@ -995,7 +995,7 @@ function renderBudget(m) {
     const tot = t === 'overboeking' ? sum(ls.map(amtOf)) : pt[t][pm];
     return `<div class="list-btn plain grp"><span>${label}</span><span class="r">−${eur(tot)}</span></div>` + rows(t, '', f); };
   const invTot = sum(S.lines.filter(isInv).map(amtOf)), overExp = pt.overboeking[pm] - invTot;
-  const debtRows = inc => (S.debts || []).filter(d => d.inExp && (d.kind === 'uitlening') === inc && pl.debt[d.id] && pl.debt[d.id][pm]).map(d => `<button class="list-btn sub-row" data-act="debt-edit" data-id="${d.id}"><span translate="no">${esc(d.name)}<small class="paid">${T(inc ? 'terugbetaling' : 'bruto maandlast')}</small></span><span class="r">${eur(pl.debt[d.id][pm])}</span></button>`).join('');
+  const debtRows = inc => (S.debts || []).filter(d => d.inExp && (d.kind === 'uitlening') === inc && pl.debt[d.id] && pl.debt[d.id][pm]).map(d => `<button class="list-btn sub-row" data-act="debt-edit" data-id="${d.id}"><span translate="no">${esc(d.name)}<small class="paid">${T(inc ? 'terugbetaling' : +d.aftrek > 0 ? 'netto maandlast' : 'bruto maandlast')}</small></span><span class="r">${eur(pl.debt[d.id][pm])}</span></button>`).join('');
   const ex = S.extraInc.filter(e => e.k === pm);
   // maand- en jaarbudgetten die je van je lopende rekening betaalt: krijgen ook een plek, zodat inkomsten = uitgaven
   const keep = pl.keepM[pm], ddM = pl.dd[pm], potM = r2(keep - ddM);
@@ -2696,9 +2696,11 @@ function debtPayMonth(d, y, k) {
   const st = fromIso(d.start || iso(today())), n = Math.max(1, Math.round((+d.years || 0) * 12));
   const i = (y - st.getFullYear()) * 12 + (k - st.getMonth());   // betaling nummer i valt in deze maand
   if (i < 1 || i > n) return 0;
-  const c = debtCalc(d, addMon(st, i - 1)); return r2(c.next.pay);
+  const c = debtCalc(d, addMon(st, i - 1)); return r2(c.next.pay - debtAftrek(d, c.next.int));   // netto als er renteaftrek is
 }
 const debtSign = d => d.kind === 'uitlening' ? 1 : -1;
+// hypotheekrenteaftrek per maand: % van de betaalde rente, of een vast bedrag (bijv. van je voorlopige aanslag)
+const debtAftrek = (d, int) => d.kind !== 'hypotheek' || !(+d.aftrek > 0) ? 0 : d.aftrekMode === 'bedrag' ? Math.min(+d.aftrek, int) : int * (+d.aftrek) / 100;
 const debtsNet = () => sum((S.debts || []).filter(d => d.inNet !== false).map(d => debtSign(d) * debtCalc(d, today()).bal + (d.kind === 'hypotheek' ? +d.house || 0 : 0)));
 function debtsHtml() {
   const D = S.debts || [];
@@ -2706,7 +2708,8 @@ function debtsHtml() {
   if (!D.length) return h + `<div class="card"><p class="hint" style="margin:0">Voeg je hypotheek, studieschuld of een lening toe. De app rekent uit wat je per maand betaalt, hoeveel rente en aflossing dat is, en wat je nog schuldig bent.</p></div>`;
   return h + `<div class="card tight">` + D.map(d => {
     const c = debtCalc(d, today()), own = d.kind === 'uitlening', L = +d.amount || 0, frac = L ? Math.min(1, Math.max(0, 1 - c.bal / L)) : 0;
-    const sub = c.vorm === 'opbouw' ? T('rente loopt op') : !c.left ? T('Afgelopen') : `${eur(c.next.pay)} ${T('p/m')} · ${T('nog {} jr').replace('{}', Math.ceil(c.left / 12))}`;
+    const af = debtAftrek(d, c.next.int);
+    const sub = c.vorm === 'opbouw' ? T('rente loopt op') : !c.left ? T('Afgelopen') : `${eur(c.next.pay - af)} ${T(af ? 'netto p/m' : 'p/m')} · ${T('nog {} jr').replace('{}', Math.ceil(c.left / 12))}`;
     return `<button class="list-btn debt-row" data-act="debt-open" data-id="${d.id}"><span translate="no">${esc(d.name)}<small class="paid">${sub}</small></span><span class="r ${own ? 'pos' : 'neg'}">${own ? '' : '−'}${eur(c.bal)}</span>
       <i class="debt-line"><i style="width:${(frac * 100).toFixed(1)}%;background:${own ? 'var(--ok)' : 'var(--sav)'}"></i></i></button>`; }).join('') + `</div>`;
 }
@@ -2720,6 +2723,7 @@ function sheetDebtInfo(id) {
       <div class="sub">${T('{}% afgelost van {}').replace('{}', Math.round(frac * 100)).replace('{}', eur(L))}</div></div>
     <div class="card"><div class="kv"><span>${c.vorm === 'opbouw' ? T('Rente loopt op (er wordt niet afgelost)') : T('Per maand (bruto)')}</span><b>${c.vorm === 'opbouw' ? '+' + eur2(c.next.int) : eur2(c.next.pay)}</b></div>
       ${c.vorm !== 'opbouw' ? `<div class="kv sub-kv"><span>${T('waarvan rente')}</span><span>${eur2(c.next.int)}</span></div><div class="kv sub-kv"><span>${T('waarvan aflossing')}</span><span>${eur2(Math.max(0, c.next.prin))}</span></div>` : ''}
+      ${debtAftrek(d, c.next.int) ? `<div class="kv"><span>${T('Hypotheekrenteaftrek')}</span><b class="pos">−${eur2(debtAftrek(d, c.next.int))}</b></div><div class="kv"><span><b>${T('Netto per maand')}</b></span><b>${eur2(c.next.pay - debtAftrek(d, c.next.int))}</b></div>` : ''}
       ${c.vorm === 'opbouw' ? `<div class="kv"><span>${T('Opgebouwde rente')}</span><b>${eur(c.pInt)}</b></div>` : `<div class="kv"><span>${own ? T('Al terugbetaald') : T('Al betaald')}</span><b>${eur(c.paid)}</b></div>
       <div class="kv sub-kv"><span>${T('rente')}</span><span>${eur(c.pInt)}</span></div><div class="kv sub-kv"><span>${T('aflossing')}</span><span>${eur(Math.max(0, c.pPrin))}</span></div>`}
       ${d.kind === 'hypotheek' && +d.house ? `<div class="kv"><span>${T('Waarde woning')}</span><b>${eur(+d.house)}</b></div><div class="kv sub-kv"><span>${T('Overwaarde')}</span><span>${eur(+d.house - c.bal)}</span></div>` : ''}</div>
@@ -2741,10 +2745,13 @@ function sheetDebt(id) {
     <div class="fld-row"><label class="fld"><span>Looptijd (jaar)</span><input id="db-years" inputmode="decimal" value="${num(d.years)}"></label>
     <label class="fld"><span>Ingangsdatum</span><input type="date" id="db-start" value="${d.start || iso(today())}"></label></div>
     <label class="fld db-h"${d.kind === 'hypotheek' ? '' : ' hidden'}><span>Vorm</span><select id="db-vorm">${[['annuitair', 'Annuïtair (gelijke maandlast)'], ['lineair', 'Lineair (dalende maandlast)'], ['aflossingsvrij', 'Aflossingsvrij (alleen rente)']].map(([v, t]) => `<option value="${v}"${(d.vorm || 'annuitair') === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+    <div class="fld-row db-h"${d.kind === 'hypotheek' ? '' : ' hidden'}><label class="fld"><span>Hypotheekrenteaftrek</span><select id="db-afm"><option value="pct"${d.aftrekMode !== 'bedrag' ? ' selected' : ''}>% van de rente</option><option value="bedrag"${d.aftrekMode === 'bedrag' ? ' selected' : ''}>€ per maand</option></select></label>
+    <label class="fld"><span>Aftrek</span><input id="db-aftrek" inputmode="decimal" value="${num(d.aftrek)}" placeholder="0"></label></div>
+    <p class="hint db-h"${d.kind === 'hypotheek' ? '' : ' hidden'} style="margin-top:-6px">Het percentage (aftrektarief) of het maandbedrag vind je op je voorlopige aanslag. De app laat dan ook je netto maandlast zien.</p>
     <label class="fld db-h"${d.kind === 'hypotheek' ? '' : ' hidden'}><span>Waarde woning (optioneel)</span><input id="db-house" inputmode="decimal" value="${num(d.house)}" placeholder="€ 0 — telt mee als bezit"></label>
     <label class="fld db-l"${d.kind === 'hypotheek' ? ' hidden' : ''}><span>Wordt er afbetaald?</span><select id="db-af"><option value="1"${d.afbetalen !== false ? ' selected' : ''}>Ja, elke maand (annuïtair)</option><option value="0"${d.afbetalen === false ? ' selected' : ''}>Nee, nog niet (rente loopt op)</option></select></label>
     <label class="chk"><input type="checkbox" id="db-net"${d.inNet !== false ? ' checked' : ''}><span>${T('Meetellen in mijn vermogen')}</span></label>
-    <label class="chk"><input type="checkbox" id="db-exp"${d.inExp ? ' checked' : ''}><span id="db-exp-l">${T(d.kind === 'uitlening' ? 'Terugbetaling als inkomen in het maandoverzicht' : 'Maandlast (bruto) als uitgave in het maandoverzicht')}</span></label>
+    <label class="chk"><input type="checkbox" id="db-exp"${d.inExp ? ' checked' : ''}><span id="db-exp-l">${T(d.kind === 'uitlening' ? 'Terugbetaling als inkomen in het maandoverzicht' : 'Maandlast als uitgave in het maandoverzicht (netto bij renteaftrek)')}</span></label>
     <p class="hint">Weet je alleen de huidige schuld? Vul die in met vandaag als ingangsdatum en de resterende looptijd. Zet "maandoverzicht" uit als je de maandlast al via een vaste last of de gezamenlijke rekening betaalt, anders telt hij dubbel.</p>
     <button class="btn primary" data-act="debt-save" data-id="${d.id}">Opslaan</button>${d.id ? `<button class="btn danger" data-act="debt-del" data-id="${d.id}">Verwijderen</button>` : ''}`);
 }
@@ -3083,7 +3090,7 @@ const ACT = {
   'debt-save': el => {
     const kind = val('#db-kind'), name = val('#db-name').trim() || T(DEBT_KIND[kind]).replace(/ \(.*\)/, ''), amount = parseNum(val('#db-amt')), rate = parseNum(val('#db-rate')) || 0, years = parseNum(val('#db-years')), start = val('#db-start');
     if (!(amount > 0)) return toast('Vul een bedrag in'); if (!(years > 0)) return toast('Vul een looptijd in'); if (!start) return toast('Kies een ingangsdatum');
-    const data = { kind, name, amount: r2(amount), rate, years, start, vorm: val('#db-vorm') || 'annuitair', afbetalen: val('#db-af') !== '0', house: kind === 'hypotheek' ? (parseNum(val('#db-house')) || 0) : 0, inNet: $('#db-net').checked, inExp: $('#db-exp').checked };
+    const data = { kind, name, amount: r2(amount), rate, years, start, vorm: val('#db-vorm') || 'annuitair', afbetalen: val('#db-af') !== '0', house: kind === 'hypotheek' ? (parseNum(val('#db-house')) || 0) : 0, aftrek: kind === 'hypotheek' ? Math.max(0, parseNum(val('#db-aftrek')) || 0) : 0, aftrekMode: val('#db-afm') || 'pct', inNet: $('#db-net').checked, inExp: $('#db-exp').checked };
     S.debts = S.debts || []; const d = S.debts.find(x => x.id === el.dataset.id);
     if (d) Object.assign(d, data); else S.debts.push({ id: uid(), ...data });
     save(); closeSheet(); render(); toast('Opgeslagen');
@@ -3361,7 +3368,7 @@ document.addEventListener('change', e => {
   if (t.id === 'sp-learn' && SPED) { SPED.learn = t.checked; return; }
   if (t.dataset.perk) { ui.perK = +t.value; render(); return; }
   if (t.id === 'db-kind') { const h = t.value === 'hypotheek'; document.querySelectorAll('.db-h').forEach(e => e.hidden = !h); document.querySelectorAll('.db-l').forEach(e => e.hidden = h);
-    $('#db-amt-l').textContent = T(h ? 'Schuld bij ingang' : 'Bedrag'); $('#db-exp-l').textContent = T(t.value === 'uitlening' ? 'Terugbetaling als inkomen in het maandoverzicht' : 'Maandlast (bruto) als uitgave in het maandoverzicht'); }
+    $('#db-amt-l').textContent = T(h ? 'Schuld bij ingang' : 'Bedrag'); $('#db-exp-l').textContent = T(t.value === 'uitlening' ? 'Terugbetaling als inkomen in het maandoverzicht' : 'Maandlast als uitgave in het maandoverzicht (netto bij renteaftrek)'); }
   if (t.id === 'acc-name') { S.settings.accName = t.value.trim() || 'Trade Republic'; save(); render(); }
   if (t.id === 'l-type') { const w = $('#l-inv-w'); if (w) w.hidden = t.value !== 'overboeking'; }
   if (t.id === 'f-tg') { const h = $('#pot-hint'); if (h) h.textContent = T(uitgHint(t.value)); if (t.value.startsWith('pot:')) movePot = t.value.slice(4); return; }
