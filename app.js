@@ -1374,6 +1374,7 @@ function sheetBudgetDetail(kind, id, k = null) {
     return ks.length ? `<div class="lgrp">${row(t)}${ks.map(k => row(k, ' linked')).join('')}<div class="lnet">netto ${eur2(t.amt + sum(ks.map(k => k.amt)))}</div></div>` : row(t); });
   h += `<h2 class="h-srch"><span>Transacties (${list.length})</span>${list.length ? srchBtn('bd-list') : ''}</h2><div class="card tight" id="bd-list">` + (list.length ? rows.join('')
     : `<div class="empty">${kind === 'pot' ? 'Nog geen uitgaven geboekt.' : 'Nog geen transacties — lees een bankexport in.'}</div>`) + `</div>`;
+  if (kind === 'line' && b.type === 'sparen') h += `<button class="list-btn rest-toggle${b.rest ? ' on' : ''}" data-act="set-rest" data-id="${b.id}"><span>${T('Restbedrag gaat naar deze post')}<small class="paid">${b.rest ? T('Wat er elke maand overblijft, gaat hierheen') : T('Kan maar voor één post; een andere post verliest dan het label Rest')}</small></span><span class="sw${b.rest ? ' on' : ''}"><i></i></span></button>`;
   if (!gs.length && all.length) h += `<button class="btn" data-act="grp-new">Groep toevoegen</button>`;
   h += `<button class="btn" data-act="${kind === 'dyme' ? 'edit-dyme' : kind === 'line' ? 'edit-line' : 'edit-pot'}" data-id="${id}">${kind === 'line' ? 'Post aanpassen' : 'Budget aanpassen'}</button>`;
   openSheet(b.name, h, { kind: 'detail' });
@@ -3107,6 +3108,8 @@ const ACT = {
   'grp-new': () => { const d = ui.detail; if (d) sheetGroup(budKey(d.kind, d.id), null); },
   'grp-open': el => { const d = ui.detail; if (d) sheetGroup(budKey(d.kind, d.id), el.dataset.id); },
   'grp-back': () => reopenDetail(),
+  'set-rest': el => { const l = S.lines.find(x => x.id === el.dataset.id); if (!l) return; const on = !l.rest;
+    S.lines.forEach(x => { if (x.type === 'sparen') x.rest = false; }); l.rest = on; save(); render(); reopenDetail(); toast(on ? T('{} krijgt nu het restbedrag').replace('{}', l.name) : T('Geen restpost meer')); },
   'grp-save': () => {
     const e = ui.grpEd; if (!e) return; const name = val('#grp-name').trim(); if (!name) return toast('Geef de groep een naam');
     S.groups = S.groups || {}; const gs = S.groups[e.bk] = S.groups[e.bk] || [];
