@@ -935,7 +935,9 @@ function renderBudget(m) {
     const budS = sum(mbS.map(x => x.dl - x.sp));
     const tdy = today(), daysLeft = kb === k ? Math.max(1, dayDiff(tdy, pb.end) + 1) : kb > k ? dayDiff(pb.start, pb.end) + 1 : 0;
     // dagbedrag: wat je per dag nog kunt uitgeven tot het einde van de periode
-    const dayRate = rest => { if (!daysLeft || rest <= 0) return ''; const v = rest / daysLeft; return `<span class="mb-day">${v < 10 ? eur2(v) : eur(v)} ${T('per dag')}</span>`; };
+    // ruimte t/m deze periode op basis van het jaar: budget t/m nu min uitgegeven t/m nu (onderbesteding eerder in het jaar telt mee)
+    const ytdRest = d => { let r = 0; for (let q = 0; q <= kb; q++) if (q === kb || (m.LA && m.LA.has[q])) r += (+d.doel[q] || 0) - (m.sp[q]?.[d.id] || 0); return r; };   // alleen maanden met ingelezen transacties
+    const dayRate = rest => { if (!daysLeft) return ''; if (rest <= 0) return `<span class="mb-day neg">${eur(0)} ${T('per dag')}</span>`; const v = rest / daysLeft; return `<span class="mb-day">${v < 10 ? eur2(v) : eur(v)} ${T('per dag')}</span>`; };
     h += `<div class="card"><div class="row"><div class="lbl">Maandbudgetten · ${dShort(pb.start)} – ${dShort(pb.end)}</div>
       <label class="per-pick" aria-label="Andere maand"><span>${MON[kb]}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg><select data-perk="1">${MONF.map((n, i) => `<option value="${i}"${i === kb ? ' selected' : ''}>${n}${i === k ? ' (nu)' : ''}</option>`).join('')}</select></label></div>
       <div class="big ${budS >= 0 ? 'pos' : 'neg'}" style="margin:6px 0 2px">${eurS(budS)}</div>
@@ -943,7 +945,7 @@ function renderBudget(m) {
       <div class="mb-list" data-reorder="dyme">${mbS.map(x => `<button class="mb-row" data-act="line-detail" data-kind="dyme" data-id="${x.d.id}" data-k="${kb}">
         <span class="mb-top"><span class="n">${esc(x.d.name)}</span><span class="v"><b>${eur(x.sp)}</b> <small class="sub">/ ${eur(x.dl)}</small></span><span class="chev">›</span></span>
         ${bar(Math.max(0, x.sp), x.dl, x.gr)}
-        <span class="mb-foot"><span class="mb-sub ${x.dl - x.sp >= 0 ? '' : 'neg'}">${x.dl - x.sp >= 0 ? `nog ${eur(x.dl - x.sp)}` : `${eur(x.sp - x.dl)} te veel${yearHint(m, x.d, kb)}`}</span>${dayRate(x.dl - x.sp)}</span></button>`).join('')}</div></div>`;
+        <span class="mb-foot"><span class="mb-sub ${x.dl - x.sp >= 0 ? '' : 'neg'}">${x.dl - x.sp >= 0 ? `nog ${eur(x.dl - x.sp)}` : `${eur(x.sp - x.dl)} te veel${yearHint(m, x.d, kb)}`}</span>${dayRate(ytdRest(x.d))}</span></button>`).join('')}</div></div>`;
     h += overigHtml(m, kb);
     const ovK = pre ? 0 : sum(S.tx.filter(t => txTarget(t) === '__uit' && txK(t, m.P, m.y) === k).map(t => t.amt));
     h += `<div class="card"><div class="lbl" style="margin-bottom:6px">Spaarrekening na deze periode</div>
