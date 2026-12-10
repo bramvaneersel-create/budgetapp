@@ -882,7 +882,7 @@ function jaarBudgetsHtml(m, compact) {
     })()}</div>`;
   const items = [
     ...S.dyme.map(d => { const doel = sum(d.doel), grens = sum(d.grens), s = m.dyYtd[d.id] || 0;
-      return { name: d.name, doel, html: budgetRow(d.name, s, doel, grens, { pace: doel * pace, st: status(s, doel * pace, grens * pace), tag: 'maand', act: compact ? null : 'budget-detail', kind: 'dyme', id: d.id }) }; }),
+      return { name: d.name, doel, html: budgetRow(d.name, s, doel, grens, { pace: doel * pace, tag: 'maand', act: compact ? null : 'budget-detail', kind: 'dyme', id: d.id }) }; }),
     ...vrijPots().map(p => ({ name: p.name, doel: +p.doel || 0, html: budgetRow(p.name, m.potSpent[p.id] || 0, +p.doel, +p.grens || +p.doel, { pace: (+p.doel) * pace, act: compact ? null : 'budget-detail', kind: 'pot', id: p.id }) }))];
   const so = S.settings.sort || 'groot';
   if (so === 'naam') items.sort((a, b) => a.name.localeCompare(b.name, LOC, { sensitivity: 'base' }));
@@ -1335,6 +1335,7 @@ function sheetBudgetDetail(kind, id, k = null) {
   const b = kind === 'dyme' ? S.dyme.find(d => d.id === id) : kind === 'line' ? S.lines.find(l => l.id === id) : S.pots.find(p => p.id === id); if (!b) return;
   ui.detail = { kind, id, k };
   const doelK = q => kind === 'dyme' ? (+b.doel[q] || 0) : kind === 'line' ? (b.rest ? m.pl.restM[q] : +b.m[q] || 0) : (+b.doel || 0) / 12;
+  const grensK = q => kind === 'dyme' ? (+b.grens[q] || doelK(q)) : kind === 'pot' ? ((+b.grens || +b.doel || 0) / 12) : doelK(q);   // limiet
   const all = detailItems(kind, id, b, P, y), per = z12(); for (const t of all) per[t.k] += t.amt;
   const list = (k == null ? all : all.filter(t => t.k === k)).sort((a, c) => c.date.localeCompare(a.date));
   const inc = kind === 'line' && b.type === 'inkomen', verb = inc ? 'Ontvangen' : kind === 'line' ? 'Betaald' : 'Uitgegeven';
@@ -1346,14 +1347,15 @@ function sheetBudgetDetail(kind, id, k = null) {
     const used = Math.max(1, Math.min(last, Math.min(m.cur, 11)) + 1);
     const mx = Math.max(1, ...per, ...P.map((_, q) => doelK(q)));
     h += `<div class="card"><div class="lbl">${verb} ${y}</div><div class="big" style="margin:6px 0 4px">${eur(tot)}</div>
-      <div class="sub">${jaarDoel ? `van ${eur(jaarDoel)} ${kind === 'line' ? 'gepland' : 'doel'} · ` : ''}gemiddeld ${eur(tot / used)} per maand</div></div>`;
+      ${jaarDoel && !inc && kind !== 'line' ? bar(Math.max(0, tot), jaarDoel, sum(P.map((_, q) => grensK(q)))) : ''}
+      <div class="sub"${jaarDoel && !inc && kind !== 'line' ? ' style="margin-top:6px"' : ''}>${jaarDoel ? `van ${eur(jaarDoel)} ${kind === 'line' ? 'gepland' : 'doel'} · ` : ''}gemiddeld ${eur(tot / used)} per maand</div></div>`;
     h += `<h2>Per maand</h2><div class="card tight">` + (last < 0 ? `<div class="empty">Nog geen maanden in ${y}</div>` :
-      per.slice(0, last + 1).map((v, q) => { const d = doelK(q), st = d && !inc ? status(v, d, d) : 'ok';
+      per.slice(0, last + 1).map((v, q) => { const d = doelK(q), st = d && !inc ? status(v, d, grensK(q)) : 'ok';
         return `<div class="dm" data-act="detail-scope" data-k="${q}"><span class="mn">${MON[q]}</span><span class="dm-bar"><i class="${st}" style="width:${(Math.max(0, v) / mx * 100).toFixed(1)}%"></i>${d ? `<em style="left:${(d / mx * 100).toFixed(1)}%"></em>` : ''}</span><b>${eur(v)}</b></div>`; }).reverse().join('')) + `</div>`;
   } else {
     const v = per[k], d = doelK(k), p = P[k];
     h += `<div class="card"><div class="lbl">${verb} · ${dShort(p.start)} – ${dShort(p.end)}</div><div class="big" style="margin:6px 0 4px">${eur(v)}</div>
-      ${d ? `${bar(Math.max(0, v), d, kind === 'dyme' ? +b.grens[k] || d : d)}<div class="sub" style="margin-top:6px">${kind === 'line' ? 'gepland' : 'doel'} ${eur(d)} · ${inc ? (v >= d - 0.5 ? 'ontvangen' : `nog ${eur(d - v)} te ontvangen`) : (d - v >= 0 ? `nog ${eur(d - v)}` : `${eur(v - d)} te veel`)}</div>` : ''}</div>`;
+      ${d ? `${bar(Math.max(0, v), d, grensK(k))}<div class="sub" style="margin-top:6px">${kind === 'line' ? 'gepland' : 'doel'} ${eur(d)} · ${inc ? (v >= d - 0.5 ? 'ontvangen' : `nog ${eur(d - v)} te ontvangen`) : (d - v >= 0 ? `nog ${eur(d - v)}` : `${eur(v - d)} te veel`)}</div>` : ''}</div>`;
   }
   // gekoppelde terugbetalingen direct onder de uitgave, iets ingesprongen met een link-icoon
   const keyOf = t => t.tid ? 'tx:' + t.tid : t.mid ? 'mv:' + t.mid : null;

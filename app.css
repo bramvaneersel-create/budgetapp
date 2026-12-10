@@ -308,7 +308,7 @@ h2{font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;le
 .dm b{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
 .dm-bar{position:relative;height:8px;border-radius:4px;background:var(--card2)}
 .dm-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--ok)}
-.dm-bar i.warn,.dm-bar i.over{background:var(--over)}
+.dm-bar i.warn{background:var(--warn)} .dm-bar i.over{background:var(--over)}
 .dm-bar em{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--ink);opacity:.55;border-radius:1px}
 .txr{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
 .txr:first-child{border-top:0}
