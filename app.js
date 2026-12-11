@@ -146,7 +146,7 @@ function balanceAt(d, excl) {
     else { const p = S.pots.find(x => x.id === m.pot); if (p && p.acct === 'spaar') act[k] += m.amt; }
   }
   let b = start;
-  for (let k = 0; k <= kd; k++) { b += pa.sparen[k] - (pa.ext ? pa.ext[k] : 0) - act[k]; if (k < kd) b += b * r; }
+  for (let k = 0; k <= kd; k++) { b += (pa.sparenNow || pa.sparen)[k] - (pa.ext ? pa.ext[k] : 0) - act[k]; if (k < kd) b += b * r; }
   return b;
 }
 const saldoEntries = () => S.moves.filter(m => m.kind === 'kas' && m.saldo != null).sort((a, b) => a.date.localeCompare(b.date));
@@ -313,6 +313,8 @@ function plan() {
 }
 
 function assetLines(a) {
+  const own = S.lines.filter(l => l.type === 'sparen' && l.acc === a.id);
+  if (own.length) return [...own, ...(a.line && a.line !== 'none' ? S.lines.filter(l => l.id === a.line && l.acc == null) : [])];
   if (a.line === 'none') return [];
   if (a.line) { const l = S.lines.find(x => x.id === a.line); return l ? [l] : []; }
   if (a.type !== 'rekening') return [];
@@ -567,7 +569,7 @@ function model() {
     periodStart[k] = bal + dep;
     bal += dep - act - fut; const i = bal * r; rente += i; bal += i; fcPath.push(bal);
     if (k < cur) { balA += dep - act; const ia = balA * r; renteA += ia; balA += ia; }
-    else if (k === cur) balA += dep - act;
+    else if (k === cur) balA += (pa.sparenNow ? pa.sparenNow[k] - pa.ext[k] : dep) - act;
   }
   const eind = bal, savingsNow = cur < 0 ? start : balA;
   // plan: geen tekorten, jaarbudgetten precies op doel
@@ -1557,6 +1559,8 @@ function sheetLine(id) {
     <label class="fld"><span>Naam</span><input id="l-name" value="${esc(l.name)}" maxlength="60"></label>
     <label class="fld"><span>Soort</span><select id="l-type">${LTYPES.map(([v, t]) => `<option value="${v}"${l.type === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
     <label class="fld" id="l-inv-w"${l.type === 'overboeking' ? '' : ' hidden'}><span>Overboeking hoort bij</span><select id="l-inv"><option value="0"${l.id && !isInv(l) ? ' selected' : ''}>Uitgaven (bijv. gezamenlijke rekening)</option><option value="1"${l.id && isInv(l) ? ' selected' : ''}>Sparen en investeren (bijv. beleggen)</option></select></label>
+    ${(() => { const ex = extAccs(), cur = l.acc != null ? l.acc : ((ex.find(a => a.line === l.id) || {}).id || '');
+      return `<label class="fld" id="l-acc-w"${l.type === 'sparen' ? '' : ' hidden'}><span>Naar rekening</span><select id="l-acc"><option value=""${cur === '' ? ' selected' : ''}>${esc(mainAcc())}</option>${ex.map(a => `<option value="${a.id}"${cur === a.id ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>`; })()}
     <label class="fld"><span>Bedrag</span><select id="l-rest"><option value="0"${!l.rest ? ' selected' : ''}>Vaste bedragen per maand</option><option value="1"${l.rest ? ' selected' : ''}>Restpost: wat overblijft (alleen bij sparen)</option></select></label>
     ${l.rest ? `<p class="hint">Dit bedrag rekent de app elke maand zelf uit: inkomen − vaste lasten − overboekingen − overig sparen − maandbudgetten − jaarbudgetten van je lopende rekening. Jaarbudgetten die je van je spaarrekening betaalt (zoals vakantie) gaan mee met deze storting. Pas je een budget aan, dan verandert deze storting mee.</p>
     <div class="month-grid">${MON.map((n, i) => `<label><span>${n}</span><input disabled value="${numIn(plan().restM[i])}"></label>`).join('')}</div>` : `
@@ -1861,7 +1865,9 @@ function curSpaar(l, k, A, plan) {
 // Rekeningen: de hoofdrekening (alle berekeningen zoals altijd) + extra spaarrekeningen (bezitting soort 'rek')
 const mainAcc = () => S.settings.accName || 'Trade Republic';
 const extAccs = () => S.assets.filter(a => a.type === 'rek');
-const extLineIds = () => new Set(extAccs().map(a => a.line).filter(x => x && x !== 'none'));
+const extLineIds = () => { const ids = new Set(extAccs().map(a => a.line).filter(x => x && x !== 'none')), ex = new Set(extAccs().map(a => a.id));
+  for (const l of S.lines) if (l.type === 'sparen') { if (l.acc && ex.has(l.acc)) ids.add(l.id); else if (l.acc === '') ids.delete(l.id); }
+  return ids; };
 function planActual(pl, A, cur) {   // plan met werkelijke bedragen voor voorbije maanden
   const q = { ...pl, inkomen: [...pl.inkomen], vast: [...pl.vast], sparen: [...pl.sparen], overboeking: [...pl.overboeking], vrij: [...pl.vrij] };
   for (let k = 0; k < Math.min(cur, 12); k++) {
@@ -1875,6 +1881,11 @@ function planActual(pl, A, cur) {   // plan met werkelijke bedragen voor voorbij
   if (cur >= 0 && cur < 12) for (const l of S.lines) if (l.type === 'sparen') {
     const plan = l.rest ? pl.restM[cur] : +l.m[cur] || 0, d = curSpaar(l, cur, A, plan) - plan;
     if (d) { q.sparen[cur] += d; q.vrij[cur] -= d; }
+  }
+  q.sparenNow = [...q.sparen];
+  if (cur >= 0 && cur < 12) for (const l of S.lines) if (l.type === 'sparen' && l.rest) {
+    const dep = A.dep && A.dep[l.id] ? A.dep[l.id][cur] : 0, wd = A.wd && A.wd[l.id] ? A.wd[l.id][cur] : 0;
+    q.sparenNow[cur] += r2(dep - wd) - curSpaar(l, cur, A, pl.restM[cur]);
   }
   // stortingen naar een andere spaarrekening gaan niet naar de hoofdrekening
   q.ext = z12(); pl.ext = z12(); const ex = extLineIds();
@@ -3320,7 +3331,9 @@ const ACT = {
     const l = S.lines.find(x => x.id === el.dataset.id), type = val('#l-type'), rest = val('#l-rest') === '1' && type === 'sparen';
     const data = { name, type, rest, m: $('[data-grid="m"]') ? gridVals('m') : (l ? l.m : z12()), ...(type === 'overboeking' && $('#l-inv') ? { inv: val('#l-inv') === '1' } : {}) };
     if (rest) S.lines.forEach(x => { if (x !== l) x.rest = false; });
-    if (l) Object.assign(l, data); else S.lines.push({ id: uid(), ...data });
+    if (type === 'sparen' && $('#l-acc')) data.acc = val('#l-acc');
+    let ln = l; if (l) Object.assign(l, data); else S.lines.push(ln = { id: uid(), ...data });
+    if (data.acc != null) for (const a of extAccs()) if (a.line === ln.id && a.id !== data.acc) a.line = 'none';   // oude koppeling vanuit de rekening opruimen
     save(); closeSheet(); render(); toast('Opgeslagen');
   },
   'del-line': el => { const id = el.dataset.id; S.lines = S.lines.filter(l => l.id !== id); afterDelete(requeueTarget('line:' + id)); },
@@ -3516,7 +3529,7 @@ document.addEventListener('change', e => {
   if (t.id === 'db-kind') { const h = t.value === 'hypotheek'; document.querySelectorAll('.db-h').forEach(e => e.hidden = !h); document.querySelectorAll('.db-l').forEach(e => e.hidden = h);
     $('#db-amt-l').textContent = T(h ? 'Schuld bij ingang' : 'Bedrag'); $('#db-exp-l').textContent = T(t.value === 'uitlening' ? 'Terugbetaling als inkomen in het maandoverzicht' : 'Maandlast als uitgave in het maandoverzicht (netto bij renteaftrek)'); }
   if (t.id === 'acc-name') { S.settings.accName = t.value.trim() || 'Trade Republic'; save(); render(); }
-  if (t.id === 'l-type') { const w = $('#l-inv-w'); if (w) w.hidden = t.value !== 'overboeking'; }
+  if (t.id === 'l-type') { const w = $('#l-inv-w'); if (w) w.hidden = t.value !== 'overboeking'; const a = $('#l-acc-w'); if (a) a.hidden = t.value !== 'sparen'; }
   if (t.id === 'f-tg') { const h = $('#pot-hint'); if (h) h.textContent = T(uitgHint(t.value)); if (t.value.startsWith('pot:')) movePot = t.value.slice(4); return; }
   if (t.dataset.btx) { bankSetTarget(t.dataset.btx, t.value); return; }
   if (t.dataset.bk) { const x = BIMP.items.find(y => y.id === t.dataset.bk); if (x) { x.k = +t.value; x.kSet = true; } return; }
@@ -3540,6 +3553,11 @@ function toast(msg) { const t = $('#toast'); t.textContent = T(msg); t.classList
 document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
 
 try {
+  if (!S.settings.mig95) { S.settings.mig95 = true;
+    const fix = arr => { const v = (arr || []).find(l => l.type === 'sparen' && /^vrij$/i.test((l.name || '').trim())); if (!v) return;
+      v.name = mainAcc(); v.acc = ''; arr.forEach(x => { if (x.type === 'sparen') x.rest = false; }); v.rest = true; };
+    fix(S.lines); for (const b of Object.values(S.budgets || {})) fix(b && b.lines);
+    if (S.moves && S.moves.some(m => m.kind === 'kas' && m.saldo != null)) recomputeKas(); }
   if (!S.settings.mig93) { S.settings.mig93 = true; const y = S.settings.year;
     if (!S.settings.startAuto && !(+S.settings.startSavings) && S.yearSet[y - 1]) S.settings.startAuto = true;
     for (const a of S.assets || []) if (a.start[y] === 0 && Object.keys(a.start).some(k => +k < y)) delete a.start[y]; }
