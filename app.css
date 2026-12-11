@@ -552,3 +552,4 @@ button.card.debt{display:block;width:100%;text-align:left;font:inherit;color:inh
 .acc-chart .legend i.l-real{background:var(--cl,var(--ok))}
 .acc-chart .legend i.l-fcl{border-top-color:var(--cl,var(--ok))}
 #l-name:focus::placeholder{color:transparent}
+.big.link-big{background:none;border:0;padding:0;color:inherit;font-family:inherit;text-align:left;display:block;width:auto}

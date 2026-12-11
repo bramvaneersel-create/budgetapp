@@ -875,23 +875,8 @@ function renderDash(m) {
   } else if (m.cur > 11) {
     h += `<div class="card"><div class="lbl">Boekjaar ${m.y} is afgelopen</div><div class="sub">Start een nieuw boekjaar via Instellingen</div></div>`;
   }
-  // prognose
-  const diff = m.eind - m.planEind;
-  h += `<div class="card">
-    <div class="row"><div class="lbl">Prognose spaarrekening eind budgetjaar</div><button class="link" data-act="info-prognose">Hoe?</button></div>
-    <div class="big" style="margin:6px 0 2px">${eur(m.eind)}</div>
-    <div class="sub">${m.band > 1 ? `Waarschijnlijk tussen ${eur(m.eind - m.band)} en ${eur(m.eind + m.band)}` : 'Op basis van je budget'}</div>
-    <div class="divider"></div>
-    <div class="kv"><span>Nu op spaarrekening</span><b>${eur(m.savingsNow)}</b></div>
-    <div class="kv"><span>Volgens plan</span><b>${eur(m.planEind)}</b></div>
-    <div class="kv"><span>Verschil met plan</span><b class="${diff >= 0 ? 'pos' : 'neg'}">${eurS(diff)}</b></div>
-    <div class="kv"><span>Verwacht over op lopende rekening</span><b>${eur(m.ingEnd)}</b></div>
-    <div class="divider"></div>
-    <div class="kv"><span>Groei spaarrekening</span><b class="${m.eind - m.start >= 0 ? '' : 'neg'}">${eurS(m.eind - m.start)}</b></div>
-    ${m.belegA.filter(x => x.inleg).map(x => `<div class="kv"><span>Inleg ${esc(x.name)}</span><b>+${eur(x.inleg)}</b></div>`).join('')}
-    ${m.belegA.filter(x => x.koop).map(x => `<div class="kv"><span>Gekocht: ${esc(x.name)}</span><b>+${eur(x.koop)}</b></div>`).join('')}
-    <div class="kv total"><span>Totaal gespaard dit jaar</span><b class="${m.totaalGespaard >= 0 ? 'pos' : 'neg'}">${eurS(m.totaalGespaard)}</b></div>
-    ${m.nAvg ? `<div class="kv"><span>Gem. vrije uitgaven per maand</span><b class="${m.avgTot > sum(m.pl.budgetM) / 12 + 0.5 ? 'neg' : 'pos'}">${eur(m.avgTot)} <small class="sub">/ ${eur(sum(m.pl.budgetM) / 12)}</small></b></div>` : ''}</div>`;
+  // prognose voor de gekozen rekeningen/beleggingen + groei vermogen
+  h += progCard(m) + growCard(m);
   h += `<div class="card"><div class="row"><div class="lbl">Uitgaven maandbudgetten per maand</div><span class="sub" style="font-size:12px">tik op een maand</span></div>
     ${chart(m)}<div class="legend"><span><i class="l-act"></i>werkelijk</span><span><i class="l-fc"></i>verwacht</span><span><i class="l-doel"></i>doel</span><span><i class="l-grens"></i>grens</span></div>${chartDetail(m)}</div>`;
   return h;
@@ -1415,7 +1400,9 @@ function invInfo(m, A) {
     <div class="sub">${A.lastVal ? `${T('laatst ingevoerd')} ${dShort(fromIso(A.lastVal.d))}` : T('nog geen waarde ingevoerd')}</div>
     <div class="divider" style="margin:12px 0 4px"></div>
     <div class="kv"><span>${T('Waarde begin')} ${m.y}</span><span>${eur(A.start)}</span></div>
-    <div class="kv"><span>${T('Ingelegd')} ${m.y}</span><span>${eur(inleg)}</span></div>
+    <div class="kv"><span>${T('Gepland in te leggen')} ${m.y}</span><b>${eur(A.inleg)}</b></div>
+    <div class="kv sub-kv"><span>${T('Ingelegd')} ${m.y}</span><span>${eur(inleg)}</span></div>
+    ${A.inlegRest > 0.5 ? `<div class="kv sub-kv"><span>${T('Nog in te leggen')}</span><span>${eur(A.inlegRest)}</span></div>` : ''}
     ${A.kOut ? `<div class="kv"><span>${T('Opgenomen')} ${m.y}</span><span>${eur(A.kOut)}</span></div>` : ''}
     <div class="kv"><span>${T('Rendement')} ${m.y}</span><b class="${A.result < -0.5 ? 'neg' : 'pos'}">${pm2(A.result)} <small>(${pct >= 0 ? '+' : '−'}${Math.abs(pct).toFixed(1).replace('.', DEC)}%)</small></b></div>
     ${m.cur >= 0 ? `<div class="kv"><span>${T('Ten opzichte van verwachting')}<small class="paid">${T('per')} ${dShort(fromIso(A.td))}</small></span><b class="${diff < -0.5 ? 'neg' : 'pos'}">${pm2(diff)}</b></div>` : ''}
@@ -1425,19 +1412,66 @@ function invInfo(m, A) {
     ${mv.length ? `<h2>${T('Mutaties')}</h2><div class="card tight">${mv.map(x => x.id ? `<button class="list-btn" data-act="edit-koop" data-id="${x.id}"><span>${x.t}<small class="paid">${dShort(fromIso(x.d))}${x.tx ? ` · ${T('gekoppeld')}` : ''}</small></span><span class="r">${eur2(Math.abs(x.a))}</span></button>` : `<div class="list-btn plain"><span>${x.t}<small class="paid">${dShort(fromIso(x.d))}</small></span><span class="r">${eur(x.a)}</span></div>`).join('')}</div>` : ''}`;
 }
 // spaarrekening (hoofd of extra): saldo, rente, stortingen, prognose
+// hoofdrekening: wat er tot nu toe gestort is, en wat er dit jaar in totaal verwacht wordt (werkelijk tot nu + gepland)
+function mainDepNow(m) { let d = 0; const n = Math.min(Math.max(m.cur, -1), 11); for (let k = 0; k <= n; k++) d += (m.pa.sparenNow || m.pa.sparen)[k] - m.pa.ext[k]; return d; }
+function mainExpTot(m) { return sum(m.pa.sparen.map((v, k) => k === Math.max(m.cur, 0) && m.pa.sparenNow && k <= 11 ? Math.max(v, m.pa.sparenNow[k]) : v)) - sum(m.pa.ext); }
+// prognose per rekening/belegging: stand nu, nog in te leggen, nog verwacht uit te geven, rente/rendement, eindstand
+function accForecast(m, acc) {
+  if (acc === '') {
+    const from = Math.max(m.cur, 0), uit = m.cur > 11 ? 0 : sum(m.predOpn.slice(from)) + sum(m.predSpaar.slice(from));
+    const nogIn = Math.max(0, mainExpTot(m) - mainDepNow(m));
+    return { id: '', name: mainAcc(), start: m.start, now: m.savingsNow, nogIn, nogUit: uit, end: m.eind, ret: m.eind - m.savingsNow - nogIn + uit };
+  }
+  const A = m.assets.find(x => x.id === acc); if (!A) return null;
+  return { id: acc, name: A.name, start: A.start, now: A.now, nogIn: A.inlegRest, nogUit: 0, end: A.end, ret: A.end - A.now - A.inlegRest, beleg: A.beleg };
+}
+const progAccs = () => { const ok = new Set(['', ...S.assets.map(a => a.id)]), L = (S.settings.progAcc || ['']).filter(x => ok.has(x)); return L.length ? L : ['']; };
+function progCard(m) {
+  const F = progAccs().map(a => accForecast(m, a)).filter(Boolean), tot = k => sum(F.map(f => f[k]));
+  const one = F.length === 1, main = F.some(f => f.id === ''), y = m.y;
+  return `<div class="card">
+    <div class="row"><div class="lbl" translate="no">${one ? `${T('Prognose')} ${esc(F[0].name)} ${T('eind')} ${y}` : `${T('Prognose eind')} ${y} · ${F.length} ${T('rekeningen')}`}</div><button class="info-btn" data-act="prog-opts" aria-label="Opties">i</button></div>
+    <div class="big" style="margin:6px 0 2px">${eur(tot('end'))}</div>
+    <div class="sub">${main && m.band > 1 ? `${T('Waarschijnlijk tussen')} ${eur(tot('end') - m.band)} ${T('en')} ${eur(tot('end') + m.band)}` : T('Op basis van je budget')}</div>
+    <div class="divider"></div>
+    <div class="kv"><span>${T('Huidige stand')}</span><b>${eur(tot('now'))}</b></div>
+    <div class="kv"><span>${T('Nog in te leggen')}</span><b class="pos">+${eur(tot('nogIn'))}</b></div>
+    ${main ? `<div class="kv"><span>${T('Nog verwacht uit te geven')}<small class="paid">${T('op basis van je budgetten en uitgaven dit jaar')}</small></span><b class="neg">−${eur(tot('nogUit'))}</b></div>` : ''}
+    <div class="kv"><span>${F.some(f => f.beleg) ? T('Verwacht rente en rendement') : T('Verwachte rente')}</span><b>${pm2(tot('ret'))}</b></div>
+    <div class="kv total"><span>${T('Verwachte stand eind')} ${y}</span><b>${eur(tot('end'))}</b></div></div>`;
+}
+function growCard(m) {
+  const F = ['', ...S.assets.filter(a => m.assets.some(x => x.id === a.id && x.used)).map(a => a.id)].map(a => accForecast(m, a)).filter(Boolean);
+  const pct = !!ui.growPct, g = f => f.end - f.start, fmt = (v, base) => pct ? (base > 0 ? `${v >= 0 ? '+' : '−'}${Math.abs(v / base * 100).toFixed(1).replace('.', DEC)}%` : '—') : pm2(v);
+  const G = sum(F.map(g)), B = sum(F.map(f => f.start));
+  return `<div class="card"><div class="row"><div class="lbl">${T('Groei vermogen')} ${m.y}</div><span class="sub" style="font-size:12px">${T('tik voor')} ${pct ? '€' : '%'}</span></div>
+    <button class="big link-big" data-act="grow-pct" style="margin:6px 0 2px">${fmt(G, B)}</button>
+    <div class="sub">${eur(B)} → ${eur(B + G)}</div><div class="divider"></div>
+    ${F.sort((a, b) => g(b) - g(a)).map(f => `<div class="kv"><span translate="no">${esc(f.name)}</span><b class="${g(f) < -0.5 ? 'neg' : g(f) > 0.5 ? 'pos' : ''}" data-act="grow-pct">${fmt(g(f), f.start)}</b></div>`).join('')}</div>`;
+}
+function sheetProgOpts() {
+  const sel = new Set(progAccs()), L = [['', mainAcc(), T('Rekening')], ...extAccs().map(a => [a.id, a.name, T('Rekening')]), ...belegAccs().map(a => [a.id, a.name, T('Belegging')])];
+  openSheet(T('Wat wil je zien?'), `<div class="card tight">${L.map(([v, n, t]) => `<label class="chk list-btn plain"><input type="checkbox" class="prog-acc" value="${v}"${sel.has(v) ? ' checked' : ''}> <span translate="no">${esc(n)}<small class="paid">${t}</small></span></label>`).join('')}</div>
+    <p class="hint">${T('De prognose telt de gekozen rekeningen en beleggingen op.')}</p>
+    <button class="btn" data-act="info-prognose">${T('Hoe wordt dit berekend?')}</button>`, { kind: 'progopts' });
+}
 function savInfo(m, acc) {
-  let c, name, now, dep, rente, ret, col = chartCol('spaar');
+  let c, name, now, dep, rente, ret, plan = 0, col = chartCol('spaar');
   if (acc === '') {
     const n = Math.min(Math.max(m.cur, -1), 11); dep = 0; for (let k = 0; k <= n; k++) dep += (m.pa.sparenNow || m.pa.sparen)[k] - m.pa.ext[k];
+    plan = sum(m.pl.sparen) - sum(m.pl.ext || z12());
+    var expTot = sum(m.pa.sparen.map((v, k) => k === Math.max(m.cur, 0) && m.pa.sparenNow && k <= 11 ? Math.max(v, m.pa.sparenNow[k]) : v)) - sum(m.pa.ext);   // werkelijk tot nu + gepland voor de rest
     c = { base: m.basePath, path: m.fcPath, now: m.savingsNow, end: m.fcPath[12] }; name = mainAcc(); now = m.savingsNow; rente = m.renteA || 0; ret = +S.settings.interest || 0;
   } else {
     const A = m.assets.find(x => x.id === acc); if (!A) return '';
-    c = { base: A.base, path: A.path, now: A.now, end: A.end }; name = A.name; now = A.now; dep = A.inlegNow; rente = A.now - A.start - A.inlegNow; ret = A.ret;
+    c = { base: A.base, path: A.path, now: A.now, end: A.end }; name = A.name; now = A.now; dep = A.inlegNow; plan = A.inleg; rente = A.now - A.start - A.inlegNow; ret = A.ret;
   }
   const diff = acc === '' ? now - atX(c.base, nowXof(m)) : now - ((m.assets.find(x => x.id === acc) || {}).expNow ?? now);
   return `<div class="card"><div class="lbl" translate="no">${esc(name)}</div><div class="big" style="margin:6px 0 4px">${eur(now)}</div>
     <div class="divider" style="margin:12px 0 4px"></div>
-    <div class="kv"><span>${T('Gestort')} ${m.y}</span><span>${eur(dep)}</span></div>
+    <div class="kv"><span>${T('Gepland in te leggen')} ${m.y}</span><b>${eur(plan)}</b></div>
+    <div class="kv sub-kv"><span>${T('Gestort')} ${m.y}</span><span>${eur(dep)}</span></div>
+    ${(acc === '' ? expTot : plan) - dep > 0.5 ? `<div class="kv sub-kv"><span>${T('Nog in te leggen')}</span><span>${eur((acc === '' ? expTot : plan) - dep)}</span></div>` : ''}
     <div class="kv"><span>${acc === '' ? T('Rente') : T('Rente en overig')} ${m.y}</span><span>${pm2(rente)}</span></div>
     ${m.cur >= 0 ? `<div class="kv"><span>${T('Ten opzichte van prognose begin jaar')}<small class="paid">${T('per')} ${dShort(m.T > fromIso(`${m.y}-12-31`) ? fromIso(`${m.y}-12-31`) : m.T)}</small></span><b class="${diff < -0.5 ? 'neg' : 'pos'}">${pm2(diff)}</b></div>` : ''}
     <div class="kv"><span>${T('Prognose eind')} ${m.y}</span><b>${eur(c.end)}</b></div>
@@ -3465,6 +3499,8 @@ const ACT = {
   'chart-sel': el => { const k = +el.dataset.k; ui.sel = ui.sel === k ? null : k; render(); },
   budmode: el => { ui.budMode = el.dataset.mode; render(); },
   'chart-mode': el => switchChart(el.dataset.mode),
+  'prog-opts': () => sheetProgOpts(),
+  'grow-pct': () => { ui.growPct = !ui.growPct; render(); },
   'prog-mode': el => { ui.progMode = el.dataset.mode; render(); },
   'sheet-pots': () => sheetPots(),
   'edit-savpot': el => { ui.savBack = el.dataset.back || ''; ui.potAcc = el.dataset.acc || ''; sheetSavPot(el.dataset.id); },
@@ -3703,6 +3739,7 @@ document.addEventListener('change', e => {
   if (t.id === 'copy-prev') { S.settings.copyPrevBudget = t.checked; save(); render(); return; }
   if (t.id === 'learn-season') { S.settings.learnSeason = t.checked; save(); render(); return; }
   if (t.id === 'k-tx' && t.value) { const o = t.selectedOptions[0]; $('#k-amt').value = String(o.dataset.amt).replace('.', DEC); $('#k-date').value = o.dataset.date; return; }
+  if (t.classList && t.classList.contains('prog-acc')) { const L = $$('.prog-acc').filter(x => x.checked).map(x => x.value); S.settings.progAcc = L.length ? L : ['']; save(); render(); if (!L.length) sheetProgOpts(); return; }
   if (t.id === 'a-auto') { const f = $('#a-start'); f.disabled = t.checked; if (t.checked) f.value = numIn(+t.dataset.prev); return; }
   if (t.id === 'auto-start') { S.settings.startAuto = t.checked; save(); render(); sheetAccounts(); toast(t.checked ? 'Startsaldo wordt automatisch overgenomen' : 'Startsaldo zelf invullen'); return; }
   if (t.dataset.sptg != null && SPED) { SPED.rows[+t.dataset.sptg].target = t.value; return showSplit(); }
