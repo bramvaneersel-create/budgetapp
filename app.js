@@ -1053,7 +1053,7 @@ function renderBudget(m) {
     const dt = fromIso(x.date); if (dt.getFullYear() !== m.y) return false; const k = x.k != null && x.ky === m.y ? x.k : periodOf(m.P, dt); return Math.max(0, Math.min(11, k)) === pm; });
   const autoTot = sum(autoU.map(x => x.amt));
   const autoRow = x => { const p = S.pots.find(c => c.id === x.pot), a = S.assets.find(c => c.id === x.asset), lop = x.kind === 'koop' && x.src === 'lopend';
-    return `<button class="list-btn sub-row" ${x.txId ? `data-act="edit-tx" data-id="${x.txId}"` : x.kind === 'uitgave' ? `data-act="edit-move" data-id="${x.id}"` : `data-act="del-move" data-id="${x.id}"`}><span><span translate="no">${esc(x.kind === 'koop' ? `Gekocht: ${a?.name || ''}` : (x.note || p?.name || ''))}</span><small class="paid src">${dShort(fromIso(x.date))} · ${x.kind === 'koop' ? 'Beleggingen' : esc(p?.name || '')} · ${lop ? 'van lopende rekening' : 'van spaarrekening'}</small></span><span class="r">${eur2(x.amt)}</span></button>`; };
+    return `<button class="list-btn sub-row" ${x.kind === 'koop' ? `data-act="edit-koop" data-id="${x.id}"` : x.txId ? `data-act="edit-tx" data-id="${x.txId}"` : x.kind === 'uitgave' ? `data-act="edit-move" data-id="${x.id}"` : `data-act="del-move" data-id="${x.id}"`}><span><span translate="no">${esc(x.kind === 'koop' ? `${x.amt < 0 ? 'Verkocht' : 'Gekocht'}: ${a?.name || ''}` : (x.note || p?.name || ''))}</span><small class="paid src">${dShort(fromIso(x.date))} · ${x.kind === 'koop' ? 'Beleggingen' : esc(p?.name || '')} · ${lop ? 'van lopende rekening' : 'van spaarrekening'}</small></span><span class="r">${eur2(x.amt)}</span></button>`; };
   const ovUitHtml = `<button class="list-btn grp ex-toggle" data-act="uit-toggle"><span>Overige uitgaven <span class="chev">${ui.uitOpen ? '▾' : '▸'}</span>${autoTot ? `<small class="paid">+ ${eur(autoTot)} van spaarrekening (telt hier niet mee)</small>` : ''}</span><span class="r">−${eur(pl.ovUit[pm])}</span></button>` + (!ui.uitOpen ? '' :
     autoU.sort((a, b) => a.date.localeCompare(b.date)).map(autoRow).join('') +
     exU.map(e => `<button class="list-btn sub-row" data-act="edit-extra" data-kind="uit" data-id="${e.id}"><span>${esc(e.name)}</span><span class="r">${eur(e.amt)}</span></button>`).join('') +
@@ -1156,7 +1156,7 @@ function renderSpaar(m) {
     const title = x.kind === 'koop' ? `${x.amt < 0 ? 'Verkocht' : 'Gekocht'}: ${ass?.name || ''}` : x.kind === 'opname' ? 'Opname naar lopende rekening' : x.kind === 'kas' ? (x.saldo != null ? 'Saldo ingevoerd' : 'Kasverschil') : x.kind === 'spaaruit' ? (x.tg ? targetName(x.tg) : x.note || T('Uitgave')) : (p?.name || 'Uitgave');
     const sub = x.kind === 'opname' && x.res ? (resLeft(x) > 0.5 ? `nog ${eur2(resLeft(x))} over te maken` : 'binnen op lopende rekening') : x.kind === 'koop' && x.amt < 0 ? (x.src === 'lopend' ? 'naar lopende rekening' : 'naar spaarrekening') : x.kind === 'koop' ? (x.src === 'lopend' ? 'van lopende rekening' : 'van spaarrekening') : x.kind === 'kas' ? (x.saldo != null ? eur2(x.saldo) + ' · kasverschil' : 'kasverschil') : x.kind === 'uitgave' && p?.acct === 'lopend' ? 'van lopende rekening' : x.kind === 'spaaruit' ? (x.amt < 0 ? 'naar spaarrekening' : 'van spaarrekening') : '';
     const amt = x.kind === 'kas' ? (x.amt >= 0 ? '+' : '−') + eur2(Math.abs(x.amt)) : x.amt < 0 ? '+' + eur2(-x.amt) : '−' + eur2(x.amt);
-    return `<div class="mv" ${x.kind === 'opname' && x.res ? `data-act="res-open" data-id="${x.id}"` : x.linkTx ? `data-act="edit-tx" data-id="${x.linkTx}"` : x.txId ? `data-act="edit-tx" data-id="${x.txId}"` : x.kind === 'uitgave' ? `data-act="edit-move" data-id="${x.id}"` : `data-act="del-move" data-id="${x.id}"`}><span class="dot ${x.kind === 'opname' ? 'o' : x.kind === 'kas' ? 'k' : x.kind === 'koop' ? 'b' : 'u'}">${x.kind === 'opname' ? '↑' : x.kind === 'kas' ? '=' : x.kind === 'koop' ? '↗' : esc(((x.kind === 'spaaruit' ? targetName(x.tg) : p?.name) || '?')[0])}</span>
+    return `<div class="mv" ${x.kind === 'opname' && x.res ? `data-act="res-open" data-id="${x.id}"` : x.kind === 'koop' ? `data-act="edit-koop" data-id="${x.id}"` : x.linkTx ? `data-act="edit-tx" data-id="${x.linkTx}"` : x.txId ? `data-act="edit-tx" data-id="${x.txId}"` : x.kind === 'uitgave' ? `data-act="edit-move" data-id="${x.id}"` : `data-act="del-move" data-id="${x.id}"`}><span class="dot ${x.kind === 'opname' ? 'o' : x.kind === 'kas' ? 'k' : x.kind === 'koop' ? 'b' : 'u'}">${x.kind === 'opname' ? '↑' : x.kind === 'kas' ? '=' : x.kind === 'koop' ? '↗' : esc(((x.kind === 'spaaruit' ? targetName(x.tg) : p?.name) || '?')[0])}</span>
       <span class="t"><b>${esc(title)}</b><span>${dLong(fromIso(x.date))}${sub ? ' · ' + sub : ''}${x.note ? ' · ' + esc(x.note) : ''}</span></span><span class="a">${amt}</span></div>`;
   }).join('') : `<div class="empty">Nog geen mutaties</div>`) + `</div>`;
   return h;
@@ -1401,7 +1401,7 @@ function chartCard(m, c, col, title, sub) {
 function invInfo(m, A) {
   const c = { base: A.base, path: A.path, now: A.now, end: A.end }, exp = atX(A.base, nowXof(m)), diff = A.now - exp;
   const inleg = A.inlegNow + A.koop, basis = A.start + inleg, pct = basis > 0 ? A.result / basis * 100 : 0;
-  const mv = [...S.moves.filter(x => x.kind === 'koop' && x.asset === A.id && x.date.slice(0, 4) === String(m.y)).map(x => ({ d: x.date, t: x.amt < 0 ? T('Verkocht') : T('Gekocht'), a: x.amt })),
+  const mv = [...S.moves.filter(x => x.kind === 'koop' && x.asset === A.id && x.date.slice(0, 4) === String(m.y)).map(x => ({ d: x.date, t: x.amt < 0 ? T('Verkocht') : T('Gekocht'), a: x.amt, id: x.id, tx: x.kTx })),
     ...(A.a.vals || []).filter(v => v.date.slice(0, 4) === String(m.y)).map(v => ({ d: v.date, t: T('Waarde ingevoerd'), a: v.amt, val: true }))].sort((p, q) => q.d.localeCompare(p.d)).slice(0, 8);
   return `<div class="card"><div class="lbl" translate="no">${esc(A.name)}</div><div class="big" style="margin:6px 0 2px">${eur(A.now)}</div>
     <div class="sub">${A.lastVal ? `${T('laatst ingevoerd')} ${dShort(fromIso(A.lastVal.d))}` : T('nog geen waarde ingevoerd')}</div>
@@ -1413,7 +1413,7 @@ function invInfo(m, A) {
     <div class="kv"><span>${T('Prognose eind')} ${m.y}</span><b>${eur(A.end)}</b></div>
     <div class="sub" style="margin-top:2px">${T('bij')} ${String(A.ret).replace('.', DEC)}% ${T('verwacht rendement per jaar')}</div></div>
     ${chartCard(m, c, INV_COLOR, `${T('Waarde')} ${m.y}`, `${eur(A.end)} ${T('verwacht')}`)}
-    ${mv.length ? `<h2>${T('Mutaties')}</h2><div class="card tight">${mv.map(x => `<div class="list-btn plain"><span>${x.t}<small class="paid">${dShort(fromIso(x.d))}</small></span><span class="r">${x.val ? eur(x.a) : eur2(x.a)}</span></div>`).join('')}</div>` : ''}`;
+    ${mv.length ? `<h2>${T('Mutaties')}</h2><div class="card tight">${mv.map(x => x.id ? `<button class="list-btn" data-act="edit-koop" data-id="${x.id}"><span>${x.t}<small class="paid">${dShort(fromIso(x.d))}${x.tx ? ` · ${T('gekoppeld')}` : ''}</small></span><span class="r">${eur2(Math.abs(x.a))}</span></button>` : `<div class="list-btn plain"><span>${x.t}<small class="paid">${dShort(fromIso(x.d))}</small></span><span class="r">${eur(x.a)}</span></div>`).join('')}</div>` : ''}`;
 }
 // spaarrekening (hoofd of extra): saldo, rente, stortingen, prognose
 function savInfo(m, acc) {
@@ -1624,19 +1624,32 @@ function sheetAssetVal(id) {
     <p class="hint">De ingevoerde waarde is leidend: inleg en aankopen daarna tellen erbij op. Het verschil met wat je hebt ingelegd zie je als koersresultaat.</p>
     <button class="btn primary" data-act="save-assetval">Opslaan</button>`, { kind: 'assetval' });
 }
-function sheetKoop() {
+function koopTxOpts(amt, sell, cur) {
+  const y = String(S.settings.year), v = Math.abs(+amt || 0);
+  const L = S.tx.filter(t => t.date.slice(0, 4) === y && (sell ? t.amt < 0 : t.amt > 0) && (t.id === cur || !S.moves.some(m => m.kTx === t.id)))
+    .sort((a, b) => v ? Math.abs(Math.abs(a.amt) - v) - Math.abs(Math.abs(b.amt) - v) || b.date.localeCompare(a.date) : b.date.localeCompare(a.date)).slice(0, 40);
+  return `<option value="">— ${T('geen')} —</option>` + L.map(t => `<option value="${t.id}" data-amt="${Math.abs(t.amt)}" data-date="${t.date}"${t.id === cur ? ' selected' : ''}>${dShort(fromIso(t.date))} · ${esc((t.desc || '').slice(0, 26))} · ${eur2(Math.abs(t.amt))}</option>`).join('');
+}
+function sheetKoop(id, keepMode) {
   const y = S.settings.year, t = today(), mx = iso(t.getFullYear() > y ? D(y, 11, 31) : t), list = S.assets.filter(isBeleg);
   if (!list.length) return toast('Voeg eerst een belegging toe');
-  const sel = (list.find(a => a.type === 'aandelen') || list[0]).id;
+  const mv = id ? S.moves.find(x => x.id === id && x.kind === 'koop') : null;
+  if (mv && !keepMode) ui.koopSell = mv.amt < 0;
+  const sel = mv ? mv.asset : (list.find(a => a.type === 'aandelen') || list[0]).id;
   const sell = ui.koopSell === true;
-  openSheet('Beleggingen beheren', `<div class="seg koop-seg"><button data-act="koop-mode" data-v="0" class="${sell ? '' : 'on'}">${T('Gekocht')}</button><button data-act="koop-mode" data-v="1" class="${sell ? 'on' : ''}">${T('Verkocht')}</button></div>
+  ui.koopId = mv ? mv.id : null;
+  openSheet(mv ? (sell ? T('Verkoop') : T('Aankoop')) : 'Beleggingen beheren', `<div class="seg koop-seg"><button data-act="koop-mode" data-v="0" class="${sell ? '' : 'on'}">${T('Gekocht')}</button><button data-act="koop-mode" data-v="1" class="${sell ? 'on' : ''}">${T('Verkocht')}</button></div>
     <label class="fld"><span>Belegging</span><select id="k-asset">${list.map(a => `<option value="${a.id}"${a.id === sel ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
     <label class="fld"><span>${sell ? 'Opbrengst' : 'Bedrag'}</span><input id="k-amt" inputmode="decimal" placeholder="€ 0" autofocus></label>
     <div class="fld-row"><label class="fld"><span>Datum</span><input type="date" id="k-date" value="${mx}" min="${y}-01-01" max="${mx}"></label>
     <label class="fld"><span>${sell ? 'Bijgeschreven op' : 'Betaald van'}</span><select id="k-src"><option value="spaar">${esc(mainAcc())}</option><option value="lopend">Lopende rekening</option></select></label></div>
-    <label class="fld"><span>Notitie</span><input id="k-note" placeholder="bijv. 10 aandelen ASML"></label>
+    <label class="fld"><span>Notitie</span><input id="k-note" placeholder="bijv. 10 aandelen ASML" value="${mv ? esc(mv.note || '') : ''}"></label>
+    <label class="fld"><span>${T('Gekoppelde transactie')}</span><select id="k-tx">${koopTxOpts(mv ? mv.amt : 0, sell, mv ? mv.kTx : '')}</select></label>
+    <p class="hint" style="margin-top:-6px">${T('Koppel de bijschrijving of afschrijving op je bankrekening. Die telt dan niet meer mee in je budgetten.')}</p>
     <p class="hint">${sell ? 'De opbrengst komt bij de gekozen rekening en gaat van de waarde van de belegging af. Klopt de waarde daarna niet precies, vul dan de actuele waarde in via ‘Waarde belegging’.' : 'Voor aankopen naast je vaste maandelijkse inleg. Het bedrag gaat van de gekozen rekening af en komt bij de waarde van de belegging.'}</p>
-    <button class="btn primary" data-act="save-koop">Opslaan</button>`, { kind: 'koop' });
+    <button class="btn primary" data-act="save-koop">Opslaan</button>
+    ${mv ? `<button class="btn danger" data-act="del-move-do" data-id="${mv.id}">Verwijderen</button>` : ''}`, { kind: 'koop' });
+  if (mv) { $('#k-amt').value = String(Math.abs(mv.amt)).replace('.', DEC); $('#k-date').value = mv.date; $('#k-src').value = mv.src || 'spaar'; }
 }
 
 function rangeTool(g, label) {
@@ -2527,6 +2540,7 @@ function sheetTx(id) {
   const k = bankKey(oName(t));
   openSheet('Transactie', `<div class="card tight"><div class="kv"><span>Bedrag</span><b class="${t.amt < 0 ? 'pos' : ''}">${t.amt < 0 ? '+' + eur2(-t.amt) : eur2(t.amt)}</b></div>
     ${t.spaar ? `<div class="kv"><span>Betaald van</span><b>${T('Spaarrekening')}</b></div>` : ''}
+    ${t.kLinked && S.moves.some(m => m.id === t.kLinked) ? (mv => `<div class="kv"><span>${T('Gekoppeld aan')}</span><b data-act="edit-koop" data-id="${mv.id}">${mv.amt < 0 ? T('Verkocht') : T('Gekocht')}: ${esc((S.assets.find(a => a.id === mv.asset) || {}).name || '')}</b></div>`)(S.moves.find(m => m.id === t.kLinked)) : ''}
     ${t.gid ? `<div class="kv"><span>Deel van gesplitste transactie</span><b>${eur2(Math.abs(t.gt))}</b></div>` : ''}
     ${t.memo && t.memo !== t.desc ? `<div class="kv"><span>Omschrijving</span><b translate="no" style="font-weight:400;text-align:right;max-width:65%">${esc(t.memo)}</b></div>` : ''}
     ${t.o ? `<div class="kv"><span>Origineel</span><b translate="no" style="font-weight:400;text-align:right;max-width:65%">${esc(t.o.desc)} · ${dShort(fromIso(t.o.date))}</b></div>` : ''}</div>
@@ -3397,10 +3411,18 @@ const ACT = {
     if (isNaN(v) || v <= 0) return toast('Vul een bedrag in');
     if (!d || d.slice(0, 4) !== y) return toast(`Kies een datum in ${y}`); if (d > iso(today())) return toast('Datum ligt in de toekomst');
     const sell = ui.koopSell === true;   // verkoop = negatieve aankoop: geld terug op de rekening, waarde belegging omlaag
-    S.moves.push({ id: uid(), kind: 'koop', asset: a, src: val('#k-src'), date: d, amt: r2(Math.abs(v)) * (sell ? -1 : 1), note: val('#k-note').trim(), ...(sell ? { sell: true } : {}) });
+    const data = { kind: 'koop', asset: a, src: val('#k-src'), date: d, amt: r2(Math.abs(v)) * (sell ? -1 : 1), note: val('#k-note').trim(), sell: sell || undefined };
+    let mv = ui.koopId && S.moves.find(x => x.id === ui.koopId);
+    if (mv) Object.assign(mv, data); else S.moves.push(mv = { id: uid(), ...data });
+    const nt = val('#k-tx') || null;
+    if (mv.kTx && mv.kTx !== nt) { const o = S.tx.find(x => x.id === mv.kTx); if (o && o.kLinked === mv.id) { delete o.kLinked; if (o.bud === '__kruis') delete o.bud; txMove(o); } }
+    mv.kTx = nt;
+    if (nt) { const t = S.tx.find(x => x.id === nt); if (t) { t.kLinked = mv.id; t.bud = '__kruis'; txMove(t); } }   // bijschrijving/afschrijving telt niet meer in budgetten
+    ui.koopId = null;
     save(); closeSheet(); render(); toast(sell ? 'Verkoop opgeslagen' : 'Aankoop opgeslagen');
   },
-  'koop-mode': el => { ui.koopSell = el.dataset.v === '1'; const keep = { a: val('#k-asset'), v: val('#k-amt'), d: val('#k-date'), n: val('#k-note') }; sheetKoop();
+  'edit-koop': el => sheetKoop(el.dataset.id),
+  'koop-mode': el => { ui.koopSell = el.dataset.v === '1'; const keep = { a: val('#k-asset'), v: val('#k-amt'), d: val('#k-date'), n: val('#k-note') }; sheetKoop(ui.koopId, true);
     $('#k-asset').value = keep.a; $('#k-amt').value = keep.v; $('#k-date').value = keep.d; $('#k-note').value = keep.n; },
   'year-step': el => { const ny = S.settings.year + (+el.dataset.d); if (ny < 2000 || ny > 2100) return; switchYear(ny); save(); render(); },
   'budget-detail': el => sheetBudgetDetail(el.dataset.kind, el.dataset.id, null),
@@ -3412,7 +3434,8 @@ const ACT = {
     openSheet('Mutatie', `<div class="card tight"><div class="kv"><span>${x.kind === 'opname' ? 'Opname' : x.kind === 'kas' ? 'Kasverschil' : x.kind === 'koop' ? (x.amt < 0 ? 'Verkocht: ' : 'Gekocht: ') + esc(S.assets.find(a => a.id === x.asset)?.name || '') : esc(p?.name || '')}</span><b>${eur2(x.amt)}</b></div><div class="kv"><span>Datum</span><b>${dLong(fromIso(x.date))}</b></div>${x.note ? `<div class="kv"><span>Notitie</span><b>${esc(x.note)}</b></div>` : ''}</div>
       <button class="btn danger" data-act="del-move-do" data-id="${x.id}">Verwijderen</button>`);
   },
-  'del-move-do': el => { S.moves = S.moves.filter(m => m.id !== el.dataset.id); save(); render(); if (ui.detail && $('#sheet-root .sheet[data-kind="mv"]')) reopenDetail(); else closeSheet(); toast('Verwijderd'); },
+  'del-move-do': el => { for (const t of S.tx) if (t.kLinked === el.dataset.id) { delete t.kLinked; if (t.bud === '__kruis') delete t.bud; txMove(t); }
+    S.moves = S.moves.filter(m => m.id !== el.dataset.id); save(); render(); if (ui.detail && $('#sheet-root .sheet[data-kind="mv"]')) reopenDetail(); else closeSheet(); toast('Verwijderd'); },
   'chart-sel': el => { const k = +el.dataset.k; ui.sel = ui.sel === k ? null : k; render(); },
   budmode: el => { ui.budMode = el.dataset.mode; render(); },
   'chart-mode': el => switchChart(el.dataset.mode),
@@ -3653,6 +3676,7 @@ document.addEventListener('change', e => {
   if (t.id === 'mt-sort' && ui.detail && ui.detail.kind === 'month') { ui.mtSort = t.value; sheetMonthTx(ui.detail.k); return; }
   if (t.id === 'copy-prev') { S.settings.copyPrevBudget = t.checked; save(); render(); return; }
   if (t.id === 'learn-season') { S.settings.learnSeason = t.checked; save(); render(); return; }
+  if (t.id === 'k-tx' && t.value) { const o = t.selectedOptions[0]; $('#k-amt').value = String(o.dataset.amt).replace('.', DEC); $('#k-date').value = o.dataset.date; return; }
   if (t.id === 'a-auto') { const f = $('#a-start'); f.disabled = t.checked; if (t.checked) f.value = numIn(+t.dataset.prev); return; }
   if (t.id === 'auto-start') { S.settings.startAuto = t.checked; save(); render(); sheetAccounts(); toast(t.checked ? 'Startsaldo wordt automatisch overgenomen' : 'Startsaldo zelf invullen'); return; }
   if (t.dataset.sptg != null && SPED) { SPED.rows[+t.dataset.sptg].target = t.value; return showSplit(); }
