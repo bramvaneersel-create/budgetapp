@@ -541,5 +541,5 @@ button.card.debt{display:block;width:100%;text-align:left;font:inherit;color:inh
 @keyframes sweep{from{--sw:0deg}to{--sw:360deg}}
 .donut-wrap.anim .donut{-webkit-mask:conic-gradient(#000 var(--sw),transparent 0);mask:conic-gradient(#000 var(--sw),transparent 0);animation:sweep .9s cubic-bezier(.3,.7,.2,1) both}
 @keyframes barUp{from{transform:scaleY(0)}to{transform:scaleY(1)}}
-.chart.anim g rect{transform-box:fill-box;transform-origin:50% 100%;animation:barUp .7s cubic-bezier(.2,.9,.25,1.05) both;animation-delay:calc(var(--d,0) * 40ms)}
-@media (prefers-reduced-motion:reduce){.donut-wrap.anim .donut,.chart.anim g rect{animation:none}.tab-glass{transition:none}}
+
+@media (prefers-reduced-motion:reduce){.donut-wrap.anim .donut{animation:none}.tab-glass{transition:none}}

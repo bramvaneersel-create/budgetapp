@@ -195,16 +195,24 @@ function prevYearStart() {
   catch (err) { restore(); return null; }
   finally { AUTO_BUSY = false; }
 }
-// Eindstand vorig jaar per extra rekening/bezitting: geldt als beginstand zolang er voor dit jaar niets is ingevuld
-let PREVA = null;
-const assetStart = (a, y) => a.start[y] != null ? +a.start[y] || 0 : (!AUTO_BUSY && PREVA && PREVA.y === y && PREVA.m[a.id] != null ? PREVA.m[a.id] : 0);
-const assetAuto = (a, y) => a.start[y] == null && !!(PREVA && PREVA.y === y && PREVA.m[a.id] != null);
+// Laatste bekende stand uit voorgaande jaren (ingevoerd saldo of beginstand) — vaste bedragen, dus geen terugkoppeling
+function lastStandMain(y) {
+  const t0 = `${y}-01-01`, k = S.moves.filter(m => m.kind === 'kas' && m.saldo != null && m.date < t0).sort((a, b) => a.date.localeCompare(b.date)).pop();
+  if (k) return { val: r2(k.saldo), date: k.date };
+  for (let x = y - 1; x >= y - 50; x--) { const ys = S.yearSet[x]; if (ys && !ys.startAuto && +ys.startSavings) return { val: r2(+ys.startSavings), date: `${x}-01-01` }; }
+  return null;
+}
+function lastStandAsset(a, y) {
+  const t0 = `${y}-01-01`; let best = null;
+  for (const v of a.vals || []) if (v.date < t0 && (!best || v.date >= best.date)) best = { val: r2(+v.amt || 0), date: v.date };
+  for (const k of Object.keys(a.start || {})) { const d = `${k}-01-01`; if (+k < y && a.start[k] != null && (!best || d > best.date)) best = { val: r2(+a.start[k] || 0), date: d }; }
+  return best;
+}
+const assetStart = (a, y) => a.start[y] != null ? +a.start[y] || 0 : (lastStandAsset(a, y) || { val: 0 }).val;
+const assetAuto = (a, y) => a.start[y] == null && !!lastStandAsset(a, y);
 function syncAutoStart() {
-  if (AUTO_BUSY) return;
-  const y = S.settings.year, need = S.settings.startAuto || (S.assets || []).some(a => a.start[y] == null);
-  if (!need) { PREVA = null; return; }
-  const p = prevYearStart(); PREVA = p ? { y, m: p.assets || {} } : null;
-  if (!S.settings.startAuto) return;
+  if (AUTO_BUSY || !S.settings.startAuto) return;
+  const p = lastStandMain(S.settings.year);
   if (p) S.settings.startSavings = p.val;
 }
 let S = load();
@@ -1138,7 +1146,7 @@ function renderInstel(m) {
     <button class="ys-btn" data-act="year-step" data-d="1" aria-label="Volgend jaar">›</button></div>`;
   h += `<h2>Vermogen</h2><div class="card tight">
     <button class="list-btn" data-act="sheet-rekeningen"><span>Rekeningen</span><span class="r">${1 + extAccs().length}</span></button>
-    <button class="list-btn" data-act="sheet-wealth"><span>Beleggingen en bezittingen</span><span class="r">${S.assets.length}</span></button></div>`;
+    <button class="list-btn" data-act="sheet-wealth"><span>Beleggingen en bezittingen</span><span class="r">${S.assets.filter(a => a.type !== 'rek').length + (S.debts || []).filter(d => d.kind === 'hypotheek').length}</span></button></div>`;
   h += `<h2>Salaris</h2>
     <label class="fld"><span>Salaris op dag</span><input type="number" inputmode="numeric" min="1" max="28" data-set="payday" value="${st.payday}"></label>
     <p class="hint">Valt de salarisdag in het weekend of op een feestdag, dan geldt de werkdag ervoor.</p>
@@ -1464,7 +1472,7 @@ function sheetRekeningen() {
     <p class="hint">Kies een rekening om de naam, het saldo en de rente aan te passen. Bij een extra rekening kies je welke post onder Sparen ernaartoe gaat; die storting telt dan niet meer mee voor ${esc(mainAcc())}.</p>`, { kind: 'rekeningen' });
 }
 function sheetAccounts() {
-  const st = S.settings, y = st.year, pv = prevYearStart();
+  const st = S.settings, y = st.year, pv = lastStandMain(y);
   const m = model(), subs = subAccounts(m), subT = sum(subs.map(p => p.amt));
   const subHtml = `<div class="lbl" style="margin:4px 0 8px">${T('Spaardoelen op deze rekening')}</div><div class="card tight">` +
     subs.map(p => { const pc = p.doel > 0 ? Math.min(100, Math.max(0, p.amt / p.doel * 100)) : null;
@@ -1475,8 +1483,8 @@ function sheetAccounts() {
     ${subHtml}
     <label class="fld" style="margin-top:16px"><span>Naam</span><input id="acc-name" value="${esc(mainAcc())}" maxlength="40"></label>
     <label class="fld"><span>Saldo 1 Januari ${y} (vóór storting)</span><input inputmode="decimal" data-set="startSavings" value="${numIn(st.startSavings)}"${st.startAuto ? ' disabled' : ''}></label>
-    <label class="chk"><input type="checkbox" id="auto-start"${st.startAuto ? ' checked' : ''}${pv ? '' : ' disabled'}> <span>Automatisch overnemen uit ${y - 1}</span></label>
-    <p class="hint" style="margin-top:-8px">${pv ? `Stand einde ${y - 1}: ${eur(pv.end)}. De storting van Januari komt er vanzelf bij. Werkt mee als je in ${y - 1} nog saldi of transacties toevoegt.` : `Er zijn nog geen gegevens van ${y - 1} in de app.`}</p>
+    <label class="chk"><input type="checkbox" id="auto-start"${st.startAuto ? ' checked' : ''}${pv ? '' : ' disabled'}> <span>Laatste stand overnemen${pv ? `: ${eur(pv.val)} (${dShort(fromIso(pv.date))} ${pv.date.slice(0, 4)})` : ''}</span></label>
+    <p class="hint" style="margin-top:-8px">${pv ? `Het laatst ingevoerde saldo van vóór ${y}.` : `Er is nog geen saldo van vóór ${y} ingevoerd.`}</p>
     <label class="fld"><span>Rente (% per jaar)</span><input inputmode="decimal" data-set="interest" value="${numIn(st.interest)}"></label>
     <div class="card tight"><button class="list-btn" data-act="sheet-saldi"><span>Ingevoerde saldi</span><span class="r">${saldoEntries().length}</span></button></div>
     <p class="hint">Startsaldo en rente worden per budgetjaar bewaard.</p>`, { kind: 'accounts' });
@@ -1486,7 +1494,7 @@ function sheetWealth() {
   const m = model(), row = x => `<button class="list-btn" data-act="edit-asset" data-id="${x.id}"><span>${esc(x.name)}<small class="sub" style="display:block;font-size:13px">${aType(x.a).nl}${x.inleg ? ' · inleg ' + eur(x.inleg / 12) + ' p/m' : ''}</small></span><span class="r">${eur(x.now)}</span></button>`;
   const bel = m.assets.filter(x => x.beleg), oth = m.assets.filter(x => !x.beleg && x.a.type !== 'rek');   // rekeningen staan onder Instellingen → Rekeningen
   openSheet('Beleggingen en bezittingen', `<div class="lbl" style="margin:4px 0 8px">Beleggingen</div><div class="card tight">${bel.map(row).join('') || '<div class="empty">Nog geen beleggingen</div>'}</div>
-    <div class="lbl" style="margin:18px 0 8px">Andere bezittingen</div><div class="card tight">${oth.map(row).join('') || '<div class="empty">Nog geen andere bezittingen</div>'}</div>
+    <div class="lbl" style="margin:18px 0 8px">Andere bezittingen</div><div class="card tight">${(S.debts || []).filter(d => d.kind === 'hypotheek').map(d => `<button class="list-btn" data-act="debt-edit" data-id="${d.id}"><span>${T('Woning')}<small class="sub" style="display:block;font-size:13px">${T('Waarde uit hypotheek')} · ${esc(d.name)}</small></span><span class="r">${+d.house ? eur(+d.house) : '—'}</span></button>`).join('')}${oth.map(row).join('') || ((S.debts || []).some(d => d.kind === 'hypotheek') ? '' : '<div class="empty">Nog geen andere bezittingen</div>')}</div>
     <button class="btn primary" data-act="edit-asset" data-id="">+ Toevoegen</button>
     <p class="hint">Alles hier verschijnt in de cirkel onder Vermogen. Beleggingen tellen ook mee in de grafiek en de prognose voor beleggingen. Spaarrekeningen beheer je onder Instellingen → Rekeningen.</p>`, { kind: 'wealth' });
 }
@@ -1500,7 +1508,7 @@ function sheetAsset(id, preset) {
     <label class="fld"><span>Naam</span><input id="a-name" value="${esc(a ? a.name : '')}" placeholder="${isRek ? 'bijv. ING Oranje spaarrekening' : 'bijv. Aandelen of Woning'}"></label>
     <div class="fld-row"><label class="fld"><span>${isRek ? `Saldo begin ${y}` : `Waarde begin ${y}`}</span><input id="a-start" inputmode="decimal" value="${a ? numIn(assetStart(a, y)) : ''}" placeholder="€ 0"${a && assetAuto(a, y) ? ' disabled' : ''}></label>
     <label class="fld"><span>${isRek ? 'Rente (% per jaar)' : 'Verwacht rendement (% per jaar)'}</span><input id="a-ret" inputmode="decimal" value="${a ? numIn(a.ret) : ''}" placeholder="${String(aType({ type: t }).ret).replace('.', DEC)}"></label></div>
-    ${a && PREVA && PREVA.y === y && PREVA.m[a.id] != null ? `<label class="chk" style="margin:-4px 0 12px"><input type="checkbox" id="a-auto" data-prev="${PREVA.m[a.id]}"${assetAuto(a, y) ? ' checked' : ''}> <span>Stand eind ${y - 1} overnemen (${eur(PREVA.m[a.id])})</span></label>` : ''}
+    ${a && lastStandAsset(a, y) ? (ls => `<label class="chk" style="margin:-4px 0 12px"><input type="checkbox" id="a-auto" data-prev="${ls.val}"${assetAuto(a, y) ? ' checked' : ''}> <span>Laatste stand overnemen: ${eur(ls.val)} (${dShort(fromIso(ls.date))} ${ls.date.slice(0, 4)})</span></label>`)(lastStandAsset(a, y)) : ''}
     <label class="fld"><span>${isRek ? 'Storting via (post onder Sparen)' : 'Vaste inleg via'}</span><select id="a-line">${lo('none', 'Geen vaste inleg')}${lo('', 'Automatisch (overboeking met ‘beleg’ of ‘ASN’ in de naam)')}${cand.map(l => lo(l.id, l.name)).join('')}</select></label>
     <p class="hint">Losse aan- en verkopen (zoals aandelen) boek je met ‘Beleggingen beheren’ op Overzicht. Een negatief rendement kan ook, bijvoorbeeld voor een auto.</p>
     ${a ? `<div class="lbl" style="margin:16px 0 8px">Ingevoerde waarden ${y}</div><div class="card tight">${vals.filter(v => v.date.slice(0, 4) === String(y)).map(v => `<div class="list-btn plain"><span>${dLong(fromIso(v.date))}</span><span class="r">${eur2(v.amt)} <button class="link danger-link" data-act="del-assetval" data-id="${a.id}" data-vid="${v.id}">Wis</button></span></div>`).join('') || '<div class="empty">Nog geen waarden ingevoerd</div>'}</div>
@@ -2982,7 +2990,7 @@ function sheetAna(kind) {
 }
 
 const ACT = {
-  tab: el => { const same = ui.tab === el.dataset.tab; ui.tab = el.dataset.tab; ui.sel = null; ui.perK = null; if (!same) ui.anim = ui.tab; closeSheet(); render(); ui.anim = null; const t = el.dataset.scroll && document.getElementById(el.dataset.scroll); if (t) t.scrollIntoView({ block: 'start' }); else window.scrollTo(0, 0); },
+  tab: el => { const same = ui.tab === el.dataset.tab; ui.tab = el.dataset.tab; ui.sel = null; ui.perK = null; if (!same) ui.anim = ui.tab; closeSheet(); render(); if (ui.anim === 'dash') animBars(); ui.anim = null; const t = el.dataset.scroll && document.getElementById(el.dataset.scroll); if (t) t.scrollIntoView({ block: 'start' }); else window.scrollTo(0, 0); },
   'close-sheet': () => {
     if (SPED && SPED.ctx === 'imp') SPED = null;
     if (SPED && $('#sheet-root .sheet[data-kind="split"]')) { SPED = null; }
@@ -3405,6 +3413,26 @@ const ACT = {
 };
 function updateGridTotal(g) { const t = $(`#grid-total-${g}`); if (t) t.textContent = eur(sum(gridVals(g))); const j = $(`#d-${g}-j`); if (j && (g === 'doel' || g === 'grens') && document.activeElement !== j) j.value = numIn(sum(gridVals(g))); }
 
+// Staven in Overzicht schieten vanaf 0 omhoog (via attributen: werkt ook in Safari)
+let barObs = null;
+function animBars() {
+  const go = () => {
+    const rs = $$('svg.chart g rect').map(r => ({ r, y: +r.getAttribute('y'), h: +r.getAttribute('height'), d: +(r.parentNode.style.getPropertyValue('--d') || 0) * 45 }));
+    if (!rs.length) return;
+    for (const o of rs) { o.r.setAttribute('y', o.y + o.h); o.r.setAttribute('height', 0); }
+    let t0 = performance.now(); const dur = 650, ease = t => { const c = 1.4; t -= 1; return 1 + (c + 1) * t * t * t + c * t * t; };
+    const step = now => { let busy = false;
+      for (const o of rs) { const t = Math.min(1, Math.max(0, (now - t0 - o.d) / dur)); if (t < 1) busy = true;
+        const h = Math.max(0, o.h * ease(t)); o.r.setAttribute('y', o.y + o.h - h); o.r.setAttribute('height', h); }
+      if (busy) requestAnimationFrame(step); };
+    const svg = rs[0].r.closest('svg'); if (barObs) barObs.disconnect();
+    const start = () => { t0 = performance.now(); requestAnimationFrame(step); };
+    if (!('IntersectionObserver' in window)) return start();
+    barObs = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { barObs.disconnect(); barObs = null; start(); } }, { threshold: .35 });
+    barObs.observe(svg);
+  };
+  const sp = $('#splash'); if (sp && !sp.classList.contains('out')) setTimeout(animBars, 200); else go();
+}
 // Tabbalk: het glas schuift mee als je met je vinger over de tabs glijdt; loslaten kiest de tab eronder
 let TABDRAG = null;
 (() => {
@@ -3518,6 +3546,7 @@ try {
   syncAutoStart(); localStorage.setItem(KEY, JSON.stringify(S));
 } catch (e) {}
 ui.anim = ui.tab; render(); ui.anim = null;
+setTimeout(animBars, 50);   // na het startscherm
 // Opstartanimatie: ring loopt rond, daarna "Welcome back." en de app verschijnt. Tik om over te slaan.
 (() => {
   const sp = $('#splash'); if (!sp) return;
