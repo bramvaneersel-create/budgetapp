@@ -543,3 +543,6 @@ button.card.debt{display:block;width:100%;text-align:left;font:inherit;color:inh
 @keyframes barUp{from{transform:scaleY(0)}to{transform:scaleY(1)}}
 
 @media (prefers-reduced-motion:reduce){.donut-wrap.anim .donut{animation:none}.tab-glass{transition:none}}
+/* rekening als groep in maandplan */
+.list-btn.acc-grp{width:100%;text-align:left;font-weight:600}
+.list-btn.sub-row.sub2{padding-left:28px;font-size:14px}
