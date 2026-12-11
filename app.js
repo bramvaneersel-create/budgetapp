@@ -142,6 +142,7 @@ function balanceAt(d, excl) {
     if (m.kind === 'opname') act[k] += m.amt;
     else if (m.kind === 'kas') act[k] -= m.amt;
     else if (m.kind === 'koop') { if (m.src !== 'lopend') act[k] += m.amt; }
+    else if (m.acc) continue;
     else if (m.kind === 'spaaruit') act[k] += m.amt;
     else { const p = S.pots.find(x => x.id === m.pot); if (p && p.acct === 'spaar') act[k] += m.amt; }
   }
@@ -327,6 +328,7 @@ function assetEvents(a, y, P) {
   for (let k = 0; k < 12; k++) { const dep = sum(ls.map(l => +l.m[k] || 0)); if (dep) ev.push({ d: iso(P[k].start), t: 'dep', amt: dep }); }
   for (const mv of S.moves) if (mv.kind === 'koop' && mv.asset === a.id && mv.date.slice(0, 4) === ys) ev.push({ d: mv.date, t: 'koop', amt: mv.amt });
   for (const v of a.vals) if (v.date.slice(0, 4) === ys) ev.push({ d: v.date, t: 'val', amt: v.amt });
+  for (const mv of S.moves) if (mv.acc === a.id && (mv.kind === 'uitgave' || mv.kind === 'spaaruit') && mv.date.slice(0, 4) === ys) ev.push({ d: mv.date, t: 'koop', amt: -mv.amt });
   return ev.sort((x, z) => x.d.localeCompare(z.d) || (x.t === 'val') - (z.t === 'val'));
 }
 const grow = (r, a, b) => Math.pow(1 + r, Math.max(0, dayDiff(fromIso(a), fromIso(b))) / 365);
@@ -446,7 +448,8 @@ function potsNow(m) {
   bal.rest += m.renteA || 0;
   let general = 0;
   for (const mv of S.moves) {
-    if (mv.date > t || fromIso(mv.date).getFullYear() !== m.y) continue;
+    if (mv.date > t || fromIso(mv.date).getFullYear() !== m.y || mv.acc) continue;
+    if ((mv.kind === 'spaaruit' || mv.kind === 'uitgave') && mv.sp && bal[mv.sp] != null) { bal[mv.sp] -= mv.amt; continue; }   // uitgave uit een gekozen spaarpot
     if (mv.kind === 'opname') general += mv.amt;
     else if (mv.kind === 'kas') { if (mv.amt >= 0) bal.rest += mv.amt; else general -= mv.amt; }
     else if (mv.kind === 'koop') { if (mv.src !== 'lopend') general += mv.amt; }
@@ -468,6 +471,7 @@ function extPotAmt(m, p) {
   const l = p.line && S.lines.find(x => x.id === p.line); if (!l) return 0;
   const upto = m.cur < 0 ? -1 : Math.min(m.cur, 11); let d = 0;
   for (let k = 0; k <= upto; k++) d += lineAmt(m, l, k);
+  const t = iso(m.T); for (const mv of S.moves) if (mv.sp === p.id && mv.date <= t && mv.date.slice(0, 4) === String(m.y)) d -= mv.amt;
   return d;
 }
 function donut(pots) {
@@ -522,11 +526,11 @@ function model() {
     if (m.kind === 'opname') opn[k] += m.amt;
     else if (m.kind === 'kas') { kas[k] += m.amt; potSpent.kas = (potSpent.kas || 0) + m.amt; }
     else if (m.kind === 'koop') (m.src === 'lopend' ? lopUitg : koopSp)[k] += m.amt;
-    else if (m.kind === 'spaaruit') spaarUitg[k] += m.amt;
+    else if (m.kind === 'spaaruit') { if (!m.acc) spaarUitg[k] += m.amt; }   // van een andere rekening: niet van de hoofdrekening
     else {
       const p = S.pots.find(x => x.id === m.pot); if (!p) continue;
       potSpent[p.id] = (potSpent[p.id] || 0) + m.amt;
-      (p.acct === 'lopend' ? lopUitg : spaarUitg)[k] += m.amt;
+      if (!m.acc) (p.acct === 'lopend' ? lopUitg : spaarUitg)[k] += m.amt;
       if (p.vrij) { potVrijK[k] += m.amt; if (firstVrijMove === null || k < firstVrijMove) firstVrijMove = k; }
     }
   }
@@ -1234,6 +1238,33 @@ function render() {
   // maandbalk: gekozen maand altijd in beeld
   const on = $('.month-chips .on'); if (on) { const bar = on.parentElement; bar.scrollLeft = on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2; }
 }
+// voorbij december (of vóór januari) doorvegen: pijl verschijnt, ring loopt in 1 s vol, blijf je vasthouden dan ga je naar het volgende (of vorige) jaar
+(() => {
+  let st = null, el = null; const TH = 70;
+  const mk = () => { if (el) return el; el = document.createElement('div'); el.className = 'yr-pull'; el.setAttribute('aria-hidden', 'true');
+    el.innerHTML = `<svg viewBox="0 0 48 48"><circle class="trk" cx="24" cy="24" r="20"/><circle class="prog" cx="24" cy="24" r="20"/><path class="arr" d="M18 24h12M25 18l6 6-6 6"/></svg><span></span>`; document.body.appendChild(el); return el; };
+  const hide = () => { if (st && st.timer) clearTimeout(st.timer); if (el) el.className = 'yr-pull'; };
+  document.addEventListener('touchstart', e => {
+    st = null; const t = e.target.closest && e.target.closest('#plan-swipe'); if (!t || e.target.closest('.month-chips')) return;
+    const pm = ui.planMonth ?? Math.min(Math.max(model().cur, 0), 11); if (pm !== 11 && pm !== 0) return;
+    st = { x0: e.touches[0].clientX, y0: e.touches[0].clientY, pm, dir: 0, armed: false, timer: null };
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (!st) return; const dx = e.touches[0].clientX - st.x0, dy = e.touches[0].clientY - st.y0;
+    const dir = dx < 0 && st.pm === 11 ? 1 : dx > 0 && st.pm === 0 ? -1 : 0;
+    if (!dir || Math.abs(dx) < Math.abs(dy) * 1.2) { if (st.dir) { hide(); st.dir = 0; st.armed = false; } return; }
+    const p = mk(); st.dir = dir; p.querySelector('span').textContent = S.settings.year + dir;
+    p.className = `yr-pull show ${dir > 0 ? 'r' : 'l'}`; p.style.setProperty('--p', Math.min(1, Math.abs(dx) / TH));
+    if (Math.abs(dx) >= TH && !st.armed) {
+      st.armed = true; void p.offsetWidth; p.classList.add('arm'); try { navigator.vibrate && navigator.vibrate(8); } catch (er) {}
+      st.timer = setTimeout(() => { if (!st || !st.armed) return; const ny = S.settings.year + st.dir; st = null; hide();
+        if (ny < 2000 || ny > 2100) return; switchYear(ny); ui.planMonth = dir > 0 ? 0 : 11; save(); render(); toast(`Boekjaar ${ny}`); try { navigator.vibrate && navigator.vibrate(15); } catch (er) {} }, 1000);
+    } else if (Math.abs(dx) < TH && st.armed) { st.armed = false; clearTimeout(st.timer); p.classList.remove('arm'); }
+    else if (st.armed) p.classList.add('arm');
+  }, { passive: true });
+  const end = () => { if (st) { hide(); st = null; } };
+  document.addEventListener('touchend', end, { passive: true }); document.addEventListener('touchcancel', end, { passive: true });
+})();
 // vegen over het maandplan: naar de vorige of volgende maand
 (() => { let x0 = null, y0 = 0;
   document.addEventListener('touchstart', e => { const t = e.target.closest && e.target.closest('#plan-swipe'); if (!t || e.target.closest('.month-chips')) { x0 = null; return; } x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
@@ -1265,6 +1296,13 @@ function uitgTargets(sel) {
     `<optgroup label="${T('Inkomsten')}">${o('__extra', 'Overige inkomsten')}</optgroup>`;
 }
 function uitgHint(tg) { return tg === '__extra' ? 'Komt bij je spaarrekening · telt als overige inkomsten' : tg.startsWith('pot:') ? potHint(S.pots.find(p => 'pot:' + p.id === tg)) : 'Gaat van je spaarrekening af · telt mee in dit budget'; }
+// losse uitgave: van welke rekening, en eventueel uit welke spaarpot
+function moveAccHtml(acc, sp) {
+  const L = [['', mainAcc()], ...extAccs().map(a => [a.id, a.name])];
+  return `<label class="fld" id="f-acc-w"${L.length > 1 ? '' : ' hidden'}><span>${T('Van rekening')}</span><select id="f-macc">${L.map(([v, n]) => `<option value="${v}"${acc === v ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+    <label class="fld" id="f-sp-w"${potsOf(acc).length ? '' : ' hidden'}><span>${T('Spaarpot')}</span><select id="f-sp">${movePotOpts(acc, sp)}</select></label>`;
+}
+const movePotOpts = (acc, sp) => `<option value="">— ${T('geen (vrij)')} —</option>` + potsOf(acc).map(p => `<option value="${p.id}"${sp === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
 function sheetMove(kind, potId) {
   const pots = S.pots.filter(p => !p.sys);
   if (kind === 'uitgave') { movePot = potId || (pots.some(p => p.id === movePot) ? movePot : pots[0]?.id); }
@@ -1273,6 +1311,7 @@ function sheetMove(kind, potId) {
   openSheet(kind === 'opname' ? 'Geld opnemen' : 'Losse uitgave of inkomst', `
     <p class="hint">${kind === 'opname' ? 'Je haalt geld van je spaarrekening naar je lopende rekening. Dit is een reservering: hij telt meteen mee in de berekening, en bij het inlezen van je bankexport koppelt de app hem aan de echte overboeking.' : 'Een uitgave die niet via je bankexport binnenkomt, zoals een aankoop vanaf je spaarrekening. Kies op welk budget hij telt.'}</p>
     ${kind === 'uitgave' ? `<label class="fld"><span>Budget</span><select id="f-tg">${uitgTargets(potId ? 'pot:' + potId : 'pot:' + movePot)}</select></label><p class="hint" id="pot-hint">${uitgHint(potId ? 'pot:' + potId : 'pot:' + movePot)}</p>` : ''}
+    ${kind === 'uitgave' ? moveAccHtml('', '') : ''}
     ${kind === 'uitgave' ? `<div class="amt-row"><button class="amt-sign" id="f-sign" data-act="amt-sign" aria-label="Uitgave of inkomst">−</button><label class="fld"><span id="f-amt-l">${T('Uitgave')}</span><input id="f-amt" class="amount" inputmode="decimal" placeholder="€ 0" value="${pre}" autofocus></label></div>
     <p class="hint" style="margin-top:-6px">${T('Tik op − om er een inkomst van te maken: die komt dan bij je spaarrekening.')}</p>` : `<label class="fld"><span>Bedrag</span><input id="f-amt" class="amount" inputmode="decimal" placeholder="€ 0" value="${pre}" autofocus></label>`}
     <label class="fld"><span>Datum</span><input id="f-date" type="date" value="${iso(today())}"></label>
@@ -2496,8 +2535,9 @@ function txMove(t) {  // jaarbudget-uitgave voor een banktransactie; of koppelin
   S.moves = S.moves.filter(m => m.txId !== t.id);
   for (const m of S.moves) if (m.linkTx === t.id && t.bud !== 'res:' + m.id) m.linkTx = null;
   if (t.bud && t.bud.startsWith('res:')) { const m = S.moves.find(x => 'res:' + x.id === t.bud); if (m) { m.linkTx = t.id; const l = resLinked(m); if (l > m.amt) m.amt = l; } }
-  if (t.spaar && t.amt && !(t.bud && t.bud.startsWith('pot:'))) S.moves.push({ id: uid(), kind: 'spaaruit', tg: txTarget(t), date: t.date, amt: t.amt, note: t.desc, txId: t.id, ...(t.k != null ? { k: t.k, ky: t.ky } : {}) });
-  if (t.bud && t.bud.startsWith('pot:') && t.amt) S.moves.push({ id: uid(), kind: 'uitgave', pot: t.bud.slice(4), date: t.date, amt: t.amt, note: t.desc, txId: t.id, ...(t.k != null ? { k: t.k, ky: t.ky } : {}) });
+  const ac = { ...(t.acc ? { acc: t.acc } : {}), ...(t.sp ? { sp: t.sp } : {}) };
+  if (t.spaar && t.amt && !(t.bud && t.bud.startsWith('pot:'))) S.moves.push({ id: uid(), kind: 'spaaruit', tg: txTarget(t), date: t.date, amt: t.amt, note: t.desc, txId: t.id, ...ac, ...(t.k != null ? { k: t.k, ky: t.ky } : {}) });
+  if (t.bud && t.bud.startsWith('pot:') && t.amt) S.moves.push({ id: uid(), kind: 'uitgave', pot: t.bud.slice(4), date: t.date, amt: t.amt, note: t.desc, txId: t.id, ...ac, ...(t.k != null ? { k: t.k, ky: t.ky } : {}) });
 }
 /* ───────────── splitsen: één bedrag over meerdere posten (bijv. salaris + vergoedingen + declaratie) ───────────── */
 const bankDupKey = t => `${t.o ? t.o.date : t.date}|${t.amt}|${t.o ? t.o.desc : t.desc}|${t.memo}`;
@@ -3248,10 +3288,12 @@ const ACT = {
     const sg = $('#f-sign')?.dataset.inc === '1' ? -1 : 1, amt = Math.abs(parseNum(val('#f-amt')) || 0) * sg, date = val('#f-date'), kind = el.dataset.kind;
     if (!amt) return toast('Vul een bedrag in'); if (!date) return toast('Vul een datum in');
     const tg = kind === 'uitgave' ? val('#f-tg') : '', note = val('#f-note').trim();
+    const acc = kind === 'uitgave' && $('#f-macc') ? val('#f-macc') : '', sp = kind === 'uitgave' && $('#f-sp') && !$('#f-sp-w').hidden ? val('#f-sp') : '';
+    const ac = { ...(acc ? { acc } : {}), ...(sp ? { sp } : {}) };
     if (tg && !tg.startsWith('pot:')) {   // van spaarrekening, op een maandbudget / vaste last / overige uitgaven
-      const t = { id: uid(), src: 'hand', spaar: true, date, amt: r2(amt), desc: note || targetName(tg), cat: '', bud: tg };
+      const t = { id: uid(), src: 'hand', spaar: true, date, amt: r2(amt), desc: note || targetName(tg), cat: '', bud: tg, ...ac };
       S.tx.push(t); txMove(t);
-    } else S.moves.push({ id: uid(), kind, date, amt: r2(amt), note, ...(kind === 'uitgave' ? { pot: tg ? tg.slice(4) : movePot } : { res: true }) });
+    } else S.moves.push({ id: uid(), kind, date, amt: r2(amt), note, ...ac, ...(kind === 'uitgave' ? { pot: tg ? tg.slice(4) : movePot } : { res: true }) });
     save(); closeSheet(); render(); toast(kind === 'opname' ? 'Opname gereserveerd' : amt < 0 ? 'Inkomst opgeslagen' : 'Uitgave opgeslagen');
   },
   'save-saldo': el => {
@@ -3754,6 +3796,7 @@ document.addEventListener('change', e => {
   if (t.id === 'learn-season') { S.settings.learnSeason = t.checked; save(); render(); return; }
   if (t.id === 'k-tx' && t.value) { const o = t.selectedOptions[0]; $('#k-amt').value = String(o.dataset.amt).replace('.', DEC); $('#k-date').value = o.dataset.date; return; }
   if (t.classList && t.classList.contains('prog-acc')) { const L = $$('.prog-acc').filter(x => x.checked).map(x => x.value); S.settings.progAcc = L.length ? L : ['']; save(); render(); if (!L.length) sheetProgOpts(); return; }
+  if (t.id === 'f-macc') { const w = $('#f-sp-w'); $('#f-sp').innerHTML = movePotOpts(t.value, ''); w.hidden = !potsOf(t.value).length; return; }
   if (t.id === 'a-auto') { const f = $('#a-start'); f.disabled = t.checked; if (t.checked) f.value = numIn(+t.dataset.prev); return; }
   if (t.id === 'auto-start') { S.settings.startAuto = t.checked; save(); render(); sheetAccounts(); toast(t.checked ? 'Startsaldo wordt automatisch overgenomen' : 'Startsaldo zelf invullen'); return; }
   if (t.dataset.sptg != null && SPED) { SPED.rows[+t.dataset.sptg].target = t.value; return showSplit(); }

@@ -553,3 +553,26 @@ button.card.debt{display:block;width:100%;text-align:left;font:inherit;color:inh
 .acc-chart .legend i.l-fcl{border-top-color:var(--cl,var(--ok))}
 #l-name:focus::placeholder{color:transparent}
 .big.link-big{background:none;border:0;padding:0;color:inherit;font-family:inherit;text-align:left;display:block;width:auto}
+/* opstartscherm licht als het systeem (of de app) op licht staat */
+@keyframes seg-on-l{0%{opacity:0;stroke:#9FD9BE}60%{opacity:1;stroke:#9FD9BE}100%{opacity:1;stroke:#2E7D5B}}
+@media (prefers-color-scheme:light){
+  :root:not([data-theme=dark]) .splash{background:#FFFFFF}
+  :root:not([data-theme=dark]) .splash .seg.bg{stroke:#ECE9E2}
+  :root:not([data-theme=dark]) .splash .seg:not(.bg){stroke:#2E7D5B;animation-name:seg-on-l}
+  :root:not([data-theme=dark]) .splash-text{color:#1B1A17}
+}
+:root[data-theme=light] .splash{background:#FFFFFF}
+:root[data-theme=light] .splash .seg.bg{stroke:#ECE9E2}
+:root[data-theme=light] .splash .seg:not(.bg){stroke:#2E7D5B;animation-name:seg-on-l}
+:root[data-theme=light] .splash-text{color:#1B1A17}
+/* doorvegen naar volgend/vorig jaar */
+.yr-pull{position:fixed;top:50%;z-index:30;display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none;opacity:0;transform:translateY(-50%) scale(.6);transition:opacity .15s,transform .15s;--p:0}
+.yr-pull.r{right:14px}.yr-pull.l{left:14px}
+.yr-pull.show{opacity:calc(.3 + var(--p) * .7);transform:translateY(-50%) scale(calc(.6 + var(--p) * .4))}
+.yr-pull svg{width:52px;height:52px;background:var(--card);border-radius:50%;box-shadow:0 4px 16px rgba(0,0,0,.15)}
+.yr-pull.l svg{transform:scaleX(-1)}
+.yr-pull .trk{fill:none;stroke:var(--track);stroke-width:3}
+.yr-pull .prog{fill:none;stroke:var(--accent);stroke-width:3;stroke-linecap:round;stroke-dasharray:125.7;stroke-dashoffset:125.7;transform:rotate(-90deg);transform-origin:24px 24px}
+.yr-pull.arm .prog{stroke-dashoffset:0;transition:stroke-dashoffset 1s linear}
+.yr-pull .arr{fill:none;stroke:var(--ink);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.yr-pull span{font-size:12px;font-weight:700;color:var(--muted);background:var(--card);padding:2px 8px;border-radius:10px}
