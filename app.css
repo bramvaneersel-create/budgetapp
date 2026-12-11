@@ -546,3 +546,8 @@ button.card.debt{display:block;width:100%;text-align:left;font:inherit;color:inh
 /* rekening als groep in maandplan */
 .list-btn.acc-grp{width:100%;text-align:left;font-weight:600}
 .list-btn.sub-row.sub2{padding-left:28px;font-size:14px}
+.acc-chart .chart .ln-real,.acc-chart .chart .ln-fc{stroke:var(--cl,var(--ok))}
+.acc-chart .chart .dot-real{fill:var(--cl,var(--ok))}
+.acc-chart .chart .dot-fc{stroke:var(--cl,var(--ok))}
+.acc-chart .legend i.l-real{background:var(--cl,var(--ok))}
+.acc-chart .legend i.l-fcl{border-top-color:var(--cl,var(--ok))}
