@@ -342,12 +342,18 @@ function assetModel(y, P, T) {
   const pts = [iso(P[0].start), ...P.map(p => iso(p.end))].map(d => d > t1 ? t1 : d);
   const list = S.assets.map((a, i) => {
     const r = (+a.ret || 0) / 100, st = assetStart(a, y), ev = assetEvents(a, y, P), deps = ev.filter(e => e.t === 'dep');
-    const at = d => assetAt(ev, st, d, td, r), plan = d => assetAt(deps, st, d, t0, r);
+    // verwachting: echte geldstromen (inleg, aan- en verkopen) met het verwachte rendement
+    const flows = ev.filter(e => e.t !== 'val').map(e => ({ ...e, t: 'dep' }));
+    const at = d => assetAt(ev, st, d, td, r), plan = d => assetAt(flows, st, d, t0, r);
     const now = at(td), end = at(t1), inleg = sum(deps.map(e => e.amt)), inlegNow = sum(deps.filter(e => e.d <= td).map(e => e.amt));
     const koop = sum(ev.filter(e => e.t === 'koop').map(e => e.amt)), vals = ev.filter(e => e.t === 'val' && e.d <= td);
+    const kIn = sum(ev.filter(e => e.t === 'koop' && e.d <= td && e.amt > 0).map(e => e.amt)), kOut = -sum(ev.filter(e => e.t === 'koop' && e.d <= td && e.amt < 0).map(e => e.amt));
+    // rendement in %: gewogen naar hoe lang het geld erin zat (Simple Dietz), zodat een verkoop het percentage niet opblaast
+    const span = Math.max(1, dayDiff(fromIso(t0), fromIso(td)));
+    const dietz = st + sum(ev.filter(e => e.t !== 'val' && e.d <= td).map(e => e.amt * Math.max(0, dayDiff(fromIso(e.d), fromIso(td))) / span));
     return { a, id: a.id, name: a.name, beleg: isBeleg(a), color: ASSET_COLORS[i % ASSET_COLORS.length], ret: +a.ret || 0,
       start: st, now, end, inleg, inlegNow, inlegRest: inleg - inlegNow, koop, rend: end - now - (inleg - inlegNow),
-      result: vals.length ? now - st - inlegNow - koop : 0, lastVal: vals.length ? vals[vals.length - 1] : null,
+      result: vals.length ? now - st - inlegNow - koop : 0, kIn, kOut, dietz, lastVal: vals.length ? vals[vals.length - 1] : null,
       path: pts.map(at), base: pts.map(plan), used: !!(st || now || end || inleg || koop || ev.length) };
   });
   const bel = list.filter(x => x.beleg && x.used), oth = list.filter(x => !x.beleg && x.used);
@@ -1394,13 +1400,13 @@ const atX = (arr, x) => { const i = Math.max(0, Math.min(11, Math.floor(x))), f 
 const nowXof = m => m.cur < 0 ? 0 : m.cur > 11 ? 12 : m.cur + m.frac;
 const pm2 = v => `${v < -0.5 ? '−' : v > 0.5 ? '+' : ''}${eur(Math.abs(v))}`;
 const legend3 = (a, b, c) => `<div class="legend"><span><i class="l-base"></i>${a}</span><span><i class="l-real"></i>${b}</span><span><i class="l-fcl"></i>${c}</span></div>`;
-function chartCard(m, c, col, title, sub) {
-  return `<div class="card acc-chart" style="--cl:${col}"><div class="row"><div class="lbl">${title}</div><span class="sub" style="font-size:12px">${sub}</span></div>${chartSvg(m, c)}${legend3(T('verwacht begin jaar'), T('werkelijk'), T('prognose'))}</div>`;
+function chartCard(m, c, col, title, sub, baseLbl) {
+  return `<div class="card acc-chart" style="--cl:${col}"><div class="row"><div class="lbl">${title}</div><span class="sub" style="font-size:12px">${sub}</span></div>${chartSvg(m, c)}${legend3(baseLbl || T('verwacht begin jaar'), T('werkelijk'), T('prognose'))}</div>`;
 }
 // belegging / aandeel / fonds: waarde, rendement, verwachting
 function invInfo(m, A) {
   const c = { base: A.base, path: A.path, now: A.now, end: A.end }, exp = atX(A.base, nowXof(m)), diff = A.now - exp;
-  const inleg = A.inlegNow + A.koop, basis = A.start + inleg, pct = basis > 0 ? A.result / basis * 100 : 0;
+  const inleg = A.inlegNow + A.kIn, pct = A.dietz > 0 ? A.result / A.dietz * 100 : 0;
   const mv = [...S.moves.filter(x => x.kind === 'koop' && x.asset === A.id && x.date.slice(0, 4) === String(m.y)).map(x => ({ d: x.date, t: x.amt < 0 ? T('Verkocht') : T('Gekocht'), a: x.amt, id: x.id, tx: x.kTx })),
     ...(A.a.vals || []).filter(v => v.date.slice(0, 4) === String(m.y)).map(v => ({ d: v.date, t: T('Waarde ingevoerd'), a: v.amt, val: true }))].sort((p, q) => q.d.localeCompare(p.d)).slice(0, 8);
   return `<div class="card"><div class="lbl" translate="no">${esc(A.name)}</div><div class="big" style="margin:6px 0 2px">${eur(A.now)}</div>
@@ -1408,11 +1414,12 @@ function invInfo(m, A) {
     <div class="divider" style="margin:12px 0 4px"></div>
     <div class="kv"><span>${T('Waarde begin')} ${m.y}</span><span>${eur(A.start)}</span></div>
     <div class="kv"><span>${T('Ingelegd')} ${m.y}</span><span>${eur(inleg)}</span></div>
+    ${A.kOut ? `<div class="kv"><span>${T('Opgenomen')} ${m.y}</span><span>${eur(A.kOut)}</span></div>` : ''}
     <div class="kv"><span>${T('Rendement')} ${m.y}</span><b class="${A.result < -0.5 ? 'neg' : 'pos'}">${pm2(A.result)} <small>(${pct >= 0 ? '+' : '−'}${Math.abs(pct).toFixed(1).replace('.', DEC)}%)</small></b></div>
     <div class="kv"><span>${T('Ten opzichte van verwachting')}</span><b class="${diff < -0.5 ? 'neg' : 'pos'}">${pm2(diff)}</b></div>
     <div class="kv"><span>${T('Prognose eind')} ${m.y}</span><b>${eur(A.end)}</b></div>
     <div class="sub" style="margin-top:2px">${T('bij')} ${String(A.ret).replace('.', DEC)}% ${T('verwacht rendement per jaar')}</div></div>
-    ${chartCard(m, c, INV_COLOR, `${T('Waarde')} ${m.y}`, `${eur(A.end)} ${T('verwacht')}`)}
+    ${chartCard(m, c, INV_COLOR, `${T('Waarde')} ${m.y}`, `${eur(A.end)} ${T('verwacht')}`, `${T('verwacht')} (${String(A.ret).replace('.', DEC)}%)`)}
     ${mv.length ? `<h2>${T('Mutaties')}</h2><div class="card tight">${mv.map(x => x.id ? `<button class="list-btn" data-act="edit-koop" data-id="${x.id}"><span>${x.t}<small class="paid">${dShort(fromIso(x.d))}${x.tx ? ` · ${T('gekoppeld')}` : ''}</small></span><span class="r">${eur2(Math.abs(x.a))}</span></button>` : `<div class="list-btn plain"><span>${x.t}<small class="paid">${dShort(fromIso(x.d))}</small></span><span class="r">${eur(x.a)}</span></div>`).join('')}</div>` : ''}`;
 }
 // spaarrekening (hoofd of extra): saldo, rente, stortingen, prognose
