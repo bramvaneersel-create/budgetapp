@@ -551,3 +551,4 @@ button.card.debt{display:block;width:100%;text-align:left;font:inherit;color:inh
 .acc-chart .chart .dot-fc{stroke:var(--cl,var(--ok))}
 .acc-chart .legend i.l-real{background:var(--cl,var(--ok))}
 .acc-chart .legend i.l-fcl{border-top-color:var(--cl,var(--ok))}
+#l-name:focus::placeholder{color:transparent}
