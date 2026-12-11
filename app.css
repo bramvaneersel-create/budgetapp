@@ -567,7 +567,7 @@ button.card.debt{display:block;width:100%;text-align:left;font:inherit;color:inh
 :root[data-theme=light] .splash-text{color:#1B1A17}
 /* doorvegen naar volgend/vorig jaar */
 .yr-pull{position:fixed;top:50%;z-index:30;display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none;opacity:0;transform:translateY(-50%) scale(.6);transition:opacity .15s,transform .15s;--p:0}
-.yr-pull.r{right:14px}.yr-pull.l{left:14px}
+.yr-pull.r{right:12px}.yr-pull.l{left:12px}
 .yr-pull.show{opacity:calc(.3 + var(--p) * .7);transform:translateY(-50%) scale(calc(.6 + var(--p) * .4))}
 .yr-pull svg{width:52px;height:52px;background:var(--card);border-radius:50%;box-shadow:0 4px 16px rgba(0,0,0,.15)}
 .yr-pull.l svg{transform:scaleX(-1)}
