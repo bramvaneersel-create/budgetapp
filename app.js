@@ -1449,6 +1449,7 @@ function invInfo(m, A) {
     <div class="kv"><span>${T('Prognose eind')} ${m.y}</span><b>${eur(A.end)}</b></div>
     <div class="sub" style="margin-top:2px">${T('bij')} ${String(A.ret).replace('.', DEC)}% ${T('verwacht rendement per jaar')}</div></div>
     ${chartCard(m, c, INV_COLOR, `${T('Waarde')} ${m.y}`, `${eur(A.end)} ${T('verwacht')}`, `${T('verwacht')} (${String(A.ret).replace('.', DEC)}%)`)}
+    ${accTxBtn(A.id)}
     ${mv.length ? `<h2>${T('Mutaties')}</h2><div class="card tight">${mv.map(x => x.id ? `<button class="list-btn" data-act="edit-koop" data-id="${x.id}"><span>${x.t}<small class="paid">${dShort(fromIso(x.d))}${x.tx ? ` · ${T('gekoppeld')}` : ''}</small></span><span class="r">${eur2(Math.abs(x.a))}</span></button>` : `<div class="list-btn plain"><span>${x.t}<small class="paid">${dShort(fromIso(x.d))}</small></span><span class="r">${eur(x.a)}</span></div>`).join('')}</div>` : ''}`;
 }
 // spaarrekening (hoofd of extra): saldo, rente, stortingen, prognose
@@ -1507,6 +1508,44 @@ function sheetProgOpts() {
     <p class="hint">${T('De prognose telt de gekozen rekeningen en beleggingen op.')}</p>
     <button class="btn" data-act="info-prognose">${T('Hoe wordt dit berekend?')}</button>`, { kind: 'progopts' });
 }
+/* ── Alle transacties van één rekening of belegging, met zoeken, filteren en sorteren ── */
+function accTxEntries(acc, y) {
+  const ys = String(y), E = [], A = acc ? S.assets.find(a => a.id === acc) : null, beleg = A && isBeleg(A);
+  const L = new Set(S.lines.filter(l => (l.type === 'sparen' || isInv(l)) && lineAcc(l) === acc).map(l => 'line:' + l.id));
+  for (const t of S.tx) { const tg = txTarget(t); if (t.date.slice(0, 4) === ys && L.has(tg) && t.amt) E.push({ d: t.date, title: targetName(tg), sub: `${T(t.amt > 0 ? 'Storting' : 'Terug naar lopende rekening')} · ${t.desc || ''}`, amt: t.amt, act: `data-act="edit-tx" data-id="${t.id}"` }); }
+  for (const x of S.moves) {
+    if (x.date.slice(0, 4) !== ys) continue;
+    const act = x.kind === 'koop' ? `data-act="edit-koop" data-id="${x.id}"` : x.kind === 'opname' && x.res ? `data-act="res-open" data-id="${x.id}"` : x.txId ? `data-act="edit-tx" data-id="${x.txId}"` : x.kind === 'uitgave' ? `data-act="edit-move" data-id="${x.id}"` : `data-act="del-move" data-id="${x.id}"`;
+    const pot = x.sp ? ((S.savPots || []).find(q => q.id === x.sp) || {}).name : '';
+    if (x.kind === 'koop') {
+      if (beleg && x.asset === acc) E.push({ d: x.date, title: x.amt < 0 ? T('Verkocht') : T('Gekocht'), sub: x.note || '', amt: x.amt, act });
+      else if (acc === '' && x.src !== 'lopend') E.push({ d: x.date, title: `${x.amt < 0 ? T('Verkocht') : T('Gekocht')}: ${accLabel(x.asset)}`, sub: x.note || '', amt: -x.amt, act });
+      continue;
+    }
+    if ((x.acc || '') !== acc || beleg) continue;
+    if (x.kind === 'kas') { if (acc === '') E.push({ d: x.date, title: x.saldo != null ? T('Saldo ingevoerd') : T('Kasverschil'), sub: x.saldo != null ? eur2(x.saldo) : '', amt: x.amt, act, info: x.saldo != null }); continue; }
+    if (x.kind === 'opname') { E.push({ d: x.date, title: T('Opname naar lopende rekening'), sub: x.note || '', amt: -x.amt, act }); continue; }
+    if (x.kind === 'spaaruit') { E.push({ d: x.date, title: x.tg ? targetName(x.tg) : x.note || T('Uitgave'), sub: [x.note, pot].filter(Boolean).join(' · '), amt: -x.amt, act }); continue; }
+    if (x.kind === 'uitgave') { const p = S.pots.find(c => c.id === x.pot); if (!x.acc && (!p || p.acct !== 'spaar')) continue;
+      E.push({ d: x.date, title: p ? p.name : T('Uitgave'), sub: [x.note, pot].filter(Boolean).join(' · '), amt: -x.amt, act }); }
+  }
+  if (A) for (const v of A.vals || []) if (v.date.slice(0, 4) === ys) E.push({ d: v.date, title: T(beleg ? 'Waarde ingevoerd' : 'Saldo ingevoerd'), sub: eur2(v.amt), amt: 0, info: true, act: `data-act="edit-asset" data-id="${A.id}"` });
+  return E;
+}
+function sheetAccTx(acc) {
+  const st = ui.atx && ui.atx.acc === acc ? ui.atx : (ui.atx = { acc, f: 'all', so: 'new' }), y = S.settings.year;
+  let E = accTxEntries(acc, y);
+  if (st.f === 'in') E = E.filter(e => e.amt > 0.004); else if (st.f === 'out') E = E.filter(e => e.amt < -0.004);
+  E.sort(st.so === 'old' ? (a, b) => a.d.localeCompare(b.d) : st.so === 'amt' ? (a, b) => Math.abs(b.amt) - Math.abs(a.amt) : (a, b) => b.d.localeCompare(a.d));
+  const tin = sum(E.filter(e => !e.info && e.amt > 0).map(e => e.amt)), tout = -sum(E.filter(e => !e.info && e.amt < 0).map(e => e.amt));
+  const SO = [['new', T('Nieuwste eerst')], ['old', T('Oudste eerst')], ['amt', T('Grootste bedrag')]];
+  openSheet(`${accLabel(acc)} · ${y}`, `<div class="seg seg-sm">${[['all', T('Alles')], ['in', T('Erbij')], ['out', T('Eraf')]].map(([v, n]) => `<button data-act="atx-f" data-v="${v}" class="${st.f === v ? 'on' : ''}">${n}</button>`).join('')}</div>
+    <div class="sort-row"><button class="sort-btn" data-act="atx-sort"><span>${T('Sorteren')}</span><b>${(SO.find(x => x[0] === st.so) || SO[0])[1]}</b><i>▾</i></button></div>
+    <div class="card"><div class="kv"><span>${T('Erbij')}</span><b class="pos">+${eur2(tin)}</b></div><div class="kv"><span>${T('Eraf')}</span><b class="neg">−${eur2(tout)}</b></div></div>
+    <h2 class="h-srch"><span>${T('Transacties')} (${E.length})</span>${E.length ? srchBtn('atx-list') : ''}</h2>
+    <div class="card tight" id="atx-list">${E.length ? E.map(e => `<div class="mv" ${e.act}><span class="dot ${e.info ? 'k' : e.amt > 0 ? 'u' : 'o'}">${e.info ? '=' : e.amt > 0 ? '↓' : '↑'}</span><span class="t"><b>${esc(e.title)}</b><span>${dLong(fromIso(e.d))}${e.sub ? ' · ' + esc(e.sub) : ''}</span></span><span class="a">${e.info ? '' : (e.amt > 0 ? '+' : '−') + eur2(Math.abs(e.amt))}</span></div>`).join('') : `<div class="empty">${T('Nog geen transacties')}</div>`}</div>`, { kind: 'acctx' });
+}
+const accTxBtn = acc => `<button class="btn" data-act="acc-tx" data-acc="${acc}" style="margin:4px 0 14px">${T('Toon transacties')}</button>`;
 function savInfo(m, acc) {
   let c, name, now, dep, rente, ret, plan = 0, col = chartCol('spaar');
   if (acc === '') {
@@ -1528,7 +1567,7 @@ function savInfo(m, acc) {
     ${m.cur >= 0 ? `<div class="kv"><span>${T('Ten opzichte van prognose begin jaar')}<small class="paid">${T('per')} ${dShort(m.T > fromIso(`${m.y}-12-31`) ? fromIso(`${m.y}-12-31`) : m.T)}</small></span><b class="${diff < -0.5 ? 'neg' : 'pos'}">${pm2(diff)}</b></div>` : ''}
     <div class="kv"><span>${T('Prognose eind')} ${m.y}</span><b>${eur(c.end)}</b></div>
     <div class="sub" style="margin-top:2px">${T('rente')} ${String(ret).replace('.', DEC)}% ${T('per jaar')}</div></div>
-    ${chartCard(m, c, col, `${T('Saldo')} ${m.y}`, `${eur(c.end)} ${T('verwacht')}`)}`;
+    ${chartCard(m, c, col, `${T('Saldo')} ${m.y}`, `${eur(c.end)} ${T('verwacht')}`)}${accTxBtn(acc)}`;
 }
 // spaarpot: hoe ver ben je, vulling door het jaar
 function potInfo(m, pot) {
@@ -2313,7 +2352,8 @@ function bankClassify(list) {
     if (t.amt < 0 && (!t.target || (t.target === '__ignore' && t.how !== 'regel')) && !['Uitgesloten overboekingen', 'Sparen', 'Beleggen'].includes(t.cat)) { t.target = '__extra'; t.how = 'herkend'; t.why = 'overige inkomsten'; } t.id = uid(); t.ky = S.settings.year; t.k = suggestK(t, P);
     const sr = !String(t.target || '').startsWith('res:') && splitRuleFor(t); if (sr) { const ps = applySplit(sr, t);
       if (ps.length > 1) { t.parts = ps; t.how = 'regel'; t.why = 'vaste splitsing'; t.target = ps[0].target; if (ps.some(x => !x.target)) t.grp = 'check'; }
-      else if (ps.length === 1 && ps[0].target) { t.target = ps[0].target; t.how = 'regel'; t.why = 'vaste splitsing'; } } }
+      else if (ps.length === 1 && ps[0].target) { t.target = ps[0].target; t.how = 'regel'; t.why = 'vaste splitsing'; } }
+    else { const as = accSplit(t); if (as) { t.parts = as.parts; t.target = as.parts[0].target; t.how = 'herkend'; t.why = `verdeeld over ${as.name}`; } } }
   for (const t of fresh) {
     t.pred = t.target;
     if (String(t.target || '').startsWith('res:')) { t.done = true; t.auto = 'res'; continue; }   // opname gekoppeld: hoeft niet geaccordeerd
@@ -2562,6 +2602,26 @@ function applySplit(rule, t) {
     if (same) same.amt = r2(same.amt + rem); else parts.push({ target: rt, amt: rem, rest: true });
   }
   return parts;
+}
+// overboeking naar een rekening met meerdere posten (bijv. Trade Republic: Spaar + Extra aflossing hypotheek):
+// herken uit welke posten het bedrag bestaat en verdeel het automatisch
+function accSplit(t) {
+  if (!(t.amt > 0) || t.k == null) return null;
+  let acc = null; const tl = t.target && t.target.startsWith('line:') && S.lines.find(l => 'line:' + l.id === t.target);
+  if (tl && tl.type === 'sparen') acc = lineAcc(tl);
+  else { const txt = normTxt(`${t.desc} ${t.memo || ''}`); for (const [id, n] of [['', mainAcc()], ...extAccs().map(a => [a.id, a.name])]) if (n && txt.includes(normTxt(n))) { acc = id; break; } }
+  if (acc == null) return null;
+  const L = S.lines.filter(l => l.type === 'sparen' && lineAcc(l) === acc); if (L.length < 2) return null;
+  const pl = plan(), ky = t.ky || S.settings.year;
+  const had = l => sum(S.tx.filter(x => x.bud === 'line:' + l.id && x.k === t.k && (x.ky || ky) === ky).map(x => x.amt));   // al eerder deze maand overgemaakt
+  const want = l => l.rest ? Math.max(0, pl.restM[t.k] || 0) : r2(Math.max(0, (+l.m[t.k] || 0) - had(l)));
+  const fixed = L.filter(l => !l.rest && want(l) > 0), rest = L.find(l => l.rest), sf = r2(sum(fixed.map(want))), amt = r2(t.amt);
+  let parts = null;
+  if (Math.abs(amt - sf) <= 1) parts = fixed.map(l => ({ target: 'line:' + l.id, amt: want(l) }));
+  else if (rest && amt > sf) parts = [...fixed.map(l => ({ target: 'line:' + l.id, amt: want(l) })), { target: 'line:' + rest.id, amt: r2(amt - sf), rest: true }];
+  if (!parts || parts.filter(p => p.amt > 0).length < 2) return null;
+  const tot = r2(sum(parts.map(p => p.amt))); if (Math.abs(tot - amt) > 0.004) parts[parts.length - 1].amt = r2(parts[parts.length - 1].amt + amt - tot);
+  return { parts: parts.filter(p => p.amt > 0), name: accLabel(acc) };
 }
 let SPED = null;   // splits-editor: { ctx: 'imp'|'tx', id, total, sign, k, desc, date, rows, learn }
 function splitRemain() { return r2(SPED.total - sum(SPED.rows.map(r => +r.amt || 0))); }
@@ -3556,6 +3616,9 @@ const ACT = {
   budmode: el => { ui.budMode = el.dataset.mode; render(); },
   'chart-mode': el => switchChart(el.dataset.mode),
   'prog-opts': () => sheetProgOpts(),
+  'acc-tx': el => { ui.atx = null; sheetAccTx(el.dataset.acc); },
+  'atx-f': el => { ui.atx.f = el.dataset.v; sheetAccTx(ui.atx.acc); },
+  'atx-sort': () => { const o = ['new', 'old', 'amt']; ui.atx.so = o[(o.indexOf(ui.atx.so) + 1) % 3]; sheetAccTx(ui.atx.acc); },
   'uit-breakdown': () => sheetUitBreakdown(),
   'grow-pct': () => { ui.growPct = !ui.growPct; render(); },
   'prog-mode': el => { ui.progMode = el.dataset.mode; render(); },
