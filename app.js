@@ -4057,7 +4057,8 @@ const wzLines = k => wzT(k).map(l => wzMark(l.replace('{n}', WIZ.d.name ? `, ${W
 function wizStart() {
   WIZ = { step: 0, tok: 0, d: { lang: 'nl', name: '', banks: [], region: 'nl', inc: new Set(), exp: new Set(), inv: new Set(), daily: '', bal: {}, expKind: {} } };
   const el = document.createElement('div'); el.id = 'wiz'; el.className = 'wiz'; el.innerHTML = `<div class="wiz-body" id="wiz-body"></div><div class="wiz-foot" id="wiz-foot"></div><div class="wiz-tap" id="wiz-tap" hidden><span>${wzT('tap')}</span><i></i><i></i><i></i></div>`;
-  document.body.appendChild(el); document.body.classList.add('wiz-on');
+  document.body.appendChild(el); document.body.classList.add('wiz-on'); document.documentElement.classList.add('wiz-on');
+  for (const mt of document.querySelectorAll('meta[name=theme-color]')) { mt.removeAttribute('media'); mt.content = '#141412'; }   // geen lichte balk bovenaan
   el.addEventListener('click', wizClick); el.addEventListener('input', wizInput); el.addEventListener('pointerdown', wizPress);
   el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'wz-bank') { e.preventDefault(); wizAddBank(e.target.value); } if (e.key === 'Enter' && e.target.id === 'wz-name') { e.preventDefault(); wizNext(); } });
   wizShow();
@@ -4086,14 +4087,15 @@ function tapHint(on) { const t = $('#wiz-tap'); if (t) { t.hidden = !on; t.query
 // verhaal: zin voor zin; bij tikken schuift de vorige zin subtiel omhoog en vervaagt
 function wizStory(key, done, keep) {
   WIZ.story = { lines: wzLines(key), i: 0, done, keep };
-  wizSet('<div class="wiz-story" id="wz-story"></div>', '', 'wstory', wizStoryNext);
+  wizSet('<div class="wiz-story live" id="wz-story"><div class="wiz-stack" id="wz-stack"></div></div>', '', 'wstory', wizStoryNext);
 }
 function wizStoryNext() {
   const st = WIZ.story; if (!st) return;
   clearTimeout(WIZ.idle); tapHint(false);
   if (st.i >= st.lines.length) { WIZ.story = null; st.done(); return; }
-  const box = $('#wz-story'); for (const p of box.children) p.classList.add('old');
-  const p = document.createElement('p'); p.className = 'wiz-line'; p.innerHTML = st.lines[st.i++]; box.appendChild(p);
+  const box = $('#wz-story'), stack = $('#wz-stack'); for (const p of stack.children) p.classList.add(p.classList.contains('old') ? 'older' : 'old');
+  const p = document.createElement('p'); p.className = 'wiz-line'; p.innerHTML = st.lines[st.i++]; stack.appendChild(p);
+  stack.style.transform = `translateY(${Math.round(box.clientHeight / 2 - (p.offsetTop + p.offsetHeight / 2))}px)`;   // nieuwe zin precies in het midden
   if (st.keep && st.i >= st.lines.length) { WIZ.story = null; setTimeout(st.done, 900); return; }
   WIZ.idle = setTimeout(() => tapHint(true), 2600);
 }
@@ -4108,7 +4110,7 @@ function wizShow() {
   if (s === 5) return wizSet(`<h1 class="wiz-q">${wzMark(wzT('inc'))}</h1>${cloud(WZ_INC, d.inc, 'inc')}`, nav(wzT('go')));
   if (s === 6) { WIZ.grouped = false; return wizSet(`<h1 class="wiz-q">${wzMark(wzT('exp'))}</h1><p class="wiz-sub">${esc(wzT('expSub'))}</p>${cloud(WZ_EXP, d.exp, 'exp')}`, nav(wzT('go'), 'wz-exp-done')); }
   if (s === 7) return wizSet(`<h1 class="wiz-q">${wzMark(wzT('inv'))}</h1>${cloud(WZ_INV, d.inv, 'inv')}`, nav(wzT('go')));
-  if (s === 8) return WIZ.direct ? wizDaily(true) : wizStory('s2', () => wizDaily(), true);
+  if (s === 8) return WIZ.direct ? wizDaily(true) : wizStory('s2', () => wizDaily(true), true);
   if (s === 9) return WIZ.direct ? wizBalances() : wizStory('s3', () => wizBalances(), true);
   if (s === 10) return WIZ.direct ? wizCashflow() : wizStory('s4', () => { wizBuild(); wizCashflow(); }, true);
   if (s === 11) return wizStory('s5', wizFinish);
@@ -4235,7 +4237,7 @@ function wizRefresh() { if (WIZ && WIZ.cf && !$('.sheet')) { const sc = wizBody(
 function wizFinish() {
   const p = PROFILES.find(x => x.id === PROF.id); if (p) { p.wiz = false; p.name = WIZ.d.name || p.name; saveProfiles(); }
   S.settings.wizDone = true; save();
-  const el = $('#wiz'); el.classList.add('out'); document.body.classList.remove('wiz-on');
+  const el = $('#wiz'); el.classList.add('out'); document.body.classList.remove('wiz-on'); document.documentElement.classList.remove('wiz-on'); applyTheme();
   setTimeout(() => { el.remove(); WIZ = null; ui.tab = 'dash'; ui.anim = 'dash'; render(); ui.anim = null; }, 800);
 }
 // eerste scherm terug: dit nieuwe profiel weggooien en terug naar het vorige

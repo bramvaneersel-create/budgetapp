@@ -600,15 +600,15 @@ body.wiz-on .tabbar{display:none}
 .wiz-hello{font-weight:800;letter-spacing:-.02em;line-height:1.02}
 .wiz-hello .w1{font-size:44px;color:#F3F0E9}
 .wiz-hello .w2{font-size:56px;color:var(--wg)}
-.wiz-q{font-size:27px;font-weight:750;line-height:1.22;margin:0 0 22px;letter-spacing:-.01em;text-align:center}
-.wiz-sub{color:#A9A398;font-size:15px;margin:-8px 0 18px;line-height:1.4;text-align:center}
+.wiz-q{font-size:27px;font-weight:750;line-height:1.22;margin:0 0 22px;letter-spacing:-.01em;text-align:left}
+.wiz-sub{color:#A9A398;font-size:15px;margin:-8px 0 18px;line-height:1.4;text-align:left}
 .wiz-go{background:none;border:0;color:#F3F0E9;font:inherit;font-size:19px;font-weight:700;padding:10px 4px;display:flex;align-items:center;gap:8px}
 .wiz-go span{color:var(--wg);font-size:26px;line-height:1}
 .wiz-back{background:none;border:0;color:#A9A398;font-size:34px;line-height:1;padding:6px 14px 10px 2px}
 /* pills als speelse wolk: rijen die samen een cirkel vormen */
-.wiz-cloud{display:flex;flex-direction:column;align-items:center;gap:9px}
-.wiz-crow{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}
-.wiz-crow:nth-child(odd){transform:translateX(-6px)}.wiz-crow:nth-child(even){transform:translateX(6px)}
+.wiz-cloud{display:flex;flex-direction:column;align-items:flex-start;gap:9px}
+.wiz-crow{display:flex;justify-content:flex-start;gap:8px;flex-wrap:wrap}
+.wiz-crow:nth-child(even){margin-left:14px}
 .wiz-pill{background:#24231F;border:1.5px solid #34322C;color:#F3F0E9;border-radius:999px;padding:8px 14px;font:inherit;font-size:14px;line-height:1.2;transition:background .25s,border-color .25s,color .25s,opacity .45s,transform .45s;animation:wzPop .6s cubic-bezier(.2,.9,.3,1.2) both;animation-delay:calc(var(--i,0) * 25ms)}
 @keyframes wzPop{from{opacity:0;transform:scale(.85)}to{opacity:1;transform:none}}
 .wiz-pill.on{background:var(--wg);border-color:var(--wg);color:#0E2A1D;font-weight:650}
@@ -618,7 +618,7 @@ body.wiz-on .tabbar{display:none}
 .wiz-ghost{position:fixed;z-index:40;pointer-events:none;transform:translate(-50%,-60%) scale(1.08);box-shadow:0 10px 30px rgba(0,0,0,.5);animation:none}
 .wiz-grp{margin:6px 0 14px;padding:4px 0 10px;border-radius:18px;transition:background .25s}
 .wiz-grp.over{background:rgba(91,192,143,.12)}
-.wiz-gh{font-size:12.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#A9A398;margin:12px 0 10px;text-align:center}
+.wiz-gh{font-size:12.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#A9A398;margin:12px 0 10px;text-align:left}
 .wiz-drop{border:1.5px dashed #3A3830;border-radius:14px;color:#6E695F;font-size:13px;text-align:center;padding:12px}
 .wiz-in{width:100%;background:#24231F;border:1.5px solid #34322C;border-radius:14px;color:#F3F0E9;font:inherit;font-size:18px;padding:14px 16px;outline:none;-webkit-user-select:text;user-select:text}
 .wiz-in:focus{border-color:var(--wg)}
@@ -628,10 +628,10 @@ body.wiz-on .tabbar{display:none}
 .wiz-sugg{display:flex;flex-direction:column;margin-top:8px}
 .wiz-sg{background:none;border:0;border-bottom:1px solid #2A2925;color:#F3F0E9;font:inherit;text-align:left;padding:13px 4px}
 .wiz-sg.add{color:var(--wg)}
-.wiz-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-bottom:14px}
+.wiz-chips{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:8px;margin-bottom:14px}
 .wiz-chip{background:var(--wg);color:#0E2A1D;font-weight:650;font-size:15px;border-radius:999px;padding:7px 8px 7px 14px;display:inline-flex;align-items:center;gap:6px;animation:wzPop .5s both}
 .wiz-chip button{background:rgba(0,0,0,.12);border:0;border-radius:50%;width:22px;height:22px;color:#0E2A1D;font-size:15px;line-height:1}
-.wiz-link{background:none;border:0;color:var(--wg);font:inherit;font-weight:600;padding:10px 0;align-self:center}
+.wiz-link{background:none;border:0;color:var(--wg);font:inherit;font-weight:600;padding:10px 0;align-self:flex-start}
 /* verhaal: nieuwe zin komt langzaam op, vorige schuift subtiel omhoog en vervaagt */
 .wiz-story{display:flex;flex-direction:column;gap:14px}
 .wiz-story.static{margin-bottom:20px}
@@ -661,3 +661,10 @@ body.wiz-on .tabbar{display:none}
 .wiz-cf i{font-style:normal;color:#6E695F}
 .wiz-cf+.wiz-gh,.wiz-cfl+.wiz-gh{text-align:left}
 .wiz-gh.l{text-align:left}
+
+/* verhaal: de nieuwe zin staat in het midden, oudere zinnen schuiven omhoog en vervagen */
+.wiz-story.live{position:relative;flex:1;margin:0;overflow:hidden}
+.wiz-stack{position:absolute;left:0;right:0;top:0;display:flex;flex-direction:column;gap:16px;transition:transform 1s cubic-bezier(.3,.7,.2,1)}
+.wiz-stack .wiz-line.older{opacity:.08}
+.wiz-body.wstory>.wiz-story.live{margin:0}
+html.wiz-on,html.wiz-on body{background:#141412}
