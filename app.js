@@ -858,8 +858,18 @@ function renderDash(m) {
       <button class="btn" data-act="budget-template">Sjabloon downloaden</button>
       <button class="btn" data-act="demo">Demo bekijken</button></div>`;
   }
-  h += reminderHtml(m) + actionsHtml(false);
-  {
+  if (m.cur <= 11) h += reminderHtml(m) + actionsHtml(false);
+  const toNext = `<button class="btn primary" data-act="year-step" data-d="1" style="margin-top:14px">${T('Naar')} ${m.y + 1}</button>`;
+  if (m.cur > 11) {   // jaar afgerond: overzicht van het hele jaar
+    h += `<div class="card"><div class="lbl">${T('Boekjaar')} ${m.y}</div><div class="np-date">${T('Jaar afgerond')}</div><div class="sub">${dShort(m.P[0].start)} ${m.P[0].start.getFullYear()} – ${dShort(m.P[11].end)} ${m.P[11].end.getFullYear()}</div>${toNext}</div>`;
+    return h + yearReview(m);
+  }
+  if (m.cur === 11) {   // laatste maand van het boekjaar
+    const end = m.P[11].end, d = dayDiff(m.T, addDays(end, 1));
+    h += `<div class="card"><div class="next-period" style="padding:0;box-shadow:none;margin:0"><div><div class="lbl">${T('Boekjaar')} ${m.y}</div>
+      <div class="np-date">${T('Laatste maand')}</div><div class="sub">${T('tot en met')} ${dLong(end)}</div></div>
+      <div class="np-days"><b>${d}</b><span>${d === 1 ? 'dag' : 'dagen'}</span></div></div>${toNext}</div>`;
+  } else {
     const nxt = m.inYear ? addDays(m.P[m.cur].end, 1) : m.cur < 0 ? m.P[0].start : payday(m.y + 1, 0), d = dayDiff(m.T, nxt);
     h += `<div class="card next-period"><div><div class="lbl">${m.cur < 0 ? `Boekjaar ${m.y} begint` : 'Nieuwe periode'}</div>
       <div class="np-date">${dLong(nxt)}</div><div class="sub">${m.cur < 0 ? 'Eerste salaris' : 'Volgend salaris'}</div></div>
@@ -876,8 +886,6 @@ function renderDash(m) {
       <div class="sub" style="margin-top:10px">${left >= 0 ? L(`Nog <b class="pos">${eur(left)}</b> tot je doel · ca. ${eur(left / Math.max(1, daysTo))} per dag`, `<b class="pos">${eur(left)}</b> left until your goal · approx. ${eur(left / Math.max(1, daysTo))} per day`)
         : spent <= grens ? `<b class="wrn">${eur(-left)}</b> boven doel · nog ${eur(grens - spent)} tot je grens` : `<b class="neg">${eur(spent - grens)}</b> boven je grens`}</div>
       ${!m.hasData ? '<div class="hint" style="margin:8px 0 0">Nog geen transacties voor deze periode</div>' : ''}</div>`;
-  } else if (m.cur > 11) {
-    h += `<div class="card"><div class="lbl">Boekjaar ${m.y} is afgelopen</div><div class="sub">Start een nieuw boekjaar via Instellingen</div></div>`;
   }
   // prognose voor de gekozen rekeningen/beleggingen + groei vermogen
   h += progCard(m);
@@ -886,6 +894,25 @@ function renderDash(m) {
   return h;
 }
 
+// afgerond jaar: wat er binnenkwam, waar het heen ging, hoe de budgetten uitkwamen en hoe het vermogen groeide
+function yearReview(m) {
+  const pa = m.pa, inc = sum(pa.inkomen), vast = sum(pa.vast), sav = sum(pa.sparen) - sum(pa.ext || z12()), ovb = sum(pa.overboeking);
+  const dyS = sum(S.dyme.map(d => m.dyYtd[d.id] || 0)), dyD = sum(S.dyme.map(d => sum(d.doel))), vp = vrijPots(), poS = sum(vp.map(p => m.potSpent[p.id] || 0)), poD = sum(vp.map(p => +p.doel || 0));
+  let h = `<div class="card"><div class="lbl">${T('Jaar')} ${m.y} ${T('in cijfers')}</div>
+    <div class="kv" style="margin-top:6px"><span>${T('Inkomsten')}</span><b class="pos">+${eur(inc)}</b></div>
+    <div class="kv"><span>${T('Vaste lasten')}</span><b>−${eur(vast)}</b></div>
+    <div class="kv"><span>${T('Maandbudgetten')}</span><b>−${eur(dyS)}</b></div>
+    ${poD || poS ? `<div class="kv"><span>${T('Jaarbudgetten')}</span><b>−${eur(poS)}</b></div>` : ''}
+    <div class="kv"><span>${T('Gespaard')}</span><b>${eur(sav)}</b></div>
+    ${ovb ? `<div class="kv"><span>${T('Overboekingen en beleggen')}</span><b>${eur(ovb)}</b></div>` : ''}
+    <div class="kv total"><span>${mainAcc()} ${T('eind')} ${m.y}</span><b>${eur(m.eind)}</b></div></div>`;
+  const rows = [...S.dyme.map(d => ({ n: d.name, s: m.dyYtd[d.id] || 0, d: sum(d.doel), g: sum(d.grens), kind: 'dyme', id: d.id })), ...vp.map(p => ({ n: p.name, s: m.potSpent[p.id] || 0, d: +p.doel || 0, g: +p.grens || +p.doel || 0, kind: 'pot', id: p.id }))].sort((a, b) => (b.s - b.d) - (a.s - a.d));
+  h += `<h2>${T('Budgetten')} ${m.y}</h2><div class="card"><div class="kv"><span>${T('Totaal uitgegeven')}</span><b>${eur(dyS + poS)}</b></div><div class="kv sub-kv"><span>${T('Doel')}</span><span>${eur(dyD + poD)}</span></div>
+    <div class="kv sub-kv"><span>${dyS + poS <= dyD + poD ? T('Onder doel') : T('Boven doel')}</span><b class="${dyS + poS <= dyD + poD ? 'pos' : 'neg'}">${eur(Math.abs(dyD + poD - dyS - poS))}</b></div></div>
+    <div class="card tight">${rows.map(r => budgetRow(r.n, r.s, r.d, r.g, { act: 'budget-detail', kind: r.kind, id: r.id })).join('')}</div>`;
+  h += `<div class="card"><div class="row"><div class="lbl">${T('Uitgaven maandbudgetten per maand')}</div></div>${chart(m)}<div class="legend"><span><i class="l-act"></i>werkelijk</span><span><i class="l-doel"></i>doel</span><span><i class="l-grens"></i>grens</span></div>${chartDetail(m)}</div>`;
+  return h + growCard(m);
+}
 function jaarBudgetsHtml(m, compact) {
   const pace = m.elapsed / 12;
   let h = `<h2>Jaarbudgetten ${m.y}</h2>`;
