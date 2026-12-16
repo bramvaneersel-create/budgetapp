@@ -684,3 +684,21 @@ html.wiz-boot .splash .seg:not(.bg){stroke:#5BC08F!important;animation-name:seg-
 .dup-card small{display:block;opacity:.85;font-size:13.5px;margin-top:3px;line-height:1.35}
 .dup-card .btn{background:#fff;color:var(--accent);border:0;margin:0;font-weight:700}
 .wiz-stack .wiz-daily{margin-top:6px}
+/* welkom: Track / One groot onder elkaar, start als groene pill */
+.wiz-hello .w1{font-size:30px;font-weight:700;color:#F3F0E9;margin-bottom:6px}
+.wiz-hello .w2{font-size:96px;line-height:.92;color:var(--wg);letter-spacing:-.04em}
+.wiz-start{background:var(--wg);color:#0E2A1D;border:0;border-radius:999px;font:inherit;font-size:18px;font-weight:750;padding:14px 26px;display:flex;align-items:center;gap:10px;box-shadow:0 6px 20px rgba(91,192,143,.25)}
+.wiz-start span{font-size:22px;line-height:1}
+/* snel invullen met Claude */
+.wiz-ai-link{align-self:flex-end;background:none;border:0;color:var(--wg);font:inherit;font-size:15px;font-weight:650;margin:-10px 0 14px;padding:4px 0;text-align:right}
+.wiz-ai{background:#1E1D1A;border:1px solid #2F2D28;border-radius:16px;padding:6px 16px 14px;margin-bottom:18px;animation:wzFade .6s both}
+.wiz-ai ol{margin:0;padding-left:20px}
+.wiz-ai li{margin:12px 0;color:#F3F0E9}
+.wiz-ai li b{display:block;font-weight:650;font-size:15px;line-height:1.35;margin-bottom:8px}
+.wiz-ai-btn{background:#2A2925;border:1px solid #3A3830;color:#F3F0E9;border-radius:999px;font:inherit;font-size:14px;font-weight:600;padding:8px 14px}
+.wiz-ai-btn.on{background:var(--wg);border-color:var(--wg);color:#0E2A1D}
+.wiz-ai-ok{display:inline-block;margin-left:10px;color:var(--wg);font-size:13.5px;font-weight:600}
+.wiz-ai-ok.err{color:#E08A7A;display:block;margin:8px 0 0}
+.wiz-ai-prompt{display:block;width:100%;height:70px;margin-top:8px;background:#141412;border:1px solid #2F2D28;border-radius:10px;color:#A9A398;font:12px/1.35 ui-monospace,Menlo,monospace;padding:8px;resize:none}
+.wiz-ai-in{height:90px;font-size:14px;resize:vertical}
+.wiz-ai-row{display:flex;gap:8px;margin-top:8px}
