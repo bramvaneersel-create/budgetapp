@@ -742,3 +742,4 @@ html.wiz-boot .splash .seg:not(.bg){stroke:#5BC08F!important;animation-name:seg-
 .ld-ring .ld-fg{stroke:#62B898;stroke-dasharray:13.5 3.78 13.5 3.78 13.5 3.78 13.5 3.78 0 138.23}
 @keyframes spin{to{transform:rotate(360deg)}}
 .wiz-pop-card h2{text-transform:none;letter-spacing:-.01em;color:#F3F0E9;font-weight:750}
+.wiz-hello{align-self:stretch}.wiz-hello .w2+.w2{text-align:right;margin-right:.04em}
