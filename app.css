@@ -668,3 +668,14 @@ body.wiz-on .tabbar{display:none}
 .wiz-stack .wiz-line.older{opacity:.08}
 .wiz-body.wstory>.wiz-story.live{margin:0}
 html.wiz-on,html.wiz-on body{background:#141412}
+html.wiz-boot,html.wiz-boot body,html.wiz-boot .splash{background:#141412!important}
+html.wiz-boot .splash .seg.bg{stroke:#2A2925!important}
+html.wiz-boot .splash .seg:not(.bg){stroke:#5BC08F!important;animation-name:seg-on!important}
+.wiz-pills{display:flex;flex-wrap:wrap;gap:9px 8px;align-items:center}
+.wiz-cf.plain{pointer-events:none}
+.me-card{display:flex;align-items:center;gap:14px;width:100%;text-align:left;border:0;font:inherit;color:inherit;cursor:pointer}
+.me-av{flex:none;width:48px;height:48px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:20px}
+.me-txt{flex:1;display:flex;flex-direction:column;gap:2px}
+.me-txt b{font-size:19px}
+.me-txt small{color:var(--muted);font-size:13.5px}
+.me-card .chev{color:var(--faint);font-size:20px}

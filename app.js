@@ -1215,6 +1215,9 @@ function renderSpaar(m) {
 function renderInstel(m) {
   const st = S.settings, P = m.P;
   let h = header('Instellingen', 'Jaarbudget');
+  { const nm = PROF.name || st.userName || '', since = st.created ? fromIso(st.created) : null;
+    h += `<button class="card me-card" data-act="sheet-me"><span class="me-av">${esc((nm || '?').slice(0, 1).toUpperCase())}</span><span class="me-txt"><b translate="no">${esc(nm || T('Jouw naam'))}</b>
+      ${since ? `<small>${T('Sinds')} ${MONF[since.getMonth()].toLowerCase()} ${since.getFullYear()}</small>` : ''}<small>${T('Betaalrekening')}: <span translate="no">${esc(st.dailyBank || '—')}</span></small></span><span class="chev">›</span></button>`; }
   h += `<div class="card year-sw"><button class="ys-btn" data-act="year-step" data-d="-1" aria-label="Vorig jaar">‹</button>
     <div class="ys-mid"><span class="lbl">Budgetjaar</span><b translate="no">${st.year}</b></div>
     <button class="ys-btn" data-act="year-step" data-d="1" aria-label="Volgend jaar">›</button></div>`;
@@ -3681,6 +3684,12 @@ const ACT = {
   budmode: el => { ui.budMode = el.dataset.mode; render(); },
   'chart-mode': el => switchChart(el.dataset.mode),
   'prog-opts': () => sheetProgOpts(),
+  'sheet-me': () => { const st = S.settings;
+    openSheet(T('Profiel'), `<label class="fld"><span>${T('Naam')}</span><input id="me-name" maxlength="30" value="${esc(PROF.name || st.userName || '')}"></label>
+      <label class="fld"><span>${T('Betaalrekening')}</span><input id="me-bank" list="me-banks" maxlength="40" value="${esc(st.dailyBank || '')}" placeholder="${T('bijv. ING')}"><datalist id="me-banks">${((window.BANKS || {}).nl || []).map(b => `<option value="${esc(b)}">`).join('')}</datalist></label>
+      <p class="hint">${T('De rekening waarvan je de transacties inleest.')}</p>
+      <button class="btn primary" data-act="save-me">${T('Opslaan')}</button>`); },
+  'save-me': () => { const n = val('#me-name').trim(); S.settings.userName = n; S.settings.dailyBank = val('#me-bank').trim(); const p = PROFILES.find(x => x.id === PROF.id); if (p) { p.name = n; PROF.name = n; saveProfiles(); } save(); closeSheet(); render(); toast('Opgeslagen'); },
   'prof-new': () => { const id = uid(); PROFILES.push({ id, name: '', key: 'jaarbudget.p.' + id, wiz: true, from: PROF.id }); saveProfiles(); switchProfile(id); },
   'prof-open': el => { const p = PROFILES.find(x => x.id === el.dataset.id); if (!p) return; const cur = p.id === PROF.id;
     openSheet(p.name || (p.id === 'main' ? T('Hoofdprofiel') : T('Nieuw profiel')), `<label class="fld"><span>${T('Naam')}</span><input id="prof-name" maxlength="30" value="${esc(p.name || '')}" placeholder="${esc(p.id === 'main' ? T('Hoofdprofiel') : T('Nieuw profiel'))}"></label>
@@ -3987,30 +3996,30 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) rend
    saldi en bedragen per maand, en zet daar een begroting van op. */
 const WZ = {
   nl: {
-    welcome: 'Welcome to', start: 'Start', lang: 'Kies je taal', name: 'Wat is je *naam*?', namePh: 'Je voornaam', next: 'Volgende', go: 'Ga door', tap: 'Tap',
+    welcome: 'Welcome to', start: 'Start', lang: 'Kies je taal:', name: 'Wat is je *naam*?', namePh: 'Je voornaam', next: 'Volgende', go: 'Ga door', tap: 'Tap',
     s1: ['Welkom bij *Track One*{n}', 'Hier heb je al je *uitgaven, budgetten, portfolio’s en leningen* op één plek', 'Offline, en daarmee *onhackbaar*', 'Zo weet je je vermogen nu en *in de toekomst*', 'Laten we beginnen met *jouw situatie* in kaart te brengen'],
     banks: 'Welke *bankrekeningen* (voor sparen en betalen) heb je?', bankPh: 'Typ de naam van je bank', bankMore: '+ Nog een rekening', bankAdd: 'Toevoegen',
     inc: 'Hoe zien jouw *inkomsten* eruit?', exp: 'Hoe zien jouw *uitgaven* eruit?', expSub: 'Wat er niet tussen staat, kan je later zelf toevoegen.',
     inv: 'Heb je *beleggingen, bezittingen of leningen*?', none: 'Geen van deze',
-    s2: ['Dank je wel voor het invoeren', 'Track One staat *midden tussen* al je verschillende posten', 'Om het jezelf makkelijk te maken, kies je het beste *één lopende rekening* om aan deze omgeving te koppelen', 'Welke rekening gebruik je voor je *dagelijkse uitgaven*?'],
+    s2: ['Dank je wel voor het invoeren', 'Track One staat *in het midden* tussen al je rekeningen', 'Om het jezelf makkelijk te maken, kies je het beste *één lopende rekening* om aan deze omgeving te koppelen', 'Hier houd je de *transacties* bij vanuit deze rekening', 'Daarvoor *exporteer* je elke maand, of zo vaak je wil, je transacties vanuit je bank', 'Vervolgens kan je ze hier *koppelen aan je budgetten* en bijhouden', 'Welke rekening gebruik je voor je *dagelijkse uitgaven*?'],
     s3: ['Dank je wel. Laten we vaststellen wat de *saldi* van je overige rekeningen en bezittingen *nu* zijn'],
     balHint: 'Vul in wat je weet. Je kan het later altijd aanpassen.', owe: 'nog schuld', house: 'waarde woning', lent: 'nog te ontvangen',
     s4: ['We zijn er nu *bijna*', 'Ik wil graag weten hoe de *cashflow* door het jaar eruit gaat zien', '*Geen zorgen*, je kan alles later nog aanpassen'],
-    cfHint: 'Tik op een post om de bedragen per maand in te vullen.', expMove: 'Klopt deze verdeling? Houd ingedrukt om te verplaatsen.', dropHere: 'Sleep hier een uitgave naartoe', perMonth: 'per maand', perYear: 'per jaar', notSet: 'nog invullen',
+    cfHint: 'Tik op een post om de bedragen per maand in te vullen.', expMove: 'Klopt deze verdeling? Houd ingedrukt om te verplaatsen.', leftover: 'wat er overblijft', dropHere: 'Sleep hier een uitgave naartoe', perMonth: 'per maand', perYear: 'per jaar', notSet: 'nog invullen',
     gInc: 'Inkomsten', gVast: 'Vaste lasten', gDyme: 'Maandbudgetten', gPot: 'Jaarbudgetten', gSav: 'Sparen en beleggen', gDebt: 'Hypotheek en leningen',
     s5: ['Klaar!', 'Laten we *beginnen*']
   },
   en: {
-    welcome: 'Welcome to', start: 'Start', lang: 'Choose your language', name: 'What is your *name*?', namePh: 'Your first name', next: 'Next', go: 'Continue', tap: 'Tap',
+    welcome: 'Welcome to', start: 'Start', lang: 'Choose your language:', name: 'What is your *name*?', namePh: 'Your first name', next: 'Next', go: 'Continue', tap: 'Tap',
     s1: ['Welcome to *Track One*{n}', 'All your *spending, budgets, portfolios and loans* in one place', 'Offline, and therefore *unhackable*', 'So you know your net worth today and *in the future*', 'Let’s start by mapping out *your situation*'],
     banks: 'Which *bank accounts* (for saving and paying) do you have?', bankPh: 'Type the name of your bank', bankMore: '+ Another account', bankAdd: 'Add',
     inc: 'What does your *income* look like?', exp: 'What do your *expenses* look like?', expSub: 'Anything missing you can add yourself later.',
     inv: 'Do you have *investments, assets or loans*?', none: 'None of these',
-    s2: ['Thank you for filling this in', 'Track One sits *in the middle* of all your different accounts', 'To keep it simple, pick *one current account* to connect to this environment', 'Which account do you use for your *daily spending*?'],
+    s2: ['Thank you for filling this in', 'Track One sits *in the middle* of all your accounts', 'To keep it simple, pick *one current account* to connect to this environment', 'This is where you keep track of the *transactions* from this account', 'To do that, you *export* your transactions from your bank every month, or as often as you like', 'Then you can *link them to your budgets* here and keep track', 'Which account do you use for your *daily spending*?'],
     s3: ['Thank you. Let’s set the current *balances* of your other accounts and assets'],
     balHint: 'Fill in what you know. You can always change it later.', owe: 'still owed', house: 'home value', lent: 'still to receive',
     s4: ['We’re *almost* there', 'I’d like to know what your *cash flow* looks like through the year', '*Don’t worry*, you can change everything later'],
-    cfHint: 'Tap an item to enter the amounts per month.', expMove: 'Is this split right? Press and hold to move.', dropHere: 'Drag an expense here', perMonth: 'per month', perYear: 'per year', notSet: 'to fill in',
+    cfHint: 'Tap an item to enter the amounts per month.', expMove: 'Is this split right? Press and hold to move.', leftover: 'whatever is left', dropHere: 'Drag an expense here', perMonth: 'per month', perYear: 'per year', notSet: 'to fill in',
     gInc: 'Income', gVast: 'Fixed costs', gDyme: 'Monthly budgets', gPot: 'Yearly budgets', gSav: 'Saving and investing', gDebt: 'Mortgage and loans',
     s5: ['Done!', 'Let’s *get started*']
   }
@@ -4049,6 +4058,9 @@ const WZ_INV = [
   ['uitleen', 'Geld uitgeleend', 'Money lent out', 'debt', 'uitlening']
 ];
 var WIZ = null;
+// statusbalkkleur: meta-tags vervangen (iOS leest een gewijzigde tag niet altijd opnieuw in)
+function setThemeMetas(list) { document.querySelectorAll('meta[name=theme-color]').forEach(m => m.remove());
+  for (const [c, media] of list) { const m = document.createElement('meta'); m.name = 'theme-color'; m.content = c; if (media) { m.media = media; m.dataset.media = media; } document.head.appendChild(m); } }
 const wzL = () => (WIZ && WIZ.d.lang) || 'nl';
 const wzT = k => (WZ[wzL()] || WZ.nl)[k];
 const wzN = row => wzL() === 'en' ? row[2] : row[1];
@@ -4058,7 +4070,7 @@ function wizStart() {
   WIZ = { step: 0, tok: 0, d: { lang: 'nl', name: '', banks: [], region: 'nl', inc: new Set(), exp: new Set(), inv: new Set(), daily: '', bal: {}, expKind: {} } };
   const el = document.createElement('div'); el.id = 'wiz'; el.className = 'wiz'; el.innerHTML = `<div class="wiz-body" id="wiz-body"></div><div class="wiz-foot" id="wiz-foot"></div><div class="wiz-tap" id="wiz-tap" hidden><span>${wzT('tap')}</span><i></i><i></i><i></i></div>`;
   document.body.appendChild(el); document.body.classList.add('wiz-on'); document.documentElement.classList.add('wiz-on');
-  for (const mt of document.querySelectorAll('meta[name=theme-color]')) { mt.removeAttribute('media'); mt.content = '#141412'; }   // geen lichte balk bovenaan
+  setThemeMetas([['#141412']]);   // geen lichte balk bovenaan
   el.addEventListener('click', wizClick); el.addEventListener('input', wizInput); el.addEventListener('pointerdown', wizPress);
   el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'wz-bank') { e.preventDefault(); wizAddBank(e.target.value); } if (e.key === 'Enter' && e.target.id === 'wz-name') { e.preventDefault(); wizNext(); } });
   wizShow();
@@ -4076,12 +4088,7 @@ function wizSet(body, foot = '', cls = '', then, instant) {
 const nav = (label, act = 'wz-next', on = true, back = true) => `${back ? `<button class="wiz-back" data-wz="wz-back" aria-label="Terug">‹</button>` : '<span></span>'}${label ? `<button class="wiz-go" data-wz="${act}"${on ? '' : ' hidden'}>${label} <span>›</span></button>` : ''}`;
 // pills speels gerangschikt: rijen die samen een cirkel vormen
 function cloud(opts, sel, attr, extra = '') {
-  const n = opts.length, rows = Math.max(1, Math.round(Math.sqrt(n * 0.8))), w = [...Array(rows)].map((_, i) => Math.sin(Math.PI * (i + 0.5) / rows));
-  const tw = sum(w); let cnt = w.map(x => Math.max(1, Math.round(x / tw * n))), diff = n - sum(cnt);
-  for (let i = Math.floor(rows / 2), j = 0; diff !== 0 && j < 50; j++, i = (i + 1) % rows) { if (diff > 0) { cnt[i]++; diff--; } else if (cnt[i] > 1) { cnt[i]--; diff++; } }
-  let h = '', k = 0;
-  for (const c of cnt) { h += `<div class="wiz-crow">${opts.slice(k, k + c).map((o, i) => `<button class="wiz-pill${sel.has(o[0]) ? ' on' : ''}${extra}" data-wz="${attr}" data-k="${o[0]}" style="--i:${k + i}">${esc(wzN(o))}</button>`).join('')}</div>`; k += c; }
-  return `<div class="wiz-cloud">${h}</div>`;
+  return `<div class="wiz-pills">${opts.map((o, i) => `<button class="wiz-pill${sel.has(o[0]) ? ' on' : ''}${extra}" data-wz="${attr}" data-k="${o[0]}" style="--i:${i}">${esc(wzN(o))}</button>`).join('')}</div>`;
 }
 function tapHint(on) { const t = $('#wiz-tap'); if (t) { t.hidden = !on; t.querySelector('span').textContent = wzT('tap'); } }
 // verhaal: zin voor zin; bij tikken schuift de vorige zin subtiel omhoog en vervaagt
@@ -4095,15 +4102,15 @@ function wizStoryNext() {
   if (st.i >= st.lines.length) { WIZ.story = null; st.done(); return; }
   const box = $('#wz-story'), stack = $('#wz-stack'); for (const p of stack.children) p.classList.add(p.classList.contains('old') ? 'older' : 'old');
   const p = document.createElement('p'); p.className = 'wiz-line'; p.innerHTML = st.lines[st.i++]; stack.appendChild(p);
-  stack.style.transform = `translateY(${Math.round(box.clientHeight / 2 - (p.offsetTop + p.offsetHeight / 2))}px)`;   // nieuwe zin precies in het midden
-  if (st.keep && st.i >= st.lines.length) { WIZ.story = null; setTimeout(st.done, 900); return; }
+  const ty = `translateY(${Math.round(box.clientHeight / 2 - (p.offsetTop + p.offsetHeight / 2))}px)`;   // nieuwe zin precies in het midden
+  if (st.i === 1) { stack.style.transition = 'none'; stack.style.transform = ty; void stack.offsetWidth; stack.style.transition = ''; } else stack.style.transform = ty;
   WIZ.idle = setTimeout(() => tapHint(true), 2600);
 }
-const storyStatic = key => `<div class="wiz-story static">${wzLines(key).map((l, i, a) => `<p class="wiz-line${i < a.length - 1 ? ' old' : ''}">${l}</p>`).join('')}</div>`;
+const storyStatic = key => `<div class="wiz-story static"><p class="wiz-line">${wzLines(key).slice(-1)[0]}</p></div>`;   // alleen de laatste zin (de vraag) blijft staan
 function wizShow() {
   const d = WIZ.d, s = WIZ.step;
   if (s === 0) return wizSet(`<div class="wiz-hello"><div class="w1">${wzT('welcome')}</div><div class="w2">Track One</div></div>`, `${PROFILES.length > 1 ? `<button class="wiz-back" data-wz="wz-cancel" aria-label="Terug">‹</button>` : '<span></span>'}<button class="wiz-go" data-wz="wz-next">${wzT('start')} <span>›</span></button>`, 'wcenter');
-  if (s === 1) return wizSet(`<h1 class="wiz-q">${wzT('lang')}</h1><div class="wiz-cloud"><div class="wiz-crow">${[['nl', 'Nederlands'], ['en', 'English']].map(([l, n]) => `<button class="wiz-pill${d.lang === l ? ' on' : ''}" data-wz="lang" data-k="${l}">${n}</button>`).join('')}</div></div>`, nav(wzT('next')));
+  if (s === 1) return wizSet(`<h1 class="wiz-q">${wzT('lang')}</h1><div class="wiz-pills">${[['nl', 'Nederlands'], ['en', 'English']].map(([l, n]) => `<button class="wiz-pill${d.lang === l ? ' on' : ''}" data-wz="lang" data-k="${l}">${n}</button>`).join('')}</div>`, nav(wzT('next')));
   if (s === 2) return wizSet(`<h1 class="wiz-q">${wzMark(wzT('name'))}</h1><input class="wiz-in" id="wz-name" maxlength="30" autocomplete="given-name" placeholder="${esc(wzT('namePh'))}" value="${esc(d.name)}">`, nav(wzT('next'), 'wz-next', !!d.name), '', () => $('#wz-name').focus());
   if (s === 3) return wizStory('s1', () => { WIZ.step++; wizShow(); });
   if (s === 4) return wizBanks();
@@ -4169,7 +4176,7 @@ function wizPress(e) {
 // welke bank is de dagelijkse (lopende) rekening
 function wizDaily(direct) {
   const d = WIZ.d; if (!d.banks.length) { WIZ.step = 9; return wizShow(); }
-  const pillsH = `<div class="wiz-cloud wiz-daily"><div class="wiz-crow">${d.banks.map(b => `<button class="wiz-pill${d.daily === b ? ' on' : ''}" data-wz="daily" data-b="${esc(b)}">${esc(b)}</button>`).join('')}</div></div>`;
+  const pillsH = `<div class="wiz-pills wiz-daily">${d.banks.map(b => `<button class="wiz-pill${d.daily === b ? ' on' : ''}" data-wz="daily" data-b="${esc(b)}">${esc(b)}</button>`).join('')}</div>`;
   if (direct) return wizSet(storyStatic('s2') + pillsH, nav(''), 'wstory');
   const box = $('#wz-story'); if (!box) return; box.insertAdjacentHTML('beforeend', pillsH); wizFoot().innerHTML = nav('');
 }
@@ -4193,7 +4200,7 @@ function wizBuild() {
   for (const l of S.lines || []) old.lines[l.type + '|' + l.name] = l; for (const x of S.dyme || []) old.dyme[x.name] = x;
   for (const x of S.pots || []) old.pots[x.name] = x; for (const x of S.debts || []) old.debts[x.kind + '|' + x.name] = x;
   S.settings.lang = lang; setLangFormats(lang); document.documentElement.lang = lang;
-  S.settings.userName = d.name; S.settings.dailyBank = d.daily || '';
+  S.settings.userName = d.name; S.settings.dailyBank = d.daily || ''; if (!S.settings.created) S.settings.created = iso(today());
   S.lines = []; S.dyme = []; S.pots = [{ ...KAS }]; S.assets = []; S.debts = []; S.savPots = []; S.incCats = [];
   const keepM = (type, name) => { const o = old.lines[type + '|' + name]; return o ? [...o.m] : z(); };
   const savBanks = d.banks.filter(b => b !== d.daily);
@@ -4231,13 +4238,13 @@ function wizCashflow(instant) {
     ${g(wzT('gDebt'), (S.debts || []).map(x => row('debt-edit', x.id, x.name, x.inExp ? debtPayMonth(x, +S.settings.year, Math.max(0, today().getMonth())) : 0)))}
     ${g(wzT('gDyme'), S.dyme.map(x => row('edit-dyme', x.id, x.name, avg(x.doel))))}
     ${g(wzT('gPot'), S.pots.filter(p => !p.sys).map(p => row('edit-pot', p.id, p.name, +p.doel, true)))}
-    ${g(wzT('gSav'), L('sav').map(l => row('edit-line', l.id, l.rest ? `${S.settings.accName} · ${T('rest')}` : l.name, l.rest ? 0 : avg(l.m))))}`, nav(wzT('go'), 'wz-cf-done'), '', null, instant);
+    ${g(wzT('gSav'), L('sav').map(l => l.rest ? `<div class="wiz-cf plain"><span>${esc(S.settings.accName)}</span><span class="todo">${esc(wzT('leftover'))}</span></div>` : row('edit-line', l.id, l.name, avg(l.m))))}`, nav(wzT('go'), 'wz-cf-done'), '', null, instant);
 }
 function wizRefresh() { if (WIZ && WIZ.cf && !$('.sheet')) { const sc = wizBody().scrollTop; wizCashflow(true); wizBody().scrollTop = sc; } }
 function wizFinish() {
   const p = PROFILES.find(x => x.id === PROF.id); if (p) { p.wiz = false; p.name = WIZ.d.name || p.name; saveProfiles(); }
   S.settings.wizDone = true; save();
-  const el = $('#wiz'); el.classList.add('out'); document.body.classList.remove('wiz-on'); document.documentElement.classList.remove('wiz-on'); applyTheme();
+  const el = $('#wiz'); el.classList.add('out'); document.body.classList.remove('wiz-on'); document.documentElement.classList.remove('wiz-on', 'wiz-boot'); setThemeMetas([['#F3F0E9', '(prefers-color-scheme: light)'], ['#121211', '(prefers-color-scheme: dark)']]); applyTheme();
   setTimeout(() => { el.remove(); WIZ = null; ui.tab = 'dash'; ui.anim = 'dash'; render(); ui.anim = null; }, 800);
 }
 // eerste scherm terug: dit nieuwe profiel weggooien en terug naar het vorige
@@ -4273,6 +4280,7 @@ function wizClick(e) {
 
 try {
   { const bel = new Set(belegAccs().map(a => a.id)); if ((S.savPots || []).some(p => p.acc && bel.has(p.acc))) S.savPots = S.savPots.filter(p => !(p.acc && bel.has(p.acc))); }
+  if (!S.settings.created) { const ds = [...(S.tx || []).map(t => t.date), ...(S.moves || []).map(m => m.date)].filter(Boolean).sort(); S.settings.created = ds[0] || iso(today()); }
   if (!S.settings.mig97) { S.settings.mig97 = true;   // beleggingspost koppelen aan de belegging en dezelfde naam geven
     for (const A of belegAccs()) { const ls = S.lines.filter(l => isInv(l) && lineAcc(l) === A.id); if (ls.length === 1) { ls[0].inv = true; ls[0].acc = A.id; ls[0].name = A.name; } } }
   if (!S.settings.mig96) { S.settings.mig96 = true;
