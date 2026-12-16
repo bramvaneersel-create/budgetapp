@@ -3681,15 +3681,18 @@ const ACT = {
   budmode: el => { ui.budMode = el.dataset.mode; render(); },
   'chart-mode': el => switchChart(el.dataset.mode),
   'prog-opts': () => sheetProgOpts(),
-  'prof-new': () => { const id = uid(); PROFILES.push({ id, name: '', key: 'jaarbudget.p.' + id, wiz: true }); saveProfiles(); switchProfile(id); },
+  'prof-new': () => { const id = uid(); PROFILES.push({ id, name: '', key: 'jaarbudget.p.' + id, wiz: true, from: PROF.id }); saveProfiles(); switchProfile(id); },
   'prof-open': el => { const p = PROFILES.find(x => x.id === el.dataset.id); if (!p) return; const cur = p.id === PROF.id;
-    openSheet(p.name || (p.id === 'main' ? T('Hoofdprofiel') : T('Nieuw profiel')), `${cur ? `<p class="hint">${T('Dit is het profiel dat nu open staat.')}</p>` : `<button class="btn primary" data-act="prof-switch" data-id="${p.id}">${T('Open dit profiel')}</button>`}
-      ${p.id !== 'main' ? `<button class="btn" data-act="prof-wiz" data-id="${p.id}">${T('Setup wizard opnieuw doorlopen')}</button>` : ''}
-      ${p.id !== 'main' && !cur ? `<button class="btn danger" data-act="prof-del" data-id="${p.id}">${T('Profiel verwijderen')}</button>` : ''}`); },
+    openSheet(p.name || (p.id === 'main' ? T('Hoofdprofiel') : T('Nieuw profiel')), `<label class="fld"><span>${T('Naam')}</span><input id="prof-name" maxlength="30" value="${esc(p.name || '')}" placeholder="${esc(p.id === 'main' ? T('Hoofdprofiel') : T('Nieuw profiel'))}"></label>
+      <button class="btn${cur ? ' primary' : ''}" data-act="prof-save" data-id="${p.id}">${T('Naam opslaan')}</button>
+      ${cur ? `<p class="hint">${T('Dit is het profiel dat nu open staat.')}</p>` : `<button class="btn primary" data-act="prof-switch" data-id="${p.id}">${T('Open dit profiel')}</button>`}
+      ${p.id !== 'main' ? `<button class="btn" data-act="prof-wiz" data-id="${p.id}">${T('Setup wizard opnieuw doorlopen')}</button><button class="btn danger" data-act="prof-del" data-id="${p.id}">${T('Profiel verwijderen')}</button>` : `<p class="hint">${T('Het hoofdprofiel bevat je bestaande gegevens en kan niet worden verwijderd.')}</p>`}`); },
+  'prof-save': el => { const p = PROFILES.find(x => x.id === el.dataset.id); if (!p) return; p.name = val('#prof-name').trim(); saveProfiles(); closeSheet(); render(); toast('Opgeslagen'); },
   'prof-switch': el => switchProfile(el.dataset.id),
   'prof-wiz': el => { const p = PROFILES.find(x => x.id === el.dataset.id); if (!p) return; p.wiz = true; saveProfiles(); try { localStorage.removeItem(p.key); } catch (e) {} switchProfile(p.id); },
   'prof-del': el => { const i = PROFILES.findIndex(x => x.id === el.dataset.id); if (i < 1) return; if (!confirm(T('Dit profiel en al zijn gegevens verwijderen?'))) return;
-    try { localStorage.removeItem(PROFILES[i].key); } catch (e) {} PROFILES.splice(i, 1); saveProfiles(); closeSheet(); render(); },
+    const cur = PROFILES[i].id === PROF.id; try { localStorage.removeItem(PROFILES[i].key); } catch (e) {} PROFILES.splice(i, 1); saveProfiles();
+    if (cur) return switchProfile('main'); closeSheet(); render(); },
   'acc-tx': el => { ui.atx = null; sheetAccTx(el.dataset.acc); },
   'atx-f': el => { ui.atx.f = el.dataset.v; sheetAccTx(ui.atx.acc); },
   'atx-sort': () => { const o = ['new', 'old', 'amt']; ui.atx.so = o[(o.indexOf(ui.atx.so) + 1) % 3]; sheetAccTx(ui.atx.acc); },
@@ -3993,7 +3996,7 @@ const WZ = {
     s3: ['Dank je wel. Laten we vaststellen wat de *saldi* van je overige rekeningen en bezittingen *nu* zijn'],
     balHint: 'Vul in wat je weet. Je kan het later altijd aanpassen.', owe: 'nog schuld', house: 'waarde woning', lent: 'nog te ontvangen',
     s4: ['We zijn er nu *bijna*', 'Ik wil graag weten hoe de *cashflow* door het jaar eruit gaat zien', '*Geen zorgen*, je kan alles later nog aanpassen'],
-    cfHint: 'Tik op een post om de bedragen per maand in te vullen.', perMonth: 'per maand', perYear: 'per jaar', notSet: 'nog invullen',
+    cfHint: 'Tik op een post om de bedragen per maand in te vullen.', expMove: 'Klopt deze verdeling? Houd ingedrukt om te verplaatsen.', dropHere: 'Sleep hier een uitgave naartoe', perMonth: 'per maand', perYear: 'per jaar', notSet: 'nog invullen',
     gInc: 'Inkomsten', gVast: 'Vaste lasten', gDyme: 'Maandbudgetten', gPot: 'Jaarbudgetten', gSav: 'Sparen en beleggen', gDebt: 'Hypotheek en leningen',
     s5: ['Klaar!', 'Laten we *beginnen*']
   },
@@ -4007,7 +4010,7 @@ const WZ = {
     s3: ['Thank you. Let’s set the current *balances* of your other accounts and assets'],
     balHint: 'Fill in what you know. You can always change it later.', owe: 'still owed', house: 'home value', lent: 'still to receive',
     s4: ['We’re *almost* there', 'I’d like to know what your *cash flow* looks like through the year', '*Don’t worry*, you can change everything later'],
-    cfHint: 'Tap an item to enter the amounts per month.', perMonth: 'per month', perYear: 'per year', notSet: 'to fill in',
+    cfHint: 'Tap an item to enter the amounts per month.', expMove: 'Is this split right? Press and hold to move.', dropHere: 'Drag an expense here', perMonth: 'per month', perYear: 'per year', notSet: 'to fill in',
     gInc: 'Income', gVast: 'Fixed costs', gDyme: 'Monthly budgets', gPot: 'Yearly budgets', gSav: 'Saving and investing', gDebt: 'Mortgage and loans',
     s5: ['Done!', 'Let’s *get started*']
   }
@@ -4050,60 +4053,85 @@ const wzL = () => (WIZ && WIZ.d.lang) || 'nl';
 const wzT = k => (WZ[wzL()] || WZ.nl)[k];
 const wzN = row => wzL() === 'en' ? row[2] : row[1];
 const wzMark = s => esc(s).replace(/\*(.+?)\*/g, '<em>$1</em>');
+const wzLines = k => wzT(k).map(l => wzMark(l.replace('{n}', WIZ.d.name ? `, ${WIZ.d.name}` : '')));
 function wizStart() {
-  WIZ = { step: 0, d: { lang: 'nl', name: '', banks: [], region: 'nl', inc: new Set(), exp: new Set(), inv: new Set(), daily: '', bal: {} } };
+  WIZ = { step: 0, tok: 0, d: { lang: 'nl', name: '', banks: [], region: 'nl', inc: new Set(), exp: new Set(), inv: new Set(), daily: '', bal: {}, expKind: {} } };
   const el = document.createElement('div'); el.id = 'wiz'; el.className = 'wiz'; el.innerHTML = `<div class="wiz-body" id="wiz-body"></div><div class="wiz-foot" id="wiz-foot"></div><div class="wiz-tap" id="wiz-tap" hidden><span>${wzT('tap')}</span><i></i><i></i><i></i></div>`;
   document.body.appendChild(el); document.body.classList.add('wiz-on');
-  el.addEventListener('click', wizClick); el.addEventListener('input', wizInput); el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'wz-bank') { e.preventDefault(); wizAddBank(e.target.value); } if (e.key === 'Enter' && e.target.id === 'wz-name') { e.preventDefault(); wizNext(); } });
+  el.addEventListener('click', wizClick); el.addEventListener('input', wizInput); el.addEventListener('pointerdown', wizPress);
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'wz-bank') { e.preventDefault(); wizAddBank(e.target.value); } if (e.key === 'Enter' && e.target.id === 'wz-name') { e.preventDefault(); wizNext(); } });
   wizShow();
 }
 const wizBody = () => $('#wiz-body'), wizFoot = () => $('#wiz-foot');
-function wizSet(body, foot = '', cls = '') { const b = wizBody(); b.className = 'wiz-body ' + cls; b.innerHTML = body; wizFoot().innerHTML = foot; tapHint(false); }
-const footBtn = (label, act = 'wz-next', on = true) => `<button class="wiz-go" data-wz="${act}"${on ? '' : ' hidden'}>${label} <span>›</span></button>`;
-const pills = (opts, sel, attr) => `<div class="wiz-pills">${opts.map(o => `<button class="wiz-pill${sel.has(o[0]) ? ' on' : ''}" data-wz="${attr}" data-k="${o[0]}">${esc(wzN(o))}</button>`).join('')}</div>`;
-// verhaal: zin voor zin, tik voor de volgende; na een paar seconden zonder tik verschijnt 'Tap'
+// elke nieuwe pagina: oude inhoud vervaagt langzaam, nieuwe komt langzaam op. instant: alleen de inhoud verversen
+function wizSet(body, foot = '', cls = '', then, instant) {
+  const b = wizBody(), f = wizFoot(), tok = ++WIZ.tok; tapHint(false);
+  const put = () => { if (tok !== WIZ.tok) return; b.className = 'wiz-body ' + cls + (instant ? '' : ' hide'); b.innerHTML = body; f.innerHTML = foot; if (!instant) f.classList.add('hide');
+    b.scrollTop = 0; void b.offsetWidth; b.classList.remove('hide'); f.classList.remove('hide'); if (then) then(); };
+  if (instant || !b.innerHTML.trim()) return put();
+  b.classList.add('hide'); f.classList.add('hide'); setTimeout(put, 600);
+}
+// onderbalk: terug-pijltje links, verder rechts
+const nav = (label, act = 'wz-next', on = true, back = true) => `${back ? `<button class="wiz-back" data-wz="wz-back" aria-label="Terug">‹</button>` : '<span></span>'}${label ? `<button class="wiz-go" data-wz="${act}"${on ? '' : ' hidden'}>${label} <span>›</span></button>` : ''}`;
+// pills speels gerangschikt: rijen die samen een cirkel vormen
+function cloud(opts, sel, attr, extra = '') {
+  const n = opts.length, rows = Math.max(1, Math.round(Math.sqrt(n * 0.8))), w = [...Array(rows)].map((_, i) => Math.sin(Math.PI * (i + 0.5) / rows));
+  const tw = sum(w); let cnt = w.map(x => Math.max(1, Math.round(x / tw * n))), diff = n - sum(cnt);
+  for (let i = Math.floor(rows / 2), j = 0; diff !== 0 && j < 50; j++, i = (i + 1) % rows) { if (diff > 0) { cnt[i]++; diff--; } else if (cnt[i] > 1) { cnt[i]--; diff++; } }
+  let h = '', k = 0;
+  for (const c of cnt) { h += `<div class="wiz-crow">${opts.slice(k, k + c).map((o, i) => `<button class="wiz-pill${sel.has(o[0]) ? ' on' : ''}${extra}" data-wz="${attr}" data-k="${o[0]}" style="--i:${k + i}">${esc(wzN(o))}</button>`).join('')}</div>`; k += c; }
+  return `<div class="wiz-cloud">${h}</div>`;
+}
 function tapHint(on) { const t = $('#wiz-tap'); if (t) { t.hidden = !on; t.querySelector('span').textContent = wzT('tap'); } }
-function wizStory(lines, done, keep) {   // keep: laatste zin blijft staan en het vervolg verschijnt eronder
-  WIZ.story = { lines, i: 0, done, keep };
-  wizSet('<div class="wiz-story" id="wz-story"></div>', '', 'wstory');
-  wizStoryNext();
+// verhaal: zin voor zin; bij tikken schuift de vorige zin subtiel omhoog en vervaagt
+function wizStory(key, done, keep) {
+  WIZ.story = { lines: wzLines(key), i: 0, done, keep };
+  wizSet('<div class="wiz-story" id="wz-story"></div>', '', 'wstory', wizStoryNext);
 }
 function wizStoryNext() {
   const st = WIZ.story; if (!st) return;
   clearTimeout(WIZ.idle); tapHint(false);
-  if (st.i >= st.lines.length) { WIZ.story = null; const box = $('#wz-story'); if (box) box.classList.add('fade'); setTimeout(st.done, 450); return; }
+  if (st.i >= st.lines.length) { WIZ.story = null; st.done(); return; }
   const box = $('#wz-story'); for (const p of box.children) p.classList.add('old');
-  const p = document.createElement('p'); p.className = 'wiz-line'; p.innerHTML = wzMark(st.lines[st.i++].replace('{n}', WIZ.d.name ? `, ${WIZ.d.name}` : '')); box.appendChild(p);
-  if (st.keep && st.i >= st.lines.length) { WIZ.story = null; setTimeout(st.done, 700); return; }
+  const p = document.createElement('p'); p.className = 'wiz-line'; p.innerHTML = st.lines[st.i++]; box.appendChild(p);
+  if (st.keep && st.i >= st.lines.length) { WIZ.story = null; setTimeout(st.done, 900); return; }
   WIZ.idle = setTimeout(() => tapHint(true), 2600);
 }
+const storyStatic = key => `<div class="wiz-story static">${wzLines(key).map((l, i, a) => `<p class="wiz-line${i < a.length - 1 ? ' old' : ''}">${l}</p>`).join('')}</div>`;
 function wizShow() {
   const d = WIZ.d, s = WIZ.step;
-  if (s === 0) return wizSet(`<div class="wiz-hello"><div class="w1">${wzT('welcome')}</div><div class="w2">Track One</div></div>`, footBtn(wzT('start')), 'wcenter');
-  if (s === 1) return wizSet(`<h1 class="wiz-q">${wzT('lang')}</h1><div class="wiz-pills big">${[['nl', 'Nederlands'], ['en', 'English']].map(([l, n]) => `<button class="wiz-pill${d.lang === l ? ' on' : ''}" data-wz="lang" data-k="${l}">${n}</button>`).join('')}</div>`, footBtn(wzT('next')));
-  if (s === 2) { wizSet(`<h1 class="wiz-q">${wzMark(wzT('name'))}</h1><input class="wiz-in" id="wz-name" maxlength="30" autocomplete="given-name" placeholder="${esc(wzT('namePh'))}" value="${esc(d.name)}">`, footBtn(wzT('next'), 'wz-next', !!d.name)); setTimeout(() => $('#wz-name') && $('#wz-name').focus(), 300); return; }
-  if (s === 3) return wizStory(wzT('s1'), () => { WIZ.step++; wizShow(); });
+  if (s === 0) return wizSet(`<div class="wiz-hello"><div class="w1">${wzT('welcome')}</div><div class="w2">Track One</div></div>`, `${PROFILES.length > 1 ? `<button class="wiz-back" data-wz="wz-cancel" aria-label="Terug">‹</button>` : '<span></span>'}<button class="wiz-go" data-wz="wz-next">${wzT('start')} <span>›</span></button>`, 'wcenter');
+  if (s === 1) return wizSet(`<h1 class="wiz-q">${wzT('lang')}</h1><div class="wiz-cloud"><div class="wiz-crow">${[['nl', 'Nederlands'], ['en', 'English']].map(([l, n]) => `<button class="wiz-pill${d.lang === l ? ' on' : ''}" data-wz="lang" data-k="${l}">${n}</button>`).join('')}</div></div>`, nav(wzT('next')));
+  if (s === 2) return wizSet(`<h1 class="wiz-q">${wzMark(wzT('name'))}</h1><input class="wiz-in" id="wz-name" maxlength="30" autocomplete="given-name" placeholder="${esc(wzT('namePh'))}" value="${esc(d.name)}">`, nav(wzT('next'), 'wz-next', !!d.name), '', () => $('#wz-name').focus());
+  if (s === 3) return wizStory('s1', () => { WIZ.step++; wizShow(); });
   if (s === 4) return wizBanks();
-  if (s === 5) return wizSet(`<h1 class="wiz-q">${wzMark(wzT('inc'))}</h1>${pills(WZ_INC, d.inc, 'inc')}`, footBtn(wzT('go')), 'wtop');
-  if (s === 6) return wizSet(`<h1 class="wiz-q">${wzMark(wzT('exp'))}</h1><p class="wiz-sub">${esc(wzT('expSub'))}</p>${pills(WZ_EXP, d.exp, 'exp')}`, footBtn(wzT('go'), 'wz-exp-done'), 'wtop');
-  if (s === 7) return wizSet(`<h1 class="wiz-q">${wzMark(wzT('inv'))}</h1>${pills(WZ_INV, d.inv, 'inv')}`, footBtn(wzT('go')), 'wtop');
-  if (s === 8) return wizStory(wzT('s2'), () => wizDaily(), true);
-  if (s === 9) return wizStory(wzT('s3'), () => wizBalances(), true);
-  if (s === 10) return wizStory(wzT('s4'), () => { wizBuild(); wizCashflow(); }, true);
-  if (s === 11) return wizStory(wzT('s5'), wizFinish);
+  if (s === 5) return wizSet(`<h1 class="wiz-q">${wzMark(wzT('inc'))}</h1>${cloud(WZ_INC, d.inc, 'inc')}`, nav(wzT('go')));
+  if (s === 6) { WIZ.grouped = false; return wizSet(`<h1 class="wiz-q">${wzMark(wzT('exp'))}</h1><p class="wiz-sub">${esc(wzT('expSub'))}</p>${cloud(WZ_EXP, d.exp, 'exp')}`, nav(wzT('go'), 'wz-exp-done')); }
+  if (s === 7) return wizSet(`<h1 class="wiz-q">${wzMark(wzT('inv'))}</h1>${cloud(WZ_INV, d.inv, 'inv')}`, nav(wzT('go')));
+  if (s === 8) return WIZ.direct ? wizDaily(true) : wizStory('s2', () => wizDaily(), true);
+  if (s === 9) return WIZ.direct ? wizBalances() : wizStory('s3', () => wizBalances(), true);
+  if (s === 10) return WIZ.direct ? wizCashflow() : wizStory('s4', () => { wizBuild(); wizCashflow(); }, true);
+  if (s === 11) return wizStory('s5', wizFinish);
 }
 function wizNext() { const d = WIZ.d;
   if (WIZ.step === 2) { d.name = (val('#wz-name') || '').trim(); if (!d.name) return; }
-  WIZ.step++; wizShow(); }
+  WIZ.direct = false; WIZ.step++; wizShow(); }
+// terug: naar de vorige vraag (verhalen worden overgeslagen)
+function wizBack() {
+  const s = WIZ.step;
+  if (s === 6 && WIZ.grouped) { WIZ.grouped = false; return wizShow(); }
+  const to = { 1: 0, 2: 1, 4: 2, 5: 4, 6: 5, 7: 6, 8: 7, 9: 8, 10: 9 }[s]; if (to == null) return;
+  if (s === 10) WIZ.cf = false;
+  WIZ.step = to; WIZ.direct = to >= 8; WIZ.story = null; clearTimeout(WIZ.idle); wizShow();
+}
 // stap: banken met aanvullen (NL of Europa)
-function wizBanks() {
-  const d = WIZ.d;
+function wizBanks(instant) {
+  const d = WIZ.d, more = !d.banks.length || WIZ.moreBank;
   wizSet(`<h1 class="wiz-q">${wzMark(wzT('banks'))}</h1>
     <div class="wiz-chips" id="wz-chips">${d.banks.map((b, i) => `<span class="wiz-chip">${esc(b)}<button data-wz="bank-del" data-i="${i}" aria-label="x">×</button></span>`).join('')}</div>
-    <div class="wiz-bank" id="wz-bankrow"${d.banks.length && !WIZ.moreBank ? ' hidden' : ''}><input class="wiz-in" id="wz-bank" autocomplete="off" placeholder="${esc(wzT('bankPh'))}"><button class="wiz-flag" data-wz="region" aria-label="NL / EU">${d.region === 'nl' ? '🇳🇱' : '🇪🇺'}</button></div>
+    <div class="wiz-bank" id="wz-bankrow"${more ? '' : ' hidden'}><input class="wiz-in" id="wz-bank" autocomplete="off" placeholder="${esc(wzT('bankPh'))}"><button class="wiz-flag" data-wz="region" aria-label="NL / EU">${d.region === 'nl' ? '🇳🇱' : '🇪🇺'}</button></div>
     <div class="wiz-sugg" id="wz-sugg"></div>
-    ${d.banks.length && !WIZ.moreBank ? `<button class="wiz-link" data-wz="bank-more">${esc(wzT('bankMore'))}</button>` : ''}`, footBtn(wzT('go'), 'wz-next', d.banks.length > 0), 'wtop');
-  if (!d.banks.length || WIZ.moreBank) setTimeout(() => $('#wz-bank') && $('#wz-bank').focus(), 300);
+    ${more ? '' : `<button class="wiz-link" data-wz="bank-more">${esc(wzT('bankMore'))}</button>`}`, nav(wzT('go'), 'wz-next', d.banks.length > 0), '', () => { if (more) $('#wz-bank').focus(); }, instant);
 }
 function wizSugg(q) {
   const box = $('#wz-sugg'); if (!box) return; q = normTxt(q || '');
@@ -4111,21 +4139,37 @@ function wizSugg(q) {
   const L = ((window.BANKS || {})[WIZ.d.region] || []), hit = L.filter(b => normTxt(b).includes(q)).sort((a, b) => normTxt(a).indexOf(q) - normTxt(b).indexOf(q)).slice(0, 6);
   box.innerHTML = hit.map(b => `<button class="wiz-sg" data-wz="bank-pick" data-b="${esc(b)}">${esc(b)}</button>`).join('') + (hit.some(b => normTxt(b) === q) ? '' : `<button class="wiz-sg add" data-wz="bank-pick" data-b="${esc($('#wz-bank').value.trim())}">${esc(wzT('bankAdd'))} “${esc($('#wz-bank').value.trim())}”</button>`);
 }
-function wizAddBank(b) { b = (b || '').trim(); if (!b) return; if (!WIZ.d.banks.some(x => x.toLowerCase() === b.toLowerCase())) WIZ.d.banks.push(b); WIZ.moreBank = false; wizBanks(); }
-// uitgaven: niet gekozen verdwijnen, de rest wordt in hoofdcategorieën ingedeeld
-function wizExpGroups() {
-  const d = WIZ.d, groups = [['vast', wzT('gVast')], ['dyme', wzT('gDyme')], ['pot', wzT('gPot')]];
-  const b = wizBody(); b.querySelectorAll('.wiz-pill:not(.on)').forEach(x => x.classList.add('gone'));
-  setTimeout(() => {
-    wizSet(`<h1 class="wiz-q">${wzMark(wzT('exp'))}</h1>${groups.map(([k, n]) => { const xs = WZ_EXP.filter(e => e[3] === k && d.exp.has(e[0])); return xs.length ? `<div class="wiz-grp"><div class="wiz-gh">${esc(n)}</div><div class="wiz-pills">${xs.map(e => `<span class="wiz-pill on static">${esc(wzN(e))}</span>`).join('')}</div></div>` : ''; }).join('')}`, footBtn(wzT('go')), 'wtop');
-  }, d.exp.size ? 420 : 0);
+function wizAddBank(b) { b = (b || '').trim(); if (!b) return; if (!WIZ.d.banks.some(x => x.toLowerCase() === b.toLowerCase())) WIZ.d.banks.push(b); WIZ.moreBank = false; wizBanks(true); }
+// uitgaven: niet gekozen verdwijnen, de rest wordt ingedeeld; ingedrukt houden om te verplaatsen
+const expKind = e => WIZ.d.expKind[e[0]] || e[3];
+function wizExpGroups(instant) {
+  const d = WIZ.d; WIZ.grouped = true;
+  const show = () => wizSet(`<h1 class="wiz-q">${wzMark(wzT('exp'))}</h1><p class="wiz-sub">${esc(wzT('expMove'))}</p>${[['vast', wzT('gVast')], ['dyme', wzT('gDyme')], ['pot', wzT('gPot')]].map(([k, n]) => { const xs = WZ_EXP.filter(e => expKind(e) === k && d.exp.has(e[0]));
+      return `<div class="wiz-grp" data-kind="${k}"><div class="wiz-gh">${esc(n)}</div>${xs.length ? cloud(xs, d.exp, 'expm', ' movable') : `<div class="wiz-drop">${esc(wzT('dropHere'))}</div>`}</div>`; }).join('')}`, nav(wzT('go')), '', null, instant);
+  if (instant) return show();
+  wizBody().querySelectorAll('.wiz-pill:not(.on)').forEach(x => x.classList.add('gone'));
+  setTimeout(show, d.exp.size ? 500 : 0);
+}
+function wizPress(e) {
+  const p = e.target.closest('.wiz-pill.movable'); if (!p) return;
+  const x0 = e.clientX, y0 = e.clientY; let ghost = null;
+  const t = setTimeout(() => {
+    ghost = p.cloneNode(true); ghost.className = 'wiz-pill on wiz-ghost'; document.body.appendChild(ghost); p.classList.add('lifted');
+    try { navigator.vibrate && navigator.vibrate(10); } catch (er) {} mv({ clientX: x0, clientY: y0 });
+  }, 380);
+  const mv = ev => { if (!ghost) { if (Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) > 10) end(); return; }
+    ghost.style.left = ev.clientX + 'px'; ghost.style.top = ev.clientY + 'px';
+    $$('.wiz-grp').forEach(g => g.classList.remove('over')); const g = document.elementFromPoint(ev.clientX, ev.clientY); const gr = g && g.closest('.wiz-grp'); if (gr) gr.classList.add('over'); };
+  const up = ev => { if (ghost) { const g = document.elementFromPoint(ev.clientX, ev.clientY), gr = g && g.closest('.wiz-grp'); if (gr) WIZ.d.expKind[p.dataset.k] = gr.dataset.kind; } end(); if (ghost) wizExpGroups(true); };
+  const end = () => { clearTimeout(t); removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', end); if (ghost) ghost.remove(); p.classList.remove('lifted'); $$('.wiz-grp').forEach(g => g.classList.remove('over')); };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', end);
 }
 // welke bank is de dagelijkse (lopende) rekening
-function wizDaily() {
+function wizDaily(direct) {
   const d = WIZ.d; if (!d.banks.length) { WIZ.step = 9; return wizShow(); }
-  const box = $('#wz-story'); if (!box) return;
-  const div = document.createElement('div'); div.className = 'wiz-pills wiz-daily'; div.innerHTML = d.banks.map(b => `<button class="wiz-pill" data-wz="daily" data-b="${esc(b)}">${esc(b)}</button>`).join('');
-  box.appendChild(div);
+  const pillsH = `<div class="wiz-cloud wiz-daily"><div class="wiz-crow">${d.banks.map(b => `<button class="wiz-pill${d.daily === b ? ' on' : ''}" data-wz="daily" data-b="${esc(b)}">${esc(b)}</button>`).join('')}</div></div>`;
+  if (direct) return wizSet(storyStatic('s2') + pillsH, nav(''), 'wstory');
+  const box = $('#wz-story'); if (!box) return; box.insertAdjacentHTML('beforeend', pillsH); wizFoot().innerHTML = nav('');
 }
 // saldi van overige rekeningen, beleggingen en leningen
 function wizBalItems() {
@@ -4137,61 +4181,68 @@ function wizBalItems() {
 function wizBalances() {
   const d = WIZ.d, it = wizBalItems();
   if (!it.length) { WIZ.step = 10; return wizShow(); }
-  const box = $('#wz-story'), keep = box ? box.innerHTML : '';
-  wizSet(`<div class="wiz-story static">${keep}</div><p class="wiz-sub">${esc(wzT('balHint'))}</p><div class="wiz-bal">${it.map(x => `<label class="wiz-row"><span>${esc(x.n)}${x.debt ? `<small>${esc(wzT(x.debt === 'uitlening' ? 'lent' : 'owe'))}</small>` : ''}</span><input class="wiz-in sm" inputmode="decimal" data-bal="${esc(x.k)}" placeholder="€ 0" value="${d.bal[x.k] != null ? numIn(d.bal[x.k]) : ''}"></label>${x.debt === 'hypotheek' ? `<label class="wiz-row sub"><span>${esc(wzT('house'))}</span><input class="wiz-in sm" inputmode="decimal" data-bal="house" placeholder="€ 0" value="${d.bal.house != null ? numIn(d.bal.house) : ''}"></label>` : ''}`).join('')}</div>`, footBtn(wzT('go'), 'wz-bal-done'), 'wtop');
+  wizSet(`${storyStatic('s3')}<p class="wiz-sub">${esc(wzT('balHint'))}</p><div class="wiz-bal">${it.map(x => `<label class="wiz-row"><span>${esc(x.n)}${x.debt ? `<small>${esc(wzT(x.debt === 'uitlening' ? 'lent' : 'owe'))}</small>` : ''}</span><input class="wiz-in sm" inputmode="decimal" data-bal="${esc(x.k)}" placeholder="€ 0" value="${d.bal[x.k] != null ? numIn(d.bal[x.k]) : ''}"></label>${x.debt === 'hypotheek' ? `<label class="wiz-row sub"><span>${esc(wzT('house'))}</span><input class="wiz-in sm" inputmode="decimal" data-bal="house" placeholder="€ 0" value="${d.bal.house != null ? numIn(d.bal.house) : ''}"></label>` : ''}`).join('')}</div>`, nav(wzT('go'), 'wz-bal-done'), '', null, WIZ.direct === 'inst');
 }
-// alles omzetten naar een profiel
+// alles omzetten naar het profiel; bij opnieuw opbouwen (na terug) blijven ingevulde bedragen bewaard
 function wizBuild() {
   const d = WIZ.d, y = S.settings.year, z = () => z12(), lang = d.lang;
   const tn = (nl, en) => lang === 'en' ? en : nl;
+  const old = { lines: {}, dyme: {}, pots: {}, debts: {} };
+  for (const l of S.lines || []) old.lines[l.type + '|' + l.name] = l; for (const x of S.dyme || []) old.dyme[x.name] = x;
+  for (const x of S.pots || []) old.pots[x.name] = x; for (const x of S.debts || []) old.debts[x.kind + '|' + x.name] = x;
   S.settings.lang = lang; setLangFormats(lang); document.documentElement.lang = lang;
   S.settings.userName = d.name; S.settings.dailyBank = d.daily || '';
   S.lines = []; S.dyme = []; S.pots = [{ ...KAS }]; S.assets = []; S.debts = []; S.savPots = []; S.incCats = [];
+  const keepM = (type, name) => { const o = old.lines[type + '|' + name]; return o ? [...o.m] : z(); };
   const savBanks = d.banks.filter(b => b !== d.daily);
   S.settings.accName = savBanks[0] || (d.daily ? `${d.daily} ${tn('Sparen', 'Savings')}` : tn('Spaarrekening', 'Savings account'));
   S.settings.startSavings = +d.bal['bank:' + savBanks[0]] || 0; S.settings.startAuto = false;
   for (const b of savBanks.slice(1)) S.assets.push({ id: uid(), type: 'rek', name: b, line: 'none', ret: 0, start: { [y]: +d.bal['bank:' + b] || 0 }, vals: [] });
-  // inkomsten met categorie
-  for (const o of WZ_INC) if (d.inc.has(o[0]) && o[4]) { const cat = o[3]; if (cat && !S.incCats.includes(cat)) S.incCats.push(cat); S.lines.push({ id: uid(), type: 'inkomen', name: o[4], m: z(), cat: cat || null }); }
+  for (const o of WZ_INC) if (d.inc.has(o[0]) && o[4]) { const cat = o[3]; if (cat && !S.incCats.includes(cat)) S.incCats.push(cat); S.lines.push({ id: uid(), type: 'inkomen', name: o[4], m: keepM('inkomen', o[4]), cat: cat || null }); }
   for (const e of WZ_EXP) if (d.exp.has(e[0])) {
-    const n = wzN(e);
-    if (e[3] === 'vast') S.lines.push({ id: uid(), type: 'vast', name: n, m: z() });
-    else if (e[3] === 'dyme') S.dyme.push({ id: uid(), name: n, doel: z(), grens: z(), cats: [] });
-    else S.pots.splice(S.pots.length - 1, 0, { id: uid(), name: n, doel: 0, grens: 0, acct: 'lopend', vrij: true });
+    const n = wzN(e), k = expKind(e);
+    if (k === 'vast') S.lines.push({ id: uid(), type: 'vast', name: n, m: keepM('vast', n) });
+    else if (k === 'dyme') { const o = old.dyme[n]; S.dyme.push({ id: uid(), name: n, doel: o ? [...o.doel] : z(), grens: o ? [...o.grens] : z(), cats: [] }); }
+    else { const o = old.pots[n]; S.pots.splice(S.pots.length - 1, 0, { id: uid(), name: n, doel: o ? o.doel : 0, grens: o ? o.grens : 0, acct: o ? o.acct : 'lopend', vrij: o ? o.vrij : true }); }
   }
   S.lines.push({ id: uid(), type: 'sparen', name: 'Spaar', rest: true, m: z(), acc: '' });
   const today0 = iso(today());
   for (const o of WZ_INV) if (d.inv.has(o[0])) {
     const v = +d.bal['inv:' + o[0]] || 0;
     if (o[3] === 'asset') { const A = { id: uid(), type: o[4], name: wzN(o), line: 'none', ret: (ASSET_TYPES.find(t => t.id === o[4]) || {}).ret || 0, start: { [y]: v }, vals: [] }; S.assets.push(A);
-      if (aType(A).beleg) S.lines.push({ id: uid(), type: 'overboeking', inv: true, name: A.name, m: z(), acc: A.id }); }
-    else { const hyp = o[4] === 'hypotheek';
-      S.debts.push({ id: uid(), kind: o[4], name: wzN(o), amount: v, rate: hyp ? 3.5 : 5, years: hyp ? 30 : 5, start: today0, vorm: 'annuitair', afbetalen: true, house: hyp ? (+d.bal.house || 0) : 0, aftrek: 0, inExp: v > 0, extra: [] }); }
+      if (aType(A).beleg) S.lines.push({ id: uid(), type: 'overboeking', inv: true, name: A.name, m: keepM('overboeking', A.name), acc: A.id }); }
+    else { const hyp = o[4] === 'hypotheek', od = old.debts[o[4] + '|' + wzN(o)];
+      S.debts.push({ id: uid(), kind: o[4], name: wzN(o), amount: v, rate: od ? od.rate : hyp ? 3.5 : 5, years: od ? od.years : hyp ? 30 : 5, start: today0, vorm: od ? od.vorm : 'annuitair', afbetalen: true, house: hyp ? (+d.bal.house || 0) : 0, aftrek: od ? od.aftrek : 0, inExp: v > 0, extra: [] }); }
   }
   save(); render();
 }
 // cashflow: alle posten, tik om per maand in te vullen (opent de bestaande schermen)
-function wizCashflow() {
+function wizCashflow(instant) {
   WIZ.cf = true;
-  const box = $('#wz-story'), keep = box ? box.innerHTML : '';
   const row = (act, id, n, v, yr) => `<button class="wiz-cf" data-act="${act}" data-id="${id}"><span>${esc(n)}</span><span class="${v ? '' : 'todo'}">${v ? `${eur(v)} <small>${esc(wzT(yr ? 'perYear' : 'perMonth'))}</small>` : esc(wzT('notSet'))}</span><i>›</i></button>`;
   const avg = a => sum(a) / 12;
-  const g = (t, items) => items.length ? `<div class="wiz-gh">${esc(t)}</div><div class="wiz-cfl">${items.join('')}</div>` : '';
+  const g = (t, items) => items.length ? `<div class="wiz-gh l">${esc(t)}</div><div class="wiz-cfl">${items.join('')}</div>` : '';
   const L = t => S.lines.filter(l => l.type === t || (t === 'sav' && (l.type === 'sparen' || isInv(l))));
-  wizSet(`<div class="wiz-story static">${keep}</div><p class="wiz-sub">${esc(wzT('cfHint'))}</p>
+  wizSet(`${storyStatic('s4')}<p class="wiz-sub">${esc(wzT('cfHint'))}</p>
     ${g(wzT('gInc'), L('inkomen').map(l => row('edit-line', l.id, l.name, avg(l.m))))}
     ${g(wzT('gVast'), L('vast').map(l => row('edit-line', l.id, l.name, avg(l.m))))}
     ${g(wzT('gDebt'), (S.debts || []).map(x => row('debt-edit', x.id, x.name, x.inExp ? debtPayMonth(x, +S.settings.year, Math.max(0, today().getMonth())) : 0)))}
     ${g(wzT('gDyme'), S.dyme.map(x => row('edit-dyme', x.id, x.name, avg(x.doel))))}
     ${g(wzT('gPot'), S.pots.filter(p => !p.sys).map(p => row('edit-pot', p.id, p.name, +p.doel, true)))}
-    ${g(wzT('gSav'), L('sav').map(l => row('edit-line', l.id, l.rest ? `${S.settings.accName} · ${T('rest')}` : l.name, l.rest ? 0 : avg(l.m))))}`, footBtn(wzT('go'), 'wz-cf-done'), 'wtop');
+    ${g(wzT('gSav'), L('sav').map(l => row('edit-line', l.id, l.rest ? `${S.settings.accName} · ${T('rest')}` : l.name, l.rest ? 0 : avg(l.m))))}`, nav(wzT('go'), 'wz-cf-done'), '', null, instant);
 }
-function wizRefresh() { if (WIZ && WIZ.cf && !$('.sheet')) { const sc = wizBody().scrollTop; wizCashflow(); wizBody().scrollTop = sc; } }
+function wizRefresh() { if (WIZ && WIZ.cf && !$('.sheet')) { const sc = wizBody().scrollTop; wizCashflow(true); wizBody().scrollTop = sc; } }
 function wizFinish() {
   const p = PROFILES.find(x => x.id === PROF.id); if (p) { p.wiz = false; p.name = WIZ.d.name || p.name; saveProfiles(); }
   S.settings.wizDone = true; save();
   const el = $('#wiz'); el.classList.add('out'); document.body.classList.remove('wiz-on');
-  setTimeout(() => { el.remove(); WIZ = null; ui.tab = 'dash'; ui.anim = 'dash'; render(); ui.anim = null; }, 500);
+  setTimeout(() => { el.remove(); WIZ = null; ui.tab = 'dash'; ui.anim = 'dash'; render(); ui.anim = null; }, 800);
+}
+// eerste scherm terug: dit nieuwe profiel weggooien en terug naar het vorige
+function wizCancel() {
+  const i = PROFILES.findIndex(x => x.id === PROF.id), from = PROF.from && PROFILES.some(x => x.id === PROF.from) ? PROF.from : 'main';
+  if (i > 0) { try { localStorage.removeItem(PROF.key); } catch (e) {} PROFILES.splice(i, 1); saveProfiles(); }
+  switchProfile(from);
 }
 function wizInput(e) {
   const t = e.target;
@@ -4203,16 +4254,18 @@ function wizClick(e) {
   const b = e.target.closest('[data-wz]'), d = WIZ.d;
   if (!b) { if (WIZ.story && !e.target.closest('input,button,label')) wizStoryNext(); return; }
   const a = b.dataset.wz;
-  if (a === 'wz-next') return wizNext();
-  if (a === 'lang') { d.lang = b.dataset.k; S.settings.lang = d.lang; setLangFormats(d.lang); return wizShow(); }
+  if (a === 'wz-next') { if (WIZ.step === 6 && WIZ.grouped) { WIZ.direct = false; WIZ.step = 7; return wizShow(); } return wizNext(); }
+  if (a === 'wz-back') return wizBack();
+  if (a === 'wz-cancel') return wizCancel();
+  if (a === 'lang') { d.lang = b.dataset.k; S.settings.lang = d.lang; setLangFormats(d.lang); b.parentNode.querySelectorAll('.wiz-pill').forEach(x => x.classList.toggle('on', x === b)); const q = wizBody().querySelector('.wiz-q'); if (q) q.textContent = wzT('lang'); wizFoot().innerHTML = nav(wzT('next')); return; }
   if (a === 'inc' || a === 'exp' || a === 'inv') { const set = d[a], k = b.dataset.k; set.has(k) ? set.delete(k) : set.add(k); b.classList.toggle('on', set.has(k)); return; }
   if (a === 'wz-exp-done') return wizExpGroups();
   if (a === 'region') { d.region = d.region === 'nl' ? 'eu' : 'nl'; b.textContent = d.region === 'nl' ? '🇳🇱' : '🇪🇺'; wizSugg($('#wz-bank').value); $('#wz-bank').focus(); return; }
   if (a === 'bank-pick') return wizAddBank(b.dataset.b);
-  if (a === 'bank-del') { d.banks.splice(+b.dataset.i, 1); return wizBanks(); }
-  if (a === 'bank-more') { WIZ.moreBank = true; return wizBanks(); }
-  if (a === 'daily') { d.daily = b.dataset.b; b.classList.add('on'); const box = $('#wz-story'); setTimeout(() => { box.classList.add('fade'); setTimeout(() => { WIZ.step = 9; wizShow(); }, 450); }, 350); return; }
-  if (a === 'wz-bal-done') { WIZ.step = 10; return wizShow(); }
+  if (a === 'bank-del') { d.banks.splice(+b.dataset.i, 1); return wizBanks(true); }
+  if (a === 'bank-more') { WIZ.moreBank = true; return wizBanks(true); }
+  if (a === 'daily') { d.daily = b.dataset.b; b.parentNode.querySelectorAll('.wiz-pill').forEach(x => x.classList.toggle('on', x === b)); setTimeout(() => { WIZ.direct = false; WIZ.step = 9; wizShow(); }, 500); return; }
+  if (a === 'wz-bal-done') { WIZ.direct = false; WIZ.step = 10; return wizShow(); }
   if (a === 'wz-cf-done') { WIZ.cf = false; WIZ.step = 11; return wizShow(); }
 }
 
