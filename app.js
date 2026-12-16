@@ -859,7 +859,7 @@ function afterDelete(n) { save(); closeSheet(); render(); if (n) toast(T(n === 1
 const pendN = () => S.pending && S.pending.items ? S.pending.items.filter(t => !t.done).length : 0;
 const pendingHtml = () => S.pending && S.pending.items.length && !BIMP ? `<div class="banner"><span>Nog ${pendN()} transacties te bekijken</span><button data-act="bank-resume">Verder</button></div>` : '';
 function renderDash(m) {
-  let h = header('Overzicht', `Boekjaar ${m.y}`) + pendingHtml() + resBanner() + resHtml();
+  let h = header('Overzicht', `Boekjaar ${m.y}`) + dupBanner(m.y) + pendingHtml() + resBanner() + resHtml();
   if (!S.lines.length && !S.dyme.length) {
     return h + `<div class="card prose"><p><b>Welkom.</b> Lees je jaarbudget in, of bekijk de app eerst met demogegevens.</p>
       <button class="btn primary" data-act="pick-budget">Budget inlezen</button>
@@ -972,8 +972,14 @@ function yearHint(m, d, kb) {
   const pct = Math.round(sp / yr * 100), ok = sp <= todo;
   return ` · <span class="yr ${ok ? 'ok' : 'warn'}">${T('jaar {}%').replace('{}', pct)}${ok ? ` · ${T('nog {} dit jaar').replace('{}', eur(yr - sp))}` : ''}</span>`;
 }
+// nieuw (leeg) jaar met een vorig jaar ervoor: bovenaan een groene knop om dat budget over te nemen
+function dupBanner(y) {
+  const pv = (S.budgets || {})[y - 1], empty = !S.lines.length && !S.dyme.length && !S.pots.some(p => !p.sys);
+  if (!empty || !pv || !((pv.lines || []).length || (pv.dyme || []).length)) return '';
+  return `<div class="card dup-card"><div><b>${T('Nieuw jaar')} ${y}</b><small>${T('Neem je posten en budgetten van')} ${y - 1} ${T('over, dan pas je daarna aan wat anders is.')}</small></div><button class="btn" data-act="dup-prev">${T('Vorig jaar dupliceren')}</button></div>`;
+}
 function renderBudget(m) {
-  let h = header('Budgetten', `Boekjaar ${m.y}`) + pendingHtml();
+  let h = header('Budgetten', `Boekjaar ${m.y}`) + dupBanner(m.y) + pendingHtml();
   if (!S.lines.length && !S.dyme.length) return h + `<div class="card empty">Nog geen budget. Lees er een in via Instellingen.</div>`;
   const mode = ui.budMode;
   h += `<div class="seg"><button data-act="budmode" data-mode="periode" class="${mode === 'periode' ? 'on' : ''}">Deze periode</button><button data-act="budmode" data-mode="jaar" class="${mode === 'jaar' ? 'on' : ''}">Dit jaar</button></div>`;
@@ -1150,7 +1156,10 @@ function renderSpaar(m) {
     <div class="sub" style="margin-top:6px">${m.cur < 0 ? 'Startsaldo boekjaar' : `${esc(mainAcc())} ${T("per salarisdag")} ${dLong(lastPay)}: ${eur(m.periodStart[k0])}`}${m.lastKas ? ` · laatst ingevoerd ${dShort(fromIso(m.lastKas.date))}` : ''}</div>
 `;
   h += vHead;   // eerst de verdeling (cirkel), daaronder de standen
-  const pots = any || DN.length ? [{ id: 'spaar', label: m.otherA.some(x => x.a.type === 'rek') ? T('Rekeningen') : mainAcc(), amt: m.savingsNow + sum(m.otherA.filter(x => x.a.type === 'rek').map(x => x.now)), color: POT_COLORS[0] }] : potsNow(m); for (const x of [...m.belegA, ...m.otherA.filter(x => x.a.type !== 'rek')]) pots.push({ id: x.id, label: x.name, amt: x.now, color: x.color });
+  const pots = any || DN.length ? [{ id: 'spaar', label: m.otherA.some(x => x.a.type === 'rek') ? T('Rekeningen') : mainAcc(), amt: m.savingsNow + sum(m.otherA.filter(x => x.a.type === 'rek').map(x => x.now)), color: POT_COLORS[0] }] : potsNow(m); {   // alleen hoofdcategorieën: alle beleggingen samen, alle overige bezittingen samen
+    const bel = sum(m.belegA.map(x => x.now)), oth = m.otherA.filter(x => x.a.type !== 'rek'), bez = sum(oth.map(x => x.now));
+    if (m.belegA.length && Math.abs(bel) > 0.5) pots.push({ id: 'beleg', label: T('Beleggingen'), amt: bel, color: INV_COLOR });
+    if (oth.length && Math.abs(bez) > 0.5) pots.push({ id: 'bezit', label: T('Bezittingen'), amt: bez, color: '#8C6D3E' }); }
   // woning (overwaarde: waarde min hypotheek) en uitgeleend geld horen ook in de verdeling
   if (H.length) pots.push({ id: 'woning', label: T('Woning'), amt: house - sum(hyp.map(x => x.b)), color: '#B8875A' });
   const lent = sum(loans.filter(x => x.b > 0).map(x => x.b)); if (lent > 0.5) pots.push({ id: 'uitgeleend', label: T('Uitgeleend'), amt: lent, color: '#8C7AB8' });
@@ -1288,7 +1297,7 @@ function render() {
   const m = model();
   document.documentElement.lang = S.settings.lang || 'nl';
   if (WIZ && WIZ.cf) setTimeout(wizRefresh, 380);
-  $('#main').innerHTML = ui.tab === 'budget' ? renderBudget(m) : ui.tab === 'spaar' ? renderSpaar(m) : ui.tab === 'instel' ? renderInstel(m) : renderDash(m);
+  $('#main').innerHTML = ui.tab === 'budget' ? renderBudget(m) : ui.tab === 'spaar' ? renderSpaar(m) : ui.tab === 'instel' ? renderInstel(m) : renderDash(m); fmtAmts($('#main'));
   { const bs = $$('#tabbar button'), gi = bs.findIndex(b => b.dataset.tab === ui.tab), g = $('#tab-glass'); if (g && gi >= 0 && !TABDRAG) g.style.setProperty('--gi', gi); }
   $$('#tabbar button').forEach(b => { b.classList.toggle('on', b.dataset.tab === ui.tab); const sp = $('span', b); if (sp) { sp.dataset.nl = sp.dataset.nl || sp.textContent; sp.textContent = T(sp.dataset.nl); } });
   trDom($('#main'));
@@ -1338,12 +1347,25 @@ function render() {
 /* ───────────── sheets ───────────── */
 function openSheet(title, body, opts = {}) {
   const ex = opts.kind && $(`#sheet-root .sheet[data-kind="${opts.kind}"]`);
-  if (ex) { $('#sheet-body').innerHTML = body; trDom($('#sheet-root')); return; }
+  if (ex) { $('#sheet-body').innerHTML = body; trDom($('#sheet-root')); fmtAmts($('#sheet-root')); return; }
   $('#sheet-root').innerHTML = `<div class="backdrop" data-act="close-sheet"></div><div class="sheet" role="dialog" aria-label="${esc(title)}" data-kind="${opts.kind || ''}"><div class="grab"></div>
     <div class="sheet-head"><h3>${esc(title)}</h3><button data-act="close-sheet">${opts.closeLabel || 'Sluit'}</button></div><div id="sheet-body">${body}</div></div>`;
-  trDom($('#sheet-root'));
+  trDom($('#sheet-root')); fmtAmts($('#sheet-root'));
   const f = $('#sheet-root [autofocus]'); if (f) setTimeout(() => f.focus(), 250);
 }
+/* Bedragvelden: tijdens het typen meteen '€' en scheidingstekens voor duizendtallen (1.234,50 of 1,234.50).
+   Velden voor rente, rendement, looptijd en percentages blijven gewoon getallen. */
+const NO_EUR = new Set(['db-rate', 'db-years', 'a-ret', 'db-aftrek']);
+const isAmtField = el => el && el.tagName === 'INPUT' && el.getAttribute('inputmode') === 'decimal' && !NO_EUR.has(el.id) && el.dataset.set !== 'interest' && !el.classList.contains('no-eur');
+function fmtAmt(el) {
+  const dec = DEC, th = dec === ',' ? '.' : ',', v = el.value; if (!v.trim()) return;
+  const neg = /^\s*(€\s*)?-/.test(v), raw = v.replace(dec === ',' ? /[^0-9,]/g : /[^0-9.]/g, '');
+  const i = raw.indexOf(dec), ip = (i < 0 ? raw : raw.slice(0, i)).replace(/^0+(?=\d)/, ''), dp = i < 0 ? null : raw.slice(i + 1).replace(/\D/g, '').slice(0, 2);
+  if (!ip && dp == null) { el.value = ''; return; }
+  el.value = `€ ${neg ? '-' : ''}${(ip || '0').replace(/\B(?=(\d{3})+(?!\d))/g, th)}${dp != null ? dec + dp : ''}`;
+}
+function fmtAmts(root) { if (root) root.querySelectorAll('input[inputmode="decimal"]').forEach(el => { if (isAmtField(el)) fmtAmt(el); }); }
+document.addEventListener('input', e => { const el = e.target; if (!isAmtField(el)) return; fmtAmt(el); try { el.setSelectionRange(el.value.length, el.value.length); } catch (er) {} }, true);
 function closeSheet() { $('#sheet-root').innerHTML = ''; ui.detail = null; }
 
 let movePot = null;
@@ -2077,7 +2099,7 @@ function parseNum(v) {
   if (/-$/.test(s)) { neg = true; s = s.slice(0, -1); }
   const lc = s.lastIndexOf(','), ld = s.lastIndexOf('.');
   if (lc > -1 && ld > -1) s = lc > ld ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
-  else if (lc > -1) s = (s.match(/,/g).length > 1) ? s.replace(/,/g, '') : s.replace(',', '.');
+  else if (lc > -1) s = (s.match(/,/g).length > 1 || (LANG_CUR === 'en' && /^[-+]?\d{1,3},\d{3}$/.test(s))) ? s.replace(/,/g, '') : s.replace(',', '.');
   else if (ld > -1 && ((s.match(/\./g).length > 1) || /^[-+]?\d{1,3}\.\d{3}$/.test(s))) s = s.replace(/\./g, '');
   const n = parseFloat(s);
   return isNaN(n) ? NaN : (neg ? -Math.abs(n) : n);
@@ -3690,6 +3712,10 @@ const ACT = {
       <p class="hint">${T('De rekening waarvan je de transacties inleest.')}</p>
       <button class="btn primary" data-act="save-me">${T('Opslaan')}</button>`); },
   'save-me': () => { const n = val('#me-name').trim(); S.settings.userName = n; S.settings.dailyBank = val('#me-bank').trim(); const p = PROFILES.find(x => x.id === PROF.id); if (p) { p.name = n; PROF.name = n; saveProfiles(); } save(); closeSheet(); render(); toast('Opgeslagen'); },
+  'dup-prev': () => { const y = S.settings.year, pv = (S.budgets || {})[y - 1]; if (!pv) return; const b = clone(pv);
+    S.lines = b.lines || []; S.dyme = b.dyme || []; S.pots = (b.pots || []).length ? b.pots : S.pots; S.extraInc = []; S.extraUit = [];
+    if (!S.pots.some(p => p.sys === 'kas')) S.pots.push({ ...KAS });
+    save(); render(); toast(`${T('Budget van')} ${y - 1} ${T('overgenomen')}`); },
   'prof-new': () => { const id = uid(); PROFILES.push({ id, name: '', key: 'jaarbudget.p.' + id, wiz: true, from: PROF.id }); saveProfiles(); switchProfile(id); },
   'prof-open': el => { const p = PROFILES.find(x => x.id === el.dataset.id); if (!p) return; const cur = p.id === PROF.id;
     openSheet(p.name || (p.id === 'main' ? T('Hoofdprofiel') : T('Nieuw profiel')), `<label class="fld"><span>${T('Naam')}</span><input id="prof-name" maxlength="30" value="${esc(p.name || '')}" placeholder="${esc(p.id === 'main' ? T('Hoofdprofiel') : T('Nieuw profiel'))}"></label>
@@ -4072,6 +4098,7 @@ function wizStart() {
   document.body.appendChild(el); document.body.classList.add('wiz-on'); document.documentElement.classList.add('wiz-on');
   setThemeMetas([['#141412']]);   // geen lichte balk bovenaan
   el.addEventListener('click', wizClick); el.addEventListener('input', wizInput); el.addEventListener('pointerdown', wizPress);
+  el.addEventListener('touchmove', e => { if (WIZ && WIZ.dragging) e.preventDefault(); }, { passive: false });
   el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'wz-bank') { e.preventDefault(); wizAddBank(e.target.value); } if (e.key === 'Enter' && e.target.id === 'wz-name') { e.preventDefault(); wizNext(); } });
   wizShow();
 }
@@ -4080,7 +4107,7 @@ const wizBody = () => $('#wiz-body'), wizFoot = () => $('#wiz-foot');
 function wizSet(body, foot = '', cls = '', then, instant) {
   const b = wizBody(), f = wizFoot(), tok = ++WIZ.tok; tapHint(false);
   const put = () => { if (tok !== WIZ.tok) return; b.className = 'wiz-body ' + cls + (instant ? '' : ' hide'); b.innerHTML = body; f.innerHTML = foot; if (!instant) f.classList.add('hide');
-    b.scrollTop = 0; void b.offsetWidth; b.classList.remove('hide'); f.classList.remove('hide'); if (then) then(); };
+    b.scrollTop = 0; fmtAmts(b); void b.offsetWidth; b.classList.remove('hide'); f.classList.remove('hide'); if (then) then(); };
   if (instant || !b.innerHTML.trim()) return put();
   b.classList.add('hide'); f.classList.add('hide'); setTimeout(put, 600);
 }
@@ -4092,8 +4119,8 @@ function cloud(opts, sel, attr, extra = '') {
 }
 function tapHint(on) { const t = $('#wiz-tap'); if (t) { t.hidden = !on; t.querySelector('span').textContent = wzT('tap'); } }
 // verhaal: zin voor zin; bij tikken schuift de vorige zin subtiel omhoog en vervaagt
-function wizStory(key, done, keep) {
-  WIZ.story = { lines: wzLines(key), i: 0, done, keep };
+function wizStory(key, done, keep, inline) {
+  WIZ.story = { lines: wzLines(key), i: 0, done, keep, inline };
   wizSet('<div class="wiz-story live" id="wz-story"><div class="wiz-stack" id="wz-stack"></div></div>', '', 'wstory', wizStoryNext);
 }
 function wizStoryNext() {
@@ -4104,6 +4131,8 @@ function wizStoryNext() {
   const p = document.createElement('p'); p.className = 'wiz-line'; p.innerHTML = st.lines[st.i++]; stack.appendChild(p);
   const ty = `translateY(${Math.round(box.clientHeight / 2 - (p.offsetTop + p.offsetHeight / 2))}px)`;   // nieuwe zin precies in het midden
   if (st.i === 1) { stack.style.transition = 'none'; stack.style.transform = ty; void stack.offsetWidth; stack.style.transition = ''; } else stack.style.transform = ty;
+  if (st.inline && st.i >= st.lines.length) {   // vraag als laatste zin: de keuzes verschijnen er direct onder, geen nieuwe pagina
+    WIZ.story = null; stack.insertAdjacentHTML('beforeend', st.inline()); wizFoot().innerHTML = nav(''); wizFoot().classList.remove('hide'); return; }
   WIZ.idle = setTimeout(() => tapHint(true), 2600);
 }
 const storyStatic = key => `<div class="wiz-story static"><p class="wiz-line">${wzLines(key).slice(-1)[0]}</p></div>`;   // alleen de laatste zin (de vraag) blijft staan
@@ -4117,7 +4146,7 @@ function wizShow() {
   if (s === 5) return wizSet(`<h1 class="wiz-q">${wzMark(wzT('inc'))}</h1>${cloud(WZ_INC, d.inc, 'inc')}`, nav(wzT('go')));
   if (s === 6) { WIZ.grouped = false; return wizSet(`<h1 class="wiz-q">${wzMark(wzT('exp'))}</h1><p class="wiz-sub">${esc(wzT('expSub'))}</p>${cloud(WZ_EXP, d.exp, 'exp')}`, nav(wzT('go'), 'wz-exp-done')); }
   if (s === 7) return wizSet(`<h1 class="wiz-q">${wzMark(wzT('inv'))}</h1>${cloud(WZ_INV, d.inv, 'inv')}`, nav(wzT('go')));
-  if (s === 8) return WIZ.direct ? wizDaily(true) : wizStory('s2', () => wizDaily(true), true);
+  if (s === 8) return WIZ.direct || !d.banks.length ? wizDaily(true) : wizStory('s2', null, true, dailyPills);
   if (s === 9) return WIZ.direct ? wizBalances() : wizStory('s3', () => wizBalances(), true);
   if (s === 10) return WIZ.direct ? wizCashflow() : wizStory('s4', () => { wizBuild(); wizCashflow(); }, true);
   if (s === 11) return wizStory('s5', wizFinish);
@@ -4163,20 +4192,21 @@ function wizPress(e) {
   const p = e.target.closest('.wiz-pill.movable'); if (!p) return;
   const x0 = e.clientX, y0 = e.clientY; let ghost = null;
   const t = setTimeout(() => {
-    ghost = p.cloneNode(true); ghost.className = 'wiz-pill on wiz-ghost'; document.body.appendChild(ghost); p.classList.add('lifted');
+    ghost = p.cloneNode(true); ghost.className = 'wiz-pill on wiz-ghost'; document.body.appendChild(ghost); p.classList.add('lifted'); WIZ.dragging = true;
     try { navigator.vibrate && navigator.vibrate(10); } catch (er) {} mv({ clientX: x0, clientY: y0 });
   }, 380);
   const mv = ev => { if (!ghost) { if (Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) > 10) end(); return; }
     ghost.style.left = ev.clientX + 'px'; ghost.style.top = ev.clientY + 'px';
     $$('.wiz-grp').forEach(g => g.classList.remove('over')); const g = document.elementFromPoint(ev.clientX, ev.clientY); const gr = g && g.closest('.wiz-grp'); if (gr) gr.classList.add('over'); };
   const up = ev => { if (ghost) { const g = document.elementFromPoint(ev.clientX, ev.clientY), gr = g && g.closest('.wiz-grp'); if (gr) WIZ.d.expKind[p.dataset.k] = gr.dataset.kind; } end(); if (ghost) wizExpGroups(true); };
-  const end = () => { clearTimeout(t); removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', end); if (ghost) ghost.remove(); p.classList.remove('lifted'); $$('.wiz-grp').forEach(g => g.classList.remove('over')); };
+  const end = () => { clearTimeout(t); WIZ.dragging = false; removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', end); if (ghost) ghost.remove(); p.classList.remove('lifted'); $$('.wiz-grp').forEach(g => g.classList.remove('over')); };
   addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', end);
 }
 // welke bank is de dagelijkse (lopende) rekening
+const dailyPills = () => `<div class="wiz-pills wiz-daily">${WIZ.d.banks.map(b => `<button class="wiz-pill${WIZ.d.daily === b ? ' on' : ''}" data-wz="daily" data-b="${esc(b)}">${esc(b)}</button>`).join('')}</div>`;
 function wizDaily(direct) {
   const d = WIZ.d; if (!d.banks.length) { WIZ.step = 9; return wizShow(); }
-  const pillsH = `<div class="wiz-pills wiz-daily">${d.banks.map(b => `<button class="wiz-pill${d.daily === b ? ' on' : ''}" data-wz="daily" data-b="${esc(b)}">${esc(b)}</button>`).join('')}</div>`;
+  const pillsH = dailyPills();
   if (direct) return wizSet(storyStatic('s2') + pillsH, nav(''), 'wstory');
   const box = $('#wz-story'); if (!box) return; box.insertAdjacentHTML('beforeend', pillsH); wizFoot().innerHTML = nav('');
 }

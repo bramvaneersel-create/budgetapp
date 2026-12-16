@@ -613,7 +613,7 @@ body.wiz-on .tabbar{display:none}
 @keyframes wzPop{from{opacity:0;transform:scale(.85)}to{opacity:1;transform:none}}
 .wiz-pill.on{background:var(--wg);border-color:var(--wg);color:#0E2A1D;font-weight:650}
 .wiz-pill.gone{opacity:0;transform:scale(.7)}
-.wiz-pill.movable{touch-action:none;-webkit-touch-callout:none}
+.wiz-pill.movable{touch-action:pan-y;-webkit-touch-callout:none}
 .wiz-pill.lifted{opacity:.25}
 .wiz-ghost{position:fixed;z-index:40;pointer-events:none;transform:translate(-50%,-60%) scale(1.08);box-shadow:0 10px 30px rgba(0,0,0,.5);animation:none}
 .wiz-grp{margin:6px 0 14px;padding:4px 0 10px;border-radius:18px;transition:background .25s}
@@ -679,3 +679,8 @@ html.wiz-boot .splash .seg:not(.bg){stroke:#5BC08F!important;animation-name:seg-
 .me-txt b{font-size:19px}
 .me-txt small{color:var(--muted);font-size:13.5px}
 .me-card .chev{color:var(--faint);font-size:20px}
+.dup-card{display:flex;flex-direction:column;gap:12px;background:var(--accent);color:#fff;border:0}
+.dup-card b{display:block;font-size:17px}
+.dup-card small{display:block;opacity:.85;font-size:13.5px;margin-top:3px;line-height:1.35}
+.dup-card .btn{background:#fff;color:var(--accent);border:0;margin:0;font-weight:700}
+.wiz-stack .wiz-daily{margin-top:6px}
