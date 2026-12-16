@@ -3,6 +3,7 @@
   try {
     var ps = JSON.parse(localStorage.getItem('jaarbudget.profiles') || 'null'), id = localStorage.getItem('jaarbudget.profile') || 'main', p = null;
     if (ps) for (var i = 0; i < ps.length; i++) if (ps[i].id === id) p = ps[i];
+    if (!ps && !localStorage.getItem('jaarbudget.v2')) p = { wiz: true };   // onbekend apparaat
     if (!p || !p.wiz) return;
     document.documentElement.classList.add('wiz-boot');
     var m = document.querySelectorAll('meta[name=theme-color]');

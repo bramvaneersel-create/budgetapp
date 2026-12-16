@@ -5,7 +5,8 @@
 
 /* ───────────── basis ───────────── */
 // Profielen: elk profiel heeft zijn eigen opslag. Het hoofdprofiel blijft 'jaarbudget.v2' (bestaande gegevens).
-const PROFILES = (() => { try { const p = JSON.parse(localStorage.getItem('jaarbudget.profiles')); if (Array.isArray(p) && p.length) return p; } catch (e) {} return [{ id: 'main', name: '', key: 'jaarbudget.v2' }]; })();
+const PROFILES = (() => { try { const p = JSON.parse(localStorage.getItem('jaarbudget.profiles')); if (Array.isArray(p) && p.length) return p; } catch (e) {} let fresh = false; try { fresh = !localStorage.getItem('jaarbudget.v2'); } catch (e) {}   // onbekend apparaat: nog niets opgeslagen → start met de setup wizard
+  return [{ id: 'main', name: '', key: 'jaarbudget.v2', ...(fresh ? { wiz: true } : {}) }]; })();
 const PROF = PROFILES.find(p => p.id === (localStorage.getItem('jaarbudget.profile') || 'main')) || PROFILES[0];
 const KEY = PROF.key;
 const saveProfiles = () => { try { localStorage.setItem('jaarbudget.profiles', JSON.stringify(PROFILES)); } catch (e) {} };
