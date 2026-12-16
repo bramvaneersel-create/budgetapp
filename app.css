@@ -743,3 +743,12 @@ html.wiz-boot .splash .seg:not(.bg){stroke:#5BC08F!important;animation-name:seg-
 @keyframes spin{to{transform:rotate(360deg)}}
 .wiz-pop-card h2{text-transform:none;letter-spacing:-.01em;color:#F3F0E9;font-weight:750}
 .wiz-hello{align-self:stretch}.wiz-hello .w2+.w2{text-align:right;margin-right:.04em}
+/* vragen over werk */
+.wiz-qa{display:flex;flex-direction:column;gap:14px;transition:opacity 1s ease,transform 1s ease;animation:wzLine 1s cubic-bezier(.2,.7,.2,1) backwards}
+.wiz-qa.old{opacity:.22;transform:translateY(-6px)}
+.wiz-qa.older{opacity:.08}
+.wiz-qa .wiz-line{animation:none}
+.wiz-qa .wiz-in.wq{max-width:240px}
+.wq-row{display:flex;gap:10px;align-items:center}
+.wiz-unit{flex:none;width:54px;height:54px;border-radius:14px;background:var(--wg);border:0;color:#0E2A1D;font:inherit;font-size:22px;font-weight:750}
+.wq-note{margin:10px 0 0;font-size:13px}

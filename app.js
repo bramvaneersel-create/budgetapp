@@ -4042,7 +4042,7 @@ const WZ = {
     s3: ['Dank je wel. Laten we vaststellen wat de *saldi* van je overige rekeningen en bezittingen *nu* zijn'],
     balHint: 'Vul in wat je weet. Je kan het later altijd aanpassen.', owe: 'nog schuld', house: 'waarde woning', lent: 'nog te ontvangen',
     s4: ['We zijn er nu *bijna*', 'Ik wil graag weten hoe de *cashflow* door het jaar eruit gaat zien', '*Geen zorgen*, je kan alles later nog aanpassen'],
-    cfHint: 'Tik op een post om de bedragen per maand in te vullen.', expMove: 'Klopt deze verdeling? Houd ingedrukt om te verplaatsen.', cfTitle: 'Voer hier de bedragen in', aiLink: 'Gebruik Claude voor snelle berekening', ai1: 'Kopieer deze prompt', aiCopy: 'Kopieer prompt', aiCopied: 'Gekopieerd naar klembord', ai2: 'Exporteer alle transacties vanuit je bankrekening en upload ze samen met de prompt in Claude', ai3: 'Kopieer het antwoord van Claude', ai4: 'Plak het antwoord hier', aiPh: 'Plak hier het antwoord van Claude', aiPaste: 'Plakken', aiApply: 'Invullen', aiErr: 'Dit antwoord kan ik niet lezen. Kopieer het hele antwoord van Claude, inclusief de JSON.', aiDone: 'posten ingevuld', leftover: 'wat er overblijft', dropHere: 'Sleep hier een uitgave naartoe', perMonth: 'per maand', perYear: 'per jaar', notSet: 'nog invullen',
+    cfHint: 'Tik op een post om de bedragen per maand in te vullen.', expMove: 'Klopt deze verdeling? Houd ingedrukt om te verplaatsen.', estNote: 'Schatting: vakantiegeld en bonus worden zwaarder belast (bijzonder tarief). Het precieze bedrag staat op je loonstrook.', cfTitle: 'Voer hier de bedragen in', aiLink: 'Gebruik Claude voor snelle berekening', ai1: 'Kopieer deze prompt', aiCopy: 'Kopieer prompt', aiCopied: 'Gekopieerd naar klembord', ai2: 'Exporteer alle transacties vanuit je bankrekening en upload ze samen met de prompt in Claude', ai3: 'Kopieer het antwoord van Claude', ai4: 'Plak het antwoord hier', aiPh: 'Plak hier het antwoord van Claude', aiPaste: 'Plakken', aiApply: 'Invullen', aiErr: 'Dit antwoord kan ik niet lezen. Kopieer het hele antwoord van Claude, inclusief de JSON.', aiDone: 'posten ingevuld', leftover: 'wat er overblijft', dropHere: 'Sleep hier een uitgave naartoe', perMonth: 'per maand', perYear: 'per jaar', notSet: 'nog invullen',
     gInc: 'Inkomsten', gVast: 'Vaste lasten', gDyme: 'Maandbudgetten', gPot: 'Jaarbudgetten', gSav: 'Sparen en beleggen', gDebt: 'Hypotheek en leningen',
     s5: ['Klaar! Laten we *beginnen*.'], slide: 'Open mijn tracks'
   },
@@ -4056,7 +4056,7 @@ const WZ = {
     s3: ['Thank you. Let’s set the current *balances* of your other accounts and assets'],
     balHint: 'Fill in what you know. You can always change it later.', owe: 'still owed', house: 'home value', lent: 'still to receive',
     s4: ['We’re *almost* there', 'I’d like to know what your *cash flow* looks like through the year', '*Don’t worry*, you can change everything later'],
-    cfHint: 'Tap an item to enter the amounts per month.', expMove: 'Is this split right? Press and hold to move.', cfTitle: 'Enter the amounts here', aiLink: 'Use Claude for a quick calculation', ai1: 'Copy this prompt', aiCopy: 'Copy prompt', aiCopied: 'Copied to clipboard', ai2: 'Export all transactions from your bank account and upload them together with the prompt in Claude', ai3: 'Copy Claude’s answer', ai4: 'Paste the answer here', aiPh: 'Paste Claude’s answer here', aiPaste: 'Paste', aiApply: 'Fill in', aiErr: 'I can’t read this answer. Copy Claude’s full answer, including the JSON.', aiDone: 'items filled in', leftover: 'whatever is left', dropHere: 'Drag an expense here', perMonth: 'per month', perYear: 'per year', notSet: 'to fill in',
+    cfHint: 'Tap an item to enter the amounts per month.', expMove: 'Is this split right? Press and hold to move.', estNote: 'Estimate: holiday pay and bonuses are taxed at a higher special rate. The exact amount is on your payslip.', cfTitle: 'Enter the amounts here', aiLink: 'Use Claude for a quick calculation', ai1: 'Copy this prompt', aiCopy: 'Copy prompt', aiCopied: 'Copied to clipboard', ai2: 'Export all transactions from your bank account and upload them together with the prompt in Claude', ai3: 'Copy Claude’s answer', ai4: 'Paste the answer here', aiPh: 'Paste Claude’s answer here', aiPaste: 'Paste', aiApply: 'Fill in', aiErr: 'I can’t read this answer. Copy Claude’s full answer, including the JSON.', aiDone: 'items filled in', leftover: 'whatever is left', dropHere: 'Drag an expense here', perMonth: 'per month', perYear: 'per year', notSet: 'to fill in',
     gInc: 'Income', gVast: 'Fixed costs', gDyme: 'Monthly budgets', gPot: 'Yearly budgets', gSav: 'Saving and investing', gDebt: 'Mortgage and loans',
     s5: ['Done! Let’s *get started*.'], slide: 'Open my tracks'
   }
@@ -4110,7 +4110,7 @@ function wizStart() {
   setThemeMetas([['#141412']]);   // geen lichte balk bovenaan
   el.addEventListener('click', wizClick); el.addEventListener('input', wizInput); el.addEventListener('pointerdown', wizPress);
   el.addEventListener('touchmove', e => { if (WIZ && WIZ.dragging) e.preventDefault(); }, { passive: false });
-  el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'wz-bank') { e.preventDefault(); wizAddBank(e.target.value); } if (e.key === 'Enter' && e.target.id === 'wz-name') { e.preventDefault(); wizNext(); } });
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'wz-bank') { e.preventDefault(); wizAddBank(e.target.value); } if (e.key === 'Enter' && e.target.id === 'wz-name') { e.preventDefault(); wizNext(); } if (e.key === 'Enter' && e.target.id === 'wq-in') { e.preventDefault(); wizWorkNext(); } });
   wizShow();
 }
 const wizBody = () => $('#wiz-body'), wizFoot = () => $('#wiz-foot');
@@ -4168,6 +4168,7 @@ function wizNext() { const d = WIZ.d;
 // terug: naar de vorige vraag (verhalen worden overgeslagen)
 function wizBack() {
   const s = WIZ.step;
+  if (WIZ.work) { WIZ.work = null; WIZ.step = 5; WIZ.direct = false; return wizShow(); }
   if (s === 6 && WIZ.grouped) { WIZ.grouped = false; return wizShow(); }
   const to = { 1: 0, 2: 1, 4: 2, 5: 4, 6: 5, 7: 6, 8: 7, 9: 8, 10: 9 }[s]; if (to == null) return;
   if (s === 10) WIZ.cf = false;
@@ -4248,7 +4249,16 @@ function wizBuild() {
   S.settings.accName = savBanks[0] || (d.daily ? `${d.daily} ${tn('Sparen', 'Savings')}` : tn('Spaarrekening', 'Savings account'));
   S.settings.startSavings = +d.bal['bank:' + savBanks[0]] || 0; S.settings.startAuto = false;
   for (const b of savBanks.slice(1)) S.assets.push({ id: uid(), type: 'rek', name: b, line: 'none', ret: 0, start: { [y]: +d.bal['bank:' + b] || 0 }, vals: [] });
-  for (const o of WZ_INC) if (d.inc.has(o[0]) && o[4]) { const cat = o[3]; if (cat && !S.incCats.includes(cat)) S.incCats.push(cat); S.lines.push({ id: uid(), type: 'inkomen', name: o[4], m: keepM('inkomen', o[4]), cat: cat || null }); }
+  const w = d.inc.has('werk') && d.work ? d.work : null, bonusAmt = w && w.bonus === 'ja' && w.bval ? (w.bnet != null ? w.bnet : estBonus(w)) : 0;
+  for (const o of WZ_INC) if (d.inc.has(o[0]) && o[4]) { if (o[0] === 'bonus' && bonusAmt) continue; const cat = o[3]; if (cat && !S.incCats.includes(cat)) S.incCats.push(cat);
+    const m = o[0] === 'werk' && w && w.net && !old.lines['inkomen|' + o[4]] ? Array(12).fill(Math.round(w.net)) : keepM('inkomen', o[4]);
+    S.lines.push({ id: uid(), type: 'inkomen', name: o[4], m, cat: cat || null }); }
+  if (w) {
+    if (w.day) S.settings.payday = Math.min(28, Math.max(1, w.day));   // salarisdag bepaalt de maandperiodes
+    const work = 'Inkomsten uit werk'; if (!S.incCats.includes(work)) S.incCats.push(work);
+    if (w.vac === 'nee' && w.net) { const m = z(); m[4] = w.vacAmt != null ? w.vacAmt : estVac(w); S.lines.push({ id: uid(), type: 'inkomen', name: tn('Vakantiegeld', 'Holiday pay'), m, cat: work }); }   // ongeveer 8%, in mei
+    if (bonusAmt) { const m = z(); m[11] = bonusAmt; S.lines.push({ id: uid(), type: 'inkomen', name: tn('Bonussen', 'Bonuses'), m, cat: work }); }   // in december
+  }
   for (const e of WZ_EXP) if (d.exp.has(e[0])) {
     const n = wzN(e), k = expKind(e);
     if (k === 'vast') S.lines.push({ id: uid(), type: 'vast', name: n, m: keepM('vast', n) });
@@ -4271,15 +4281,69 @@ function wizCashflow(instant) {
   WIZ.cf = true;
   const row = (act, id, n, v, yr) => `<button class="wiz-cf" data-act="${act}" data-id="${id}"><span>${esc(n)}</span><span class="${v ? '' : 'todo'}">${v ? `${eur(v)} <small>${esc(wzT(yr ? 'perYear' : 'perMonth'))}</small>` : esc(wzT('notSet'))}</span><i>›</i></button>`;
   const avg = a => sum(a) / 12;
+  // eenmalig bedrag (bonus, vakantiegeld): toon het bedrag en de maand in plaats van een gemiddelde
+  const lrow = l => { const nz = l.m.map((v, k) => [v, k]).filter(x => x[0]); if (nz.length !== 1) return row('edit-line', l.id, l.name, avg(l.m));
+    return `<button class="wiz-cf" data-act="edit-line" data-id="${l.id}"><span>${esc(l.name)}</span><span>${eur(nz[0][0])} <small>${wzL() === 'en' ? 'in' : 'in'} ${esc(T(MONF[nz[0][1]]).toLowerCase())}</small></span><i>›</i></button>`; };
   const g = (t, items) => items.length ? `<div class="wiz-gh l">${esc(t)}</div><div class="wiz-cfl">${items.join('')}</div>` : '';
   const L = t => S.lines.filter(l => l.type === t || (t === 'sav' && (l.type === 'sparen' || isInv(l))));
   wizSet(`<h1 class="wiz-q">${esc(wzT('cfTitle'))}</h1><button class="wiz-ai-link" data-wz="ai-toggle">${esc(wzT('aiLink'))} <span>›</span></button><p class="wiz-sub">${esc(wzT('cfHint'))}</p>
-    ${g(wzT('gInc'), L('inkomen').map(l => row('edit-line', l.id, l.name, avg(l.m))))}
+    ${g(wzT('gInc'), L('inkomen').map(lrow))}
     ${g(wzT('gVast'), L('vast').map(l => row('edit-line', l.id, l.name, avg(l.m))))}
     ${g(wzT('gDebt'), (S.debts || []).map(x => row('debt-edit', x.id, x.name, x.inExp ? debtPayMonth(x, +S.settings.year, Math.max(0, today().getMonth())) : 0)))}
     ${g(wzT('gDyme'), S.dyme.map(x => row('edit-dyme', x.id, x.name, avg(x.doel))))}
     ${g(wzT('gPot'), S.pots.filter(p => !p.sys).map(p => row('edit-pot', p.id, p.name, +p.doel, true)))}
     ${g(wzT('gSav'), L('sav').map(l => l.rest ? `<div class="wiz-cf plain"><span>${esc(S.settings.accName)}</span><span class="todo">${esc(wzT('leftover'))}</span></div>` : row('edit-line', l.id, l.name, avg(l.m))))}`, nav(wzT('go'), 'wz-cf-done'), '', null, instant);
+}
+/* Vragen over inkomsten uit werk: zelfde tik-stijl, maar met een antwoord per vraag */
+const WZ_WORK = {
+  nl: [{ k: 'day', q: 'Op welke dag ontvang je uiterlijk je *salaris*?', t: 'day' }, { k: 'net', q: 'Voer het *netto* bedrag per maand in', t: 'amt' },
+    { k: 'vac', q: 'Is dat inclusief *vakantiegeld*?', t: 'yn' },
+    { k: 'vacAmt', q: 'Geschat *netto* vakantiegeld in mei. Pas het aan als je het precies weet.', t: 'est', if: d => d.vac === 'nee', est: d => estVac(d) },
+    { k: 'bonus', q: 'Ontvang je een *eindejaarsuitkering of bonus*?', t: 'yn' },
+    { k: 'bval', q: 'Wat is hiervan het *bruto* bedrag of percentage?', t: 'amtpct', if: d => d.bonus === 'ja' },
+    { k: 'bnet', q: 'Geschatte *netto* bonus in december. Pas het aan als je het precies weet.', t: 'est', if: d => d.bonus === 'ja' && d.bval > 0, est: d => estBonus(d) },
+    { k: 'other', q: 'Ontvang je nog *andere vergoedingen* of inkomsten vanuit werk? Die kan je later gemakkelijk zelf toevoegen.', t: 'info' }],
+  en: [{ k: 'day', q: 'On which day do you receive your *salary* at the latest?', t: 'day' }, { k: 'net', q: 'Enter the *net* amount per month', t: 'amt' },
+    { k: 'vac', q: 'Does that include *holiday pay*?', t: 'yn' },
+    { k: 'vacAmt', q: 'Estimated *net* holiday pay in May. Adjust it if you know the exact amount.', t: 'est', if: d => d.vac === 'nee', est: d => estVac(d) },
+    { k: 'bonus', q: 'Do you receive a *year-end payment or bonus*?', t: 'yn' },
+    { k: 'bval', q: 'What is the *gross* amount or percentage?', t: 'amtpct', if: d => d.bonus === 'ja' },
+    { k: 'bnet', q: 'Estimated *net* bonus in December. Adjust it if you know the exact amount.', t: 'est', if: d => d.bonus === 'ja' && d.bval > 0, est: d => estBonus(d) },
+    { k: 'other', q: 'Do you receive any *other allowances* or income from work? You can easily add those yourself later.', t: 'info' }]
+};
+// Vakantiegeld en bonus zijn een percentage van het bruto salaris en worden belast met het bijzonder tarief,
+// dat hoger ligt dan de belasting op het gewone salaris. Vanuit het netto salaris schatten we daarom ~80% van 'percentage × 12 × netto'.
+const NET_FACTOR = 0.8;
+const estVac = d => Math.round((d.net || 0) * 12 * 0.08 * NET_FACTOR);
+const estBonus = d => Math.round(d.unit === '%' ? (d.bval || 0) / 100 * (d.net || 0) * 12 * NET_FACTOR : (d.bval || 0) * NET_FACTOR);
+function wizWork(start) {
+  const d = WIZ.d; d.work = d.work || { unit: '%' };
+  WIZ.work = { i: -1 }; WIZ.story = null;
+  wizSet('<div class="wiz-story live" id="wz-story"><div class="wiz-stack" id="wz-stack"></div></div>', '', 'wstory', () => wizWorkNext(start));
+}
+function wizWorkNext() {
+  const d = WIZ.d, w = d.work, Q = WZ_WORK[wzL()] || WZ_WORK.nl, st = WIZ.work;
+  // vorige vraag vastleggen
+  if (st.i >= 0) { const q = Q[st.i];
+    if (q.t === 'day') { const v = parseInt(val('#wq-in'), 10); if (!(v >= 1 && v <= 31)) return $('#wq-in').focus(); w.day = v; }
+    if (q.t === 'amt' || q.t === 'amtpct') { const v = Math.abs(parseNum(val('#wq-in'))); if (q.t === 'amt' && !(v > 0)) return $('#wq-in').focus(); const k = q.k === 'net' ? 'net' : 'bval';
+      if (w[k] !== (isNaN(v) ? 0 : v)) { w.vacAmt = w.vacAmt && k === 'net' ? null : w.vacAmt; if (k === 'bval') w.bnet = null; } w[k] = isNaN(v) ? 0 : v; }   // basis veranderd: schatting opnieuw
+    if (q.t === 'est') { const v = Math.abs(parseNum(val('#wq-in'))); w[q.k] = isNaN(v) ? 0 : Math.round(v); } }
+  let i = st.i + 1; while (i < Q.length && Q[i].if && !Q[i].if(w)) i++;
+  if (i >= Q.length) { WIZ.work = null; WIZ.step = 6; WIZ.direct = false; return wizShow(); }
+  st.i = i; const q = Q[i], box = $('#wz-story'), stack = $('#wz-stack');
+  for (const p of stack.children) { p.classList.add(p.classList.contains('old') ? 'older' : 'old'); p.querySelectorAll('input,button').forEach(x => { x.disabled = true; x.removeAttribute('id'); }); }
+  const ans = q.t === 'day' ? `<input class="wiz-in wq" id="wq-in" inputmode="numeric" maxlength="2" placeholder="25" value="${w.day || ''}">`
+    : q.t === 'amt' ? `<input class="wiz-in wq" id="wq-in" inputmode="decimal" placeholder="€ 0" value="${w.net ? numIn(w.net) : ''}">`
+    : q.t === 'amtpct' ? `<div class="wq-row"><input class="wiz-in wq${w.unit === '%' ? ' no-eur' : ''}" id="wq-in" inputmode="decimal" placeholder="${w.unit === '%' ? '8' : '€ 0'}" value="${w.bval ? numIn(w.bval) : ''}"><button class="wiz-unit" data-wz="wq-unit">${w.unit}</button></div>`
+    : q.t === 'est' ? `<input class="wiz-in wq" id="wq-in" inputmode="decimal" placeholder="€ 0" value="${numIn(w[q.k] != null ? w[q.k] : q.est(w))}"><p class="wiz-sub wq-note">${esc(wzT('estNote'))}</p>`
+    : q.t === 'yn' ? `<div class="wiz-pills">${[['ja', wzL() === 'en' ? 'Yes' : 'Ja'], ['nee', wzL() === 'en' ? 'No' : 'Nee']].map(([v, n]) => `<button class="wiz-pill${w[q.k] === v ? ' on' : ''}" data-wz="wq-yn" data-k="${q.k}" data-v="${v}">${n}</button>`).join('')}</div>` : '';
+  const el = document.createElement('div'); el.className = 'wiz-qa'; el.innerHTML = `<p class="wiz-line">${wzMark(q.q)}</p>${ans}`; stack.appendChild(el);
+  const ty = `translateY(${Math.round(box.clientHeight / 2 - (el.offsetTop + el.offsetHeight / 2))}px)`;
+  if (i === 0 || !stack.style.transform) { stack.style.transition = 'none'; stack.style.transform = ty; void stack.offsetWidth; stack.style.transition = ''; } else stack.style.transform = ty;
+  fmtAmts(el);
+  wizFoot().innerHTML = nav(q.t === 'yn' ? '' : wzT('next'), 'wq-next');
+  const inp = $('#wq-in'); if (inp) setTimeout(() => inp.focus(), 500);
 }
 /* Schuifknop 'Open mijn tracks': knop naar rechts schuiven opent de app */
 const slideHtml = () => `<div class="wiz-slide" id="wz-slide"><span class="wiz-slide-txt">${esc(wzT('slide'))}</span><span class="wiz-slide-chev"><i>›</i><i>›</i><i>›</i></span><div class="wiz-knob" id="wz-knob">›</div></div>`;
@@ -4371,7 +4435,12 @@ function wizClick(e) {
   const b = e.target.closest('[data-wz]'), d = WIZ.d;
   if (!b) { if (WIZ.story && !e.target.closest('input,button,label')) wizStoryNext(); return; }
   const a = b.dataset.wz;
-  if (a === 'wz-next') { if (WIZ.step === 6 && WIZ.grouped) { WIZ.direct = false; WIZ.step = 7; return wizShow(); } return wizNext(); }
+  if (a === 'wz-next') { if (WIZ.step === 6 && WIZ.grouped) { WIZ.direct = false; WIZ.step = 7; return wizShow(); }
+    if (WIZ.step === 5 && d.inc.has('werk') && !WIZ.work) return wizWork(); return wizNext(); }
+  if (a === 'wq-next') return wizWorkNext();
+  if (a === 'wq-yn') { d.work[b.dataset.k] = b.dataset.v; b.parentNode.querySelectorAll('.wiz-pill').forEach(x => x.classList.toggle('on', x === b)); setTimeout(wizWorkNext, 350); return; }
+  if (a === 'wq-unit') { const w = d.work; w.unit = w.unit === '%' ? '€' : '%'; b.textContent = w.unit; const inp = $('#wq-in'); inp.classList.toggle('no-eur', w.unit === '%'); inp.placeholder = w.unit === '%' ? '8' : '€ 0';
+    const v = parseNum(inp.value); inp.value = isNaN(v) ? '' : numIn(Math.abs(v)); if (w.unit === '€') fmtAmt(inp); inp.focus(); return; }
   if (a === 'wz-back') return wizBack();
   if (a === 'wz-cancel') return wizCancel();
   if (a === 'lang') { d.lang = b.dataset.k; S.settings.lang = d.lang; setLangFormats(d.lang); b.parentNode.querySelectorAll('.wiz-pill').forEach(x => x.classList.toggle('on', x === b)); const q = wizBody().querySelector('.wiz-q'); if (q) q.textContent = wzT('lang'); wizFoot().innerHTML = nav(wzT('next')); return; }
