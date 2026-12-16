@@ -970,7 +970,7 @@ function renderBudget(m) {
   const mode = ui.budMode;
   h += `<div class="seg"><button data-act="budmode" data-mode="periode" class="${mode === 'periode' ? 'on' : ''}">Deze periode</button><button data-act="budmode" data-mode="jaar" class="${mode === 'jaar' ? 'on' : ''}">Dit jaar</button></div>`;
   const um = Object.entries(m.unmapped).filter(([, v]) => Math.abs(v) > 0.5);
-  if (um.length) h += `<div class="banner"><span>${um.length} categorie${um.length > 1 ? 'ën' : ''} nog niet gekoppeld (${eur(sum(um.map(x => x[1])))}).</span><button data-act="sheet-catmap">Koppelen</button></div>`;
+  if (false && um.length) h += `<div class="banner"><span>${um.length} categorie${um.length > 1 ? 'ën' : ''} nog niet gekoppeld (${eur(sum(um.map(x => x[1])))}).</span><button data-act="sheet-catmap">Koppelen</button></div>`;
 
   if (mode === 'periode') {
     const k = Math.min(Math.max(m.cur, 0), 11), p = m.P[k];
@@ -1216,7 +1216,6 @@ function renderInstel(m) {
     <button class="list-btn" data-act="sheet-kruis"><span>Kruisposten (eigen rekeningen)</span><span class="r">${(S.kruis || []).length}</span></button>
     <button class="list-btn" data-act="sheet-rules"><span>Regels voor indelen</span><span class="r">${Object.keys(S.rules || {}).length}</span></button>
     <button class="list-btn" data-act="sheet-auto"><span>Automatisch doorvoeren</span><span class="r">${Object.keys(S.autoRules || {}).length}</span></button>
-    <button class="list-btn" data-act="sheet-catmap"><span>Categorieën koppelen</span><span class="r">${Object.keys(dymeCats()).length}</span></button>
     <button class="list-btn danger" data-act="clear-tx"><span>Transacties wissen</span><span class="r"></span></button></div>`;
   h += `<h2>Back-up</h2><div class="card tight">
     <button class="list-btn" data-act="backup"><span>Back-up maken</span><span class="r"></span></button>
@@ -1878,7 +1877,7 @@ function sheetDyme(id) {
     ${rangeTool('doel', 'Doel voor meerdere maanden')}${rangeTool('grens', 'Grens voor meerdere maanden')}
     <div class="row" style="margin:12px 4px 8px"><span class="lbl">Doel per maand</span><span class="sub" style="font-size:13px">jaar <b id="grid-total-doel">${eur(sum(d.doel))}</b></span></div>${monthGrid('doel', d.doel)}
     <div class="row" style="margin:12px 4px 8px"><span class="lbl">Grens per maand</span><span class="sub" style="font-size:13px">jaar <b id="grid-total-grens">${eur(sum(d.grens))}</b></span></div>${monthGrid('grens', d.grens)}
-    <p class="hint">Categorieën: ${cats.length ? cats.map(esc).join(', ') : 'nog geen'} (aanpassen via Instellingen → Categorieën koppelen).</p>
+    <p class="hint">Categorieën: ${cats.length ? cats.map(esc).join(', ') : 'nog geen'}.</p>
     <button class="btn primary" data-act="save-dyme" data-id="${d.id}">Opslaan</button>
     ${id ? `<button class="btn danger" data-act="del-dyme" data-id="${d.id}">Verwijderen</button>` : ''}`);
 }
