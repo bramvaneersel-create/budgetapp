@@ -1036,7 +1036,7 @@ function renderBudget(m) {
     const tot = t === 'overboeking' ? sum(ls.map(amtOf)) : pt[t][pm];
     return `<div class="list-btn plain grp"><span>${label}</span><span class="r">−${eur(tot)}</span></div>` + rows(t, '', f); };
   const invTot = sum(S.lines.filter(isInv).map(amtOf)), overExp = pt.overboeking[pm] - invTot;
-  const debtRows = inc => (S.debts || []).filter(d => d.inExp && (d.kind === 'uitlening') === inc && pl.debt[d.id] && pl.debt[d.id][pm]).map(d => `<button class="list-btn sub-row" data-act="debt-edit" data-id="${d.id}"><span translate="no">${esc(d.name)}<small class="paid">${T(inc ? 'terugbetaling' : +d.aftrek > 0 && !d.budBruto ? 'netto maandlast' : 'bruto maandlast')}</small></span><span class="r">${eur(pl.debt[d.id][pm])}</span></button>`).join('');
+  const debtRows = inc => (S.debts || []).filter(d => d.inExp && (d.kind === 'uitlening') === inc && pl.debt[d.id] && pl.debt[d.id][pm]).map(d => `<button class="list-btn sub-row" data-act="debt-edit" data-id="${d.id}"><span translate="no">${esc(d.name)}<small class="paid">${T(inc ? 'terugbetaling' : +d.aftrek > 0 && !d.budBruto ? 'netto maandlast' : 'bruto maandlast')}${(() => { const a = m.LA && m.LA.debt && m.LA.debt[d.id] ? m.LA.debt[d.id][pm] : 0; return a ? ` · ✓ ${eur(a)} ${T(inc ? 'ontvangen' : 'betaald')}` : ''; })()}</small></span><span class="r">${eur(pl.debt[d.id][pm])}</span></button>`).join('');
   const ex = S.extraInc.filter(e => e.k === pm);
   // maand- en jaarbudgetten die je van je lopende rekening betaalt: krijgen ook een plek, zodat inkomsten = uitgaven
   const keep = pl.keepM[pm], ddM = pl.dd[pm], potM = r2(keep - ddM);
@@ -2115,17 +2115,19 @@ const txK = (t, P, y) => t.k != null && t.ky === y ? t.k : periodOf(P, fromIso(t
 // Werkelijke bedragen per post uit het maandplan (uit de bankimport). Overboekingen terug van de spaarrekening
 // tellen negatief; een terugboeking die je ook als 'Geld opnemen' hebt ingevoerd, telt maar één keer.
 function lineActuals(y, P) {
-  const act = {}, has = Array(12).fill(false), opn = S.moves.filter(m => m.kind === 'opname'), dep = {}, wd = {};
+  const act = {}, has = Array(12).fill(false), opn = S.moves.filter(m => m.kind === 'opname'), dep = {}, wd = {}, debt = {};
   for (const t of S.tx) {
     if (t.src !== 'bank') continue;
     const k = txK(t, P, y); if (k < 0 || k > 11) continue; has[k] = true;
-    const g = txTarget(t); if (!g || !g.startsWith('line:')) continue;
+    const g = txTarget(t);
+    if (g && g.startsWith('debt:')) { const d = (S.debts || []).find(x => 'debt:' + x.id === g); if (d) (debt[d.id] = debt[d.id] || z12())[k] += d.kind === 'uitlening' ? -t.amt : t.amt; continue; }
+    if (!g || !g.startsWith('line:')) continue;
     const l = S.lines.find(x => 'line:' + x.id === g); if (!l) continue;
     if (l.type === 'sparen' && t.amt < 0 && opn.some(m => Math.abs(m.amt + t.amt) < 0.01 && Math.abs(dayDiff(fromIso(m.date), fromIso(t.date))) <= 5)) continue;
     (act[l.id] = act[l.id] || z12())[k] += l.type === 'inkomen' ? -t.amt : t.amt;
     if (l.type === 'sparen') { if (t.amt > 0) (dep[l.id] = dep[l.id] || z12())[k] += t.amt; else (wd[l.id] = wd[l.id] || z12())[k] -= t.amt; }
   }
-  return { act, has, dep, wd };
+  return { act, has, dep, wd, debt };
 }
 // storting deze maand: gepland (of meer als je al meer hebt overgemaakt) min wat je er deze maand weer af hebt gehaald
 function curSpaar(l, k, A, plan) {
@@ -2155,6 +2157,11 @@ function planActual(pl, A, cur) {   // plan met werkelijke bedragen voor voorbij
     for (const l of S.lines) {
       const plan = l.rest ? pl.restM[k] : +l.m[k] || 0, a = A.act[l.id] ? A.act[l.id][k] : 0, d = a - plan; if (!d) continue;
       q[l.type][k] += d; q.vrij[k] += l.type === 'inkomen' ? d : -d;
+    }
+    for (const db of S.debts || []) {   // hypotheek/lening: werkelijk betaald in plaats van gepland
+      const a = A.debt && A.debt[db.id] ? A.debt[db.id][k] : null; if (a == null) continue;
+      const plan = db.inExp && pl.debt && pl.debt[db.id] ? pl.debt[db.id][k] : 0, d = a - plan; if (!d) continue;
+      if (db.kind === 'uitlening') { q.inkomen[k] += d; q.vrij[k] += d; } else { q.vast[k] += d; q.vrij[k] -= d; }
     }
   }
   // lopende maand: haal je in de maand weer geld van je spaarrekening, dan zakt die storting mee
@@ -2198,6 +2205,7 @@ function validTarget(v) {
   if (v && v.startsWith('pot:')) return S.pots.some(p => 'pot:' + p.id === v);
   if (v && v.startsWith('line:')) return S.lines.some(l => 'line:' + l.id === v);
   if (v && v.startsWith('res:')) return S.moves.some(m => m.kind === 'opname' && 'res:' + m.id === v);
+  if (v && v.startsWith('debt:')) return (S.debts || []).some(d => 'debt:' + d.id === v);
   return S.dyme.some(d => d.id === v);
 }
 function trainNB() {
@@ -2370,8 +2378,9 @@ function targetOptions(sel, allowEmpty, credit = true) {
     (pots.length ? `<optgroup label="${T('Jaarbudgetten')}">${pots.map(p => o('pot:' + p.id, p.name)).join('')}</optgroup>` : '') +
     `<optgroup label="${T('Past nergens in')}">${o('__uit', 'Overig')}</optgroup>` +
     [['vast', 'Vaste lasten'], ['overboeking', 'Overboekingen'], ['sparen', 'Naar spaarrekening'], ['inkomen', 'Inkomsten']].map(([ty, lb]) => {
-      const ls = S.lines.filter(l => l.type === ty); if (ty === 'inkomen') return `<optgroup label="${T(lb)}">${ls.map(l => o('line:' + l.id, l.name)).join('')}${o('__extra', 'Overige inkomsten')}</optgroup>`;
-      return ls.length ? `<optgroup label="${T(lb)}">${ls.map(l => o('line:' + l.id, l.name)).join('')}</optgroup>` : ''; }).join('') +
+      const ls = S.lines.filter(l => l.type === ty), DB = (S.debts || []).filter(d => (d.kind === 'uitlening') === (ty === 'inkomen')), dbo = ty === 'vast' || ty === 'inkomen' ? DB.map(d => o('debt:' + d.id, d.name)).join('') : '';
+      if (ty === 'inkomen') return `<optgroup label="${T(lb)}">${ls.map(l => o('line:' + l.id, l.name)).join('')}${dbo}${o('__extra', 'Overige inkomsten')}</optgroup>`;
+      return ls.length || dbo ? `<optgroup label="${T(lb)}">${ls.map(l => o('line:' + l.id, l.name)).join('')}${dbo}</optgroup>` : ''; }).join('') +
     (() => { const rs = S.moves.filter(m => m.kind === 'opname' && m.res && ((credit && resLeft(m) > 0.5) || 'res:' + m.id === sel));
       return rs.length ? `<optgroup label="${T('Opnames van spaarrekening')}">${rs.map(m => o('res:' + m.id, `Opname ${dShort(fromIso(m.date))} · nog ${eur(Math.max(0, resLeft(m)))} van ${eur(m.amt)}`)).join('')}</optgroup>` : ''; })() +
     o('__kruis', 'Kruispost (eigen rekening)') + o('__ignore', 'Niet meetellen');
@@ -2384,6 +2393,7 @@ function targetName(v) {
   if (v && v.startsWith('pot:')) return S.pots.find(p => 'pot:' + p.id === v)?.name || '?';
   if (v && v.startsWith('line:')) return S.lines.find(l => 'line:' + l.id === v)?.name || '?';
   if (v && v.startsWith('res:')) { const m = S.moves.find(x => 'res:' + x.id === v); return m ? `Opname ${dShort(fromIso(m.date))} · ${eur(m.amt)}` : '?'; }
+  if (v && v.startsWith('debt:')) return (S.debts || []).find(d => 'debt:' + d.id === v)?.name || '?';
   return S.dyme.find(d => d.id === v)?.name || '—';
 }
 // Voorgestelde maand: de periode van de datum; bij een post uit het maandplan de maand waarvan het geplande bedrag past
