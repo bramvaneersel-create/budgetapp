@@ -1076,6 +1076,13 @@ function renderBudget(m) {
   const debtGrp = () => { const L = debtList(false); if (!L.length) return '';
     return gHead('debt', T('Hypotheek en leningen'), `−${eur(sum(L.map(d => pl.debt[d.id][pm])))}`) + (gOpen('debt') ? debtRows(false) : ''); };
   const ex = S.extraInc.filter(e => e.k === pm);
+  // inkomsten per categorie (bijv. Inkomsten uit werk, Dividend); posten zonder categorie bovenaan
+  const incHtml = () => { const L = S.lines.filter(l => l.type === 'inkomen'), cats = (S.incCats || []).filter(c => L.some(l => l.cat === c));
+    let h = rows('inkomen', '', l => !l.cat || !cats.includes(l.cat));
+    for (const c of cats) { const xs = L.filter(l => l.cat === c), key = 'ic-' + c;
+      h += gHead(key, `<span translate="no">${esc(c)}</span>`, eur(sum(xs.map(amtOf)))) + (gOpen(key) ? rows('inkomen', '', l => l.cat === c) : ''); }
+    const U = debtList(true); if (U.length) h += gHead('debt-in', T('Uitgeleende leningen'), eur(sum(U.map(d => pl.debt[d.id][pm])))) + (gOpen('debt-in') ? debtRows(true) : '');
+    return h; };
   // maand- en jaarbudgetten die je van je lopende rekening betaalt: krijgen ook een plek, zodat inkomsten = uitgaven
   const keep = pl.keepM[pm], ddM = pl.dd[pm], potM = r2(keep - ddM);
   const spM = past || isCur ? sum(S.dyme.map(d => m.sp[pm]?.[d.id] || 0)) : null;
@@ -1097,7 +1104,7 @@ function renderBudget(m) {
   const onder = pt.vrij[pm] - pl.dd[pm] - pl.lopDoel / 12;
   h += `<h2>Maandplan</h2><div id="plan-swipe"><div class="month-chips">${MON.map((n, i) => `<button data-act="plan-month" data-k="${i}" class="${i === pm ? 'on' : ''}">${n}</button>`).join('')}</div>
     <div class="section-head in"><button class="ana-btn" data-act="ana" data-s="in">Inkomsten ${MONF[pm]} <i>›</i></button><span class="sh-tag">${past ? ' <small class="tag">werkelijk</small>' : ''}</span><b>+${eur(pt.inkomen[pm])}</b></div>
-    <div class="card tight">${rows('inkomen', '')}${(S.debts || []).filter(d => pl.debtInc && pl.debtInc[d.id] && pl.debtInc[d.id][pm]).map(d => `<button class="list-btn sub-row" data-act="debt-edit" data-id="${d.id}"><span>${T('Hypotheekrente')}<small class="paid" translate="no">${T('renteaftrek')} · ${esc(d.name)}</small></span><span class="r">${eur(pl.debtInc[d.id][pm])}</span></button>`).join('')}
+    <div class="card tight">${incHtml()}${(S.debts || []).filter(d => pl.debtInc && pl.debtInc[d.id] && pl.debtInc[d.id][pm]).map(d => `<button class="list-btn sub-row" data-act="debt-edit" data-id="${d.id}"><span>${T('Hypotheekrente')}<small class="paid" translate="no">${T('renteaftrek')} · ${esc(d.name)}</small></span><span class="r">${eur(pl.debtInc[d.id][pm])}</span></button>`).join('')}
       <button class="list-btn grp ex-toggle" data-act="extra-toggle"><span>Overige inkomsten <span class="chev">${ui.extraOpen ? '▾' : '▸'}</span></span><span class="r">${eur(pl.extra[pm])}</span></button>
       ${!ui.extraOpen ? '' : ex.map(e => `<button class="list-btn sub-row" data-act="edit-extra" data-id="${e.id}"><span>${esc(e.name)}</span><span class="r">${eur(e.amt)}</span></button>`).join('')}
       ${!ui.extraOpen ? '' : S.tx.filter(x => x.bud === '__extra' && txK(x, m.P, m.y) === pm).map(x => `<button class="list-btn sub-row" data-act="edit-tx" data-id="${x.id}"><span><span translate="no">${esc(x.desc)}</span><small class="paid">${dShort(fromIso(x.date))}${userNote(x) ? ` · <span translate="no">“${esc(userNote(x))}”</span>` : ''}</small></span><span class="r">${eur2(-x.amt)}</span></button>`).join('')}
@@ -1861,6 +1868,8 @@ function sheetLine(id) {
   openSheet(id ? l.name : 'Nieuwe post', `
     <label class="fld"><span>Naam</span><input id="l-name" value="${esc(l.name)}" maxlength="60"></label>
     <label class="fld"><span>Soort</span><select id="l-type">${LTYPES.map(([v, t]) => `<option value="${v}"${l.type === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+    <label class="fld" id="l-cat-w"${l.type === 'inkomen' ? '' : ' hidden'}><span>${T('Categorie')}</span><select id="l-cat"><option value="">— ${T('geen')} —</option>${(S.incCats || []).map(c => `<option value="${esc(c)}"${l.cat === c ? ' selected' : ''}>${esc(c)}</option>`).join('')}<option value="__new">+ ${T('Nieuwe categorie')}</option></select></label>
+    <label class="fld" id="l-catnew-w" hidden><span>${T('Naam categorie')}</span><input id="l-catnew" maxlength="40" placeholder="${T('bijv. Inkomsten uit werk')}"></label>
     <label class="fld" id="l-inv-w"${l.type === 'overboeking' ? '' : ' hidden'}><span>Overboeking hoort bij</span><select id="l-inv"><option value="0"${l.id && !isInv(l) ? ' selected' : ''}>Uitgaven (bijv. gezamenlijke rekening)</option><option value="1"${l.id && isInv(l) ? ' selected' : ''}>Sparen en investeren (bijv. beleggen)</option></select></label>
     ${(() => { const inv = l.type === 'overboeking' && (l.id ? isInv(l) : false), show = l.type === 'sparen' || inv, acc = l.id ? lineAcc(l) : '';
       const pot = (S.savPots || []).find(p => !p.sys && p.line === l.id && l.id);
@@ -3711,6 +3720,10 @@ const ACT = {
     const l = S.lines.find(x => x.id === el.dataset.id), type = val('#l-type'), rest = val('#l-rest') === '1' && type === 'sparen';
     const data = { name, type, rest, m: $('[data-grid="m"]') ? gridVals('m') : (l ? l.m : z12()), ...(type === 'overboeking' && $('#l-inv') ? { inv: val('#l-inv') === '1' } : {}) };
     if (rest) S.lines.forEach(x => { if (x !== l) x.rest = false; });
+    if (type === 'inkomen' && $('#l-cat')) {
+      let c = val('#l-cat'); if (c === '__new') { c = val('#l-catnew').trim(); if (!c) return toast(T('Vul een naam in voor de categorie')); S.incCats = S.incCats || []; if (!S.incCats.includes(c)) S.incCats.push(c); }
+      data.cat = c || null;
+    }
     const linkable = type === 'sparen' || (type === 'overboeking' && data.inv);
     if (linkable && $('#l-acc') && !$('#l-acc-w').hidden) data.acc = val('#l-acc');
     const potSel = type === 'sparen' && $('#l-pot') ? val('#l-pot') : '';
@@ -3921,7 +3934,8 @@ document.addEventListener('change', e => {
   if (t.id === 'db-kind') { const h = t.value === 'hypotheek'; document.querySelectorAll('.db-h').forEach(e => e.hidden = !h); document.querySelectorAll('.db-l').forEach(e => e.hidden = h); { const w = $('#db-bud-w'); if (w) w.hidden = !h || !$('#db-exp').checked; }
     $('#db-amt-l').textContent = T(h ? 'Schuld bij ingang' : 'Bedrag'); $('#db-exp-l').textContent = T(t.value === 'uitlening' ? 'Terugbetaling als inkomen in het maandoverzicht' : 'Maandlast als uitgave in het maandoverzicht'); }
   if (t.id === 'acc-name') { S.settings.accName = t.value.trim() || 'Trade Republic'; save(); render(); }
-  if (t.id === 'l-type') { const w = $('#l-inv-w'); if (w) w.hidden = t.value !== 'overboeking'; lineAccRefresh(); }
+  if (t.id === 'l-type') { const w = $('#l-inv-w'); if (w) w.hidden = t.value !== 'overboeking'; lineAccRefresh(); { const w = $('#l-cat-w'); if (w) w.hidden = t.value !== 'inkomen'; } }
+  if (t.id === 'l-cat') { const w = $('#l-catnew-w'); if (w) { w.hidden = t.value !== '__new'; if (t.value === '__new') $('#l-catnew').focus(); } }
   if (t.id === 'l-inv') lineAccRefresh();
   if (t.id === 'l-acc') { const p = $('#l-pot'); if (p) p.innerHTML = potOpts(t.value, '', val('#l-rest') === '1'); lineNameHint(); }
   if (t.id === 'l-pot') lineNameHint();
