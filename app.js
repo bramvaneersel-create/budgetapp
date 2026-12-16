@@ -4044,7 +4044,7 @@ const WZ = {
     s4: ['We zijn er nu *bijna*', 'Ik wil graag weten hoe de *cashflow* door het jaar eruit gaat zien', '*Geen zorgen*, je kan alles later nog aanpassen'],
     cfHint: 'Tik op een post om de bedragen per maand in te vullen.', expMove: 'Klopt deze verdeling? Houd ingedrukt om te verplaatsen.', cfTitle: 'Voer hier de bedragen in', aiLink: 'Gebruik Claude voor snelle berekening', ai1: 'Kopieer deze prompt', aiCopy: 'Kopieer prompt', aiCopied: 'Gekopieerd naar klembord', ai2: 'Exporteer alle transacties vanuit je bankrekening en upload ze samen met de prompt in Claude', ai3: 'Kopieer het antwoord van Claude', ai4: 'Plak het antwoord hier', aiPh: 'Plak hier het antwoord van Claude', aiPaste: 'Plakken', aiApply: 'Invullen', aiErr: 'Dit antwoord kan ik niet lezen. Kopieer het hele antwoord van Claude, inclusief de JSON.', aiDone: 'posten ingevuld', leftover: 'wat er overblijft', dropHere: 'Sleep hier een uitgave naartoe', perMonth: 'per maand', perYear: 'per jaar', notSet: 'nog invullen',
     gInc: 'Inkomsten', gVast: 'Vaste lasten', gDyme: 'Maandbudgetten', gPot: 'Jaarbudgetten', gSav: 'Sparen en beleggen', gDebt: 'Hypotheek en leningen',
-    s5: ['Klaar!', 'Laten we *beginnen*']
+    s5: ['Klaar! Laten we *beginnen*.'], slide: 'Open mijn tracks'
   },
   en: {
     welcome: 'Welcome to', start: 'Start', lang: 'Choose your language:', name: 'What is your *name*?', namePh: 'Your first name', next: 'Next', go: 'Continue', tap: 'Tap',
@@ -4058,7 +4058,7 @@ const WZ = {
     s4: ['We’re *almost* there', 'I’d like to know what your *cash flow* looks like through the year', '*Don’t worry*, you can change everything later'],
     cfHint: 'Tap an item to enter the amounts per month.', expMove: 'Is this split right? Press and hold to move.', cfTitle: 'Enter the amounts here', aiLink: 'Use Claude for a quick calculation', ai1: 'Copy this prompt', aiCopy: 'Copy prompt', aiCopied: 'Copied to clipboard', ai2: 'Export all transactions from your bank account and upload them together with the prompt in Claude', ai3: 'Copy Claude’s answer', ai4: 'Paste the answer here', aiPh: 'Paste Claude’s answer here', aiPaste: 'Paste', aiApply: 'Fill in', aiErr: 'I can’t read this answer. Copy Claude’s full answer, including the JSON.', aiDone: 'items filled in', leftover: 'whatever is left', dropHere: 'Drag an expense here', perMonth: 'per month', perYear: 'per year', notSet: 'to fill in',
     gInc: 'Income', gVast: 'Fixed costs', gDyme: 'Monthly budgets', gPot: 'Yearly budgets', gSav: 'Saving and investing', gDebt: 'Mortgage and loans',
-    s5: ['Done!', 'Let’s *get started*']
+    s5: ['Done! Let’s *get started*.'], slide: 'Open my tracks'
   }
 };
 // inkomsten: [sleutel, nl, en, categorie, naam post]
@@ -4143,8 +4143,8 @@ function wizStoryNext() {
   const ty = `translateY(${Math.round(box.clientHeight / 2 - (p.offsetTop + p.offsetHeight / 2))}px)`;   // nieuwe zin precies in het midden
   if (st.i === 1) { stack.style.transition = 'none'; stack.style.transform = ty; void stack.offsetWidth; stack.style.transition = ''; } else stack.style.transform = ty;
   if (st.inline && st.i >= st.lines.length) {   // vraag als laatste zin: de keuzes verschijnen er direct onder, geen nieuwe pagina
-    WIZ.story = null; stack.insertAdjacentHTML('beforeend', st.inline()); wizFoot().innerHTML = nav(''); wizFoot().classList.remove('hide'); return; }
-  WIZ.idle = setTimeout(() => tapHint(true), 2600);
+    WIZ.story = null; stack.insertAdjacentHTML('beforeend', st.inline()); const f = wizFoot(); f.classList.add('hide'); f.innerHTML = st.foot ? st.foot() : nav(''); if (st.after) st.after(); setTimeout(() => f.classList.remove('hide'), st.foot ? 900 : 200); return; }
+  WIZ.idle = setTimeout(() => tapHint(true), 5000);
 }
 const storyStatic = key => `<div class="wiz-story static"><p class="wiz-line">${wzLines(key).slice(-1)[0]}</p></div>`;   // alleen de laatste zin (de vraag) blijft staan
 function wizShow() {
@@ -4160,7 +4160,7 @@ function wizShow() {
   if (s === 8) return WIZ.direct || !d.banks.length ? wizDaily(true) : wizStory('s2', null, true, dailyPills);
   if (s === 9) return WIZ.direct ? wizBalances() : wizStory('s3', () => wizBalances(), true);
   if (s === 10) return WIZ.direct ? wizCashflow() : wizStory('s4', () => { wizBuild(); wizCashflow(); }, true);
-  if (s === 11) return wizStory('s5', wizFinish);
+  if (s === 11) { wizStory('s5', null, true, () => ''); Object.assign(WIZ.story, { foot: slideHtml, after: slideInit }); return; }
 }
 function wizNext() { const d = WIZ.d;
   if (WIZ.step === 2) { d.name = (val('#wz-name') || '').trim(); if (!d.name) return; }
@@ -4273,13 +4273,25 @@ function wizCashflow(instant) {
   const avg = a => sum(a) / 12;
   const g = (t, items) => items.length ? `<div class="wiz-gh l">${esc(t)}</div><div class="wiz-cfl">${items.join('')}</div>` : '';
   const L = t => S.lines.filter(l => l.type === t || (t === 'sav' && (l.type === 'sparen' || isInv(l))));
-  wizSet(`<h1 class="wiz-q">${esc(wzT('cfTitle'))}</h1><button class="wiz-ai-link" data-wz="ai-toggle">${esc(wzT('aiLink'))} <span>${WIZ.ai ? '⌄' : '›'}</span></button>${WIZ.ai ? aiPanel() : ''}<p class="wiz-sub">${esc(wzT('cfHint'))}</p>
+  wizSet(`<h1 class="wiz-q">${esc(wzT('cfTitle'))}</h1><button class="wiz-ai-link" data-wz="ai-toggle">${esc(wzT('aiLink'))} <span>›</span></button><p class="wiz-sub">${esc(wzT('cfHint'))}</p>
     ${g(wzT('gInc'), L('inkomen').map(l => row('edit-line', l.id, l.name, avg(l.m))))}
     ${g(wzT('gVast'), L('vast').map(l => row('edit-line', l.id, l.name, avg(l.m))))}
     ${g(wzT('gDebt'), (S.debts || []).map(x => row('debt-edit', x.id, x.name, x.inExp ? debtPayMonth(x, +S.settings.year, Math.max(0, today().getMonth())) : 0)))}
     ${g(wzT('gDyme'), S.dyme.map(x => row('edit-dyme', x.id, x.name, avg(x.doel))))}
     ${g(wzT('gPot'), S.pots.filter(p => !p.sys).map(p => row('edit-pot', p.id, p.name, +p.doel, true)))}
     ${g(wzT('gSav'), L('sav').map(l => l.rest ? `<div class="wiz-cf plain"><span>${esc(S.settings.accName)}</span><span class="todo">${esc(wzT('leftover'))}</span></div>` : row('edit-line', l.id, l.name, avg(l.m))))}`, nav(wzT('go'), 'wz-cf-done'), '', null, instant);
+}
+/* Schuifknop 'Open mijn tracks': knop naar rechts schuiven opent de app */
+const slideHtml = () => `<div class="wiz-slide" id="wz-slide"><span class="wiz-slide-txt">${esc(wzT('slide'))}</span><span class="wiz-slide-chev"><i>›</i><i>›</i><i>›</i></span><div class="wiz-knob" id="wz-knob">›</div></div>`;
+function slideInit() {
+  const tr = $('#wz-slide'), k = $('#wz-knob'); if (!tr || !k) return;
+  let x0 = null, max = 0, x = 0;
+  k.addEventListener('pointerdown', e => { x0 = e.clientX - x; max = tr.clientWidth - k.offsetWidth - 8; k.setPointerCapture(e.pointerId); k.style.transition = 'none'; });
+  k.addEventListener('pointermove', e => { if (x0 == null) return; x = Math.max(0, Math.min(max, e.clientX - x0)); k.style.transform = `translateX(${x}px)`; tr.style.setProperty('--p', x / max); });
+  const up = () => { if (x0 == null) return; x0 = null; k.style.transition = '';
+    if (x > max * 0.82) { x = max; k.style.transform = `translateX(${max}px)`; tr.classList.add('done'); setTimeout(wizFinish, 300); }
+    else { x = 0; k.style.transform = ''; tr.style.setProperty('--p', 0); } };
+  k.addEventListener('pointerup', up); k.addEventListener('pointercancel', up);
 }
 /* Snel invullen met Claude: prompt met een sjabloon van alle gekozen posten; het antwoord (JSON) vult alles in */
 function aiItems() {
@@ -4295,13 +4307,21 @@ function aiPrompt() {
     ? `You are my personal finance assistant. Attached are my bank transactions (an export of my current account).\n\nTask: for every item in the template below, work out the amount per month for the coming year, based on my actual transactions.\n- "inkomen" (income): net amount received per month. Put once-a-year amounts (holiday pay, bonus) in the right month.\n- "vaste_last" (fixed costs): amount per month; quarterly or yearly bills in the month they are paid.\n- "maandbudget" (monthly budget): realistic spending per month, based on my average. Account for seasons (e.g. December).\n- "jaarbudget" (yearly budget): one total for the whole year in "jaar".\n- "sparen"/"beleggen" (saving/investing): what I transfer each month.\nMonths run January to December. Use positive amounts in euros without the € sign, rounded to whole euros. Keep "id", "naam" and "soort" exactly as they are. If you cannot find anything for an item, make a reasonable estimate.\n\nReply with ONLY the filled-in JSON, no other text:\n\n${tpl}`
     : `Je bent mijn persoonlijke financiële assistent. In de bijlage staan mijn banktransacties (export van mijn betaalrekening).\n\nOpdracht: bereken voor elke post in het sjabloon hieronder het bedrag per maand voor het komende jaar, op basis van mijn werkelijke transacties.\n- "inkomen": netto ontvangen per maand. Zet eenmalige bedragen per jaar (vakantiegeld, bonus) in de juiste maand.\n- "vaste_last": bedrag per maand; kwartaal- of jaarbedragen in de maand waarin ze betaald worden.\n- "maandbudget": realistische uitgaven per maand, op basis van mijn gemiddelde. Houd rekening met seizoenen (bijv. december).\n- "jaarbudget": één totaalbedrag voor het hele jaar in "jaar".\n- "sparen"/"beleggen": wat ik elke maand overmaak.\nDe maanden lopen van januari tot en met december. Gebruik positieve bedragen in euro's zonder €-teken, afgerond op hele euro's. Laat "id", "naam" en "soort" precies staan zoals ze zijn. Vind je voor een post niets, maak dan een redelijke schatting.\n\nAntwoord ALLEEN met de ingevulde JSON, zonder andere tekst:\n\n${tpl}`;
 }
-function aiPanel() {
-  return `<div class="wiz-ai"><ol>
-    <li><b>${esc(wzT('ai1'))}</b><button class="wiz-ai-btn" data-wz="ai-copy">${esc(wzT('aiCopy'))}</button><span class="wiz-ai-ok" id="ai-copied" hidden>✓ ${esc(wzT('aiCopied'))}</span><textarea class="wiz-ai-prompt" id="ai-prompt" readonly>${esc(aiPrompt())}</textarea></li>
-    <li><b>${esc(wzT('ai2'))}</b></li>
-    <li><b>${esc(wzT('ai3'))}</b></li>
-    <li><b>${esc(wzT('ai4'))}</b><textarea class="wiz-in wiz-ai-in" id="ai-answer" placeholder="${esc(wzT('aiPh'))}"></textarea><div class="wiz-ai-row"><button class="wiz-ai-btn" data-wz="ai-paste">${esc(wzT('aiPaste'))}</button><button class="wiz-ai-btn on" data-wz="ai-apply">${esc(wzT('aiApply'))}</button></div><span class="wiz-ai-ok" id="ai-msg" hidden></span></li></ol></div>`;
+// pop-up met stappen (cijfers in rondjes, verbonden met een lijn); de prompt zelf is niet zichtbaar
+const RING = `<svg class="ld-ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="33" class="ld-bg"/><circle cx="50" cy="50" r="33" class="ld-fg"/></svg>`;
+function aiOpen() {
+  const el = document.createElement('div'); el.className = 'wiz-pop'; el.id = 'wz-pop';
+  el.innerHTML = `<div class="wiz-pop-card" id="wz-popc"><button class="wiz-pop-x" data-wz="ai-close" aria-label="Sluit">×</button><h2>${esc(wzT('aiLink'))}</h2><ol class="wiz-steps">
+    <li><span class="n">1</span><div><b>${esc(wzT('ai1'))}</b><button class="wiz-ai-btn" data-wz="ai-copy">${esc(wzT('aiCopy'))}</button><span class="wiz-ai-ok" id="ai-copied" hidden>✓ ${esc(wzT('aiCopied'))}</span></div></li>
+    <li><span class="n">2</span><div><b>${esc(wzT('ai2'))}</b></div></li>
+    <li><span class="n">3</span><div><b>${esc(wzT('ai3'))}</b></div></li>
+    <li><span class="n">4</span><div><b>${esc(wzT('ai4'))}</b><button class="wiz-ai-btn on" data-wz="ai-paste">${esc(wzT('aiPaste'))}</button>
+      <div id="ai-manual" hidden><textarea class="wiz-in wiz-ai-in" id="ai-answer" placeholder="${esc(wzT('aiPh'))}"></textarea><button class="wiz-ai-btn on" data-wz="ai-apply" style="margin-top:8px">${esc(wzT('aiApply'))}</button></div>
+      <span class="wiz-ai-ok err" id="ai-msg" hidden></span></div></li></ol>
+    <textarea id="ai-prompt" class="wiz-hide" readonly tabindex="-1" aria-hidden="true">${esc(aiPrompt())}</textarea></div><div class="wiz-pop-load" id="wz-load" hidden>${RING}</div>`;
+  $('#wiz').appendChild(el);
 }
+function aiClose() { const el = $('#wz-pop'); if (!el) return; el.classList.add('out'); setTimeout(() => el.remove(), 450); }
 function aiApply(txt) {
   let o = null; const t = String(txt || '').replace(/```(json)?/gi, ''), a = t.indexOf('{'), b = t.lastIndexOf('}');
   try { o = JSON.parse(t.slice(a, b + 1)); } catch (e) { o = null; }
@@ -4333,9 +4353,13 @@ function wizCancel() {
   switchProfile(from);
 }
 function wizAiDo(t) {
-  const n = aiApply(t), msg = $('#ai-msg');
-  if (!n) { if (msg) { msg.hidden = false; msg.classList.add('err'); msg.textContent = wzT('aiErr'); } return; }
-  WIZ.ai = false; wizCashflow(true); toast(`${n} ${wzT('aiDone')}`);
+  const c = $('#wz-popc'), ld = $('#wz-load');
+  c.classList.add('fading'); setTimeout(() => { ld.hidden = false; }, 350);   // alles vervaagt, klein draaiend rondje zolang hij laadt
+  setTimeout(() => {
+    const n = aiApply(t);
+    if (!n) { ld.hidden = true; c.classList.remove('fading'); const msg = $('#ai-msg'); msg.hidden = false; msg.textContent = wzT('aiErr'); return; }
+    aiClose(); wizBody().classList.add('hide'); setTimeout(() => { wizCashflow(true); wizBody().classList.add('hide'); void wizBody().offsetWidth; wizBody().classList.remove('hide'); toast(`${n} ${wzT('aiDone')}`); }, 450);
+  }, 1500);
 }
 function wizInput(e) {
   const t = e.target;
@@ -4359,10 +4383,12 @@ function wizClick(e) {
   if (a === 'bank-more') { WIZ.moreBank = true; return wizBanks(true); }
   if (a === 'daily') { d.daily = b.dataset.b; b.parentNode.querySelectorAll('.wiz-pill').forEach(x => x.classList.toggle('on', x === b)); setTimeout(() => { WIZ.direct = false; WIZ.step = 9; wizShow(); }, 500); return; }
   if (a === 'wz-bal-done') { WIZ.direct = false; WIZ.step = 10; return wizShow(); }
-  if (a === 'ai-toggle') { WIZ.ai = !WIZ.ai; return wizCashflow(true); }
+  if (a === 'ai-toggle') return aiOpen();
+  if (a === 'ai-close') return aiClose();
   if (a === 'ai-copy') { const ta = $('#ai-prompt'), txt = ta.value, ok = () => { $('#ai-copied').hidden = false; };
     (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(txt) : Promise.reject()).then(ok).catch(() => { ta.removeAttribute('readonly'); ta.select(); try { document.execCommand('copy'); ok(); } catch (er) {} ta.setAttribute('readonly', ''); }); return; }
-  if (a === 'ai-paste') { if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(t => { $('#ai-answer').value = t; wizAiDo(t); }).catch(() => $('#ai-answer').focus()); else $('#ai-answer').focus(); return; }
+  if (a === 'ai-paste') { const manual = () => { $('#ai-manual').hidden = false; $('#ai-answer').focus(); };   // lezen van klembord niet toegestaan: dan zelf plakken
+    if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(t => t ? wizAiDo(t) : manual()).catch(manual); else manual(); return; }
   if (a === 'ai-apply') return wizAiDo(val('#ai-answer'));
   if (a === 'wz-cf-done') { WIZ.cf = false; WIZ.step = 11; return wizShow(); }
 }
