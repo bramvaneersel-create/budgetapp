@@ -668,8 +668,11 @@ function chart(m) {
     s += `<text x="${x + bw / 2}" y="${H - 5}" class="mon${ui.sel === k || (ui.sel === null && k === m.cur) ? ' sel' : ''}" text-anchor="middle">${MON[k]}</text>`;
     s += `<rect x="${x}" y="0" width="${bw}" height="${H}" class="hit" data-act="chart-sel" data-k="${k}"/>`;
   }
+  const av = avgActual(m);   // gemiddelde van de maanden met werkelijke uitgaven
+  if (av != null) s += `<line x1="${pl}" x2="${W - pr}" y1="${y(av)}" y2="${y(av)}" class="t-avg"/><text x="${W - pr - 2}" y="${y(av) - 3}" class="axis avg-lbl" text-anchor="end">gem. ${shortK(av)}</text>`;
   return s + `</svg>`;
 }
+const avgActual = m => { const v = []; for (let k = 0; k < 12; k++) if (m.kind[k] === 'actual') v.push(m.dyExp[k]); return v.length ? sum(v) / v.length : null; };
 function chartDetail(m) {
   const k = ui.sel ?? (m.inYear ? m.cur : null); if (k === null) return '';
   const kd = m.kind[k], p = m.P[k];
@@ -890,7 +893,7 @@ function renderDash(m) {
   // prognose voor de gekozen rekeningen/beleggingen + groei vermogen
   h += progCard(m);
   h += `<div class="card"><div class="row"><div class="lbl">Uitgaven maandbudgetten per maand</div><span class="sub" style="font-size:12px">tik op een maand</span></div>
-    ${chart(m)}<div class="legend"><span><i class="l-act"></i>werkelijk</span><span><i class="l-fc"></i>verwacht</span><span><i class="l-doel"></i>doel</span><span><i class="l-grens"></i>grens</span></div>${chartDetail(m)}</div>`;
+    ${chart(m)}<div class="legend"><span><i class="l-act"></i>werkelijk</span><span><i class="l-fc"></i>verwacht</span><span><i class="l-doel"></i>doel</span><span><i class="l-grens"></i>grens</span>${avgActual(m) != null ? `<span><i class="l-avg"></i>${T('gemiddeld')}</span>` : ''}</div>${chartDetail(m)}</div>`;
   return h;
 }
 
@@ -910,7 +913,7 @@ function yearReview(m) {
   h += `<h2>${T('Budgetten')} ${m.y}</h2><div class="card"><div class="kv"><span>${T('Totaal uitgegeven')}</span><b>${eur(dyS + poS)}</b></div><div class="kv sub-kv"><span>${T('Doel')}</span><span>${eur(dyD + poD)}</span></div>
     <div class="kv sub-kv"><span>${dyS + poS <= dyD + poD ? T('Onder doel') : T('Boven doel')}</span><b class="${dyS + poS <= dyD + poD ? 'pos' : 'neg'}">${eur(Math.abs(dyD + poD - dyS - poS))}</b></div></div>
     <div class="card tight">${rows.map(r => budgetRow(r.n, r.s, r.d, r.g, { act: 'budget-detail', kind: r.kind, id: r.id })).join('')}</div>`;
-  h += `<div class="card"><div class="row"><div class="lbl">${T('Uitgaven maandbudgetten per maand')}</div></div>${chart(m)}<div class="legend"><span><i class="l-act"></i>werkelijk</span><span><i class="l-doel"></i>doel</span><span><i class="l-grens"></i>grens</span></div>${chartDetail(m)}</div>`;
+  h += `<div class="card"><div class="row"><div class="lbl">${T('Uitgaven maandbudgetten per maand')}</div></div>${chart(m)}<div class="legend"><span><i class="l-act"></i>werkelijk</span><span><i class="l-doel"></i>doel</span><span><i class="l-grens"></i>grens</span>${avgActual(m) != null ? `<span><i class="l-avg"></i>${T('gemiddeld')}</span>` : ''}</div>${chartDetail(m)}</div>`;
   return h + growCard(m);
 }
 function jaarBudgetsHtml(m, compact) {
@@ -1038,6 +1041,9 @@ function renderBudget(m) {
   const planOf = l => l.rest ? pl.restM[pm] : +l.m[pm] || 0;
   const isCur = pm === m.cur;
   const amtOf = l => past ? (lAct[l.id] || 0) : isCur && l.type === 'sparen' ? curSpaar(l, pm, LA, planOf(l)) : planOf(l);   // voorbije maand: werkelijk; deze maand: storting min opnames
+  // hoofdcategorieën zijn altijd in- en uit te klappen
+  const gOpen = key => !(ui.grpClosed && ui.grpClosed[key]);
+  const gHead = (key, label, amt) => `<button class="list-btn plain grp ex-toggle g-fold" data-act="grp-fold" data-g="${key}"><span>${label} <span class="chev">${gOpen(key) ? '▾' : '▸'}</span></span><span class="r">${amt}</span></button>`;
   const CHK = `<span class="paid-chk" aria-label="${T('betaald')}">✓</span>`;
   const paid = l => {
     const plan = planOf(l), a = lAct[l.id];
@@ -1052,7 +1058,7 @@ function renderBudget(m) {
   const accGrp = (label, ls, totOverride) => { if (!ls.length) return '';
     const tot = totOverride != null ? totOverride : sum(ls.map(amtOf)), by = new Map();
     for (const l of ls) { const a = lineAcc(l); if (!by.has(a)) by.set(a, []); by.get(a).push(l); }
-    let h = `<div class="list-btn plain grp"><span>${label}</span><span class="r">−${eur(tot)}</span></div>`;
+    let h = gHead('a-' + label, label, `−${eur(tot)}`); if (!gOpen('a-' + label)) return h;
     for (const [a, xs] of by) {
       if (xs.length < 2 && !potsOf(a).length) { h += `<div data-reorder="lines">${xs.map(l => row1(l)).join('')}</div>`; continue; }
       const key = a || 'main', open = !accClosed[key];
@@ -1062,19 +1068,19 @@ function renderBudget(m) {
     return h; };
   const grp = (t, label, f = () => true) => { const ls = S.lines.filter(l => l.type === t && f(l)); if (!ls.length) return '';
     const tot = t === 'overboeking' ? sum(ls.map(amtOf)) : t === 'vast' ? sum(ls.map(amtOf)) : pt[t][pm];
-    return `<div class="list-btn plain grp"><span>${label}</span><span class="r">−${eur(tot)}</span></div>` + rows(t, '', f); };
+    return gHead('t-' + t + label, label, `−${eur(tot)}`) + (gOpen('t-' + t + label) ? rows(t, '', f) : ''); };
   const invTot = sum(S.lines.filter(isInv).map(amtOf)), overExp = pt.overboeking[pm] - invTot;
   const debtList = inc => (S.debts || []).filter(d => d.inExp && (d.kind === 'uitlening') === inc && pl.debt[d.id] && pl.debt[d.id][pm]);
   const debtRows = inc => debtList(inc).map(d => { const a = m.LA && m.LA.debt && m.LA.debt[d.id] ? m.LA.debt[d.id][pm] : 0, plan = pl.debt[d.id][pm], gross = d.kind === 'hypotheek' ? debtPayMonth(d, +S.settings.year, pm, true) : plan, near = v => Math.abs(a - v) <= Math.max(1, v * 0.01), ok = a && (near(plan) || near(gross));   // bank schrijft bruto af
     return `<button class="list-btn sub-row" data-act="debt-edit" data-id="${d.id}"><span translate="no">${esc(d.name)}${ok ? CHK : a ? `<small class="paid diff">${T(inc ? 'ontvangen' : 'betaald')} ${eur(a)} · gepland ${eur(plan)}</small>` : ''}</span><span class="r">${eur(plan)}</span></button>`; }).join('');
   const debtGrp = () => { const L = debtList(false); if (!L.length) return '';
-    return `<div class="list-btn plain grp"><span>${T(L.every(d => d.kind === 'hypotheek') ? 'Hypotheek' : 'Hypotheek en leningen')}</span><span class="r">−${eur(sum(L.map(d => pl.debt[d.id][pm])))}</span></div>` + debtRows(false); };
+    return gHead('debt', T('Hypotheek en leningen'), `−${eur(sum(L.map(d => pl.debt[d.id][pm])))}`) + (gOpen('debt') ? debtRows(false) : ''); };
   const ex = S.extraInc.filter(e => e.k === pm);
   // maand- en jaarbudgetten die je van je lopende rekening betaalt: krijgen ook een plek, zodat inkomsten = uitgaven
   const keep = pl.keepM[pm], ddM = pl.dd[pm], potM = r2(keep - ddM);
   const spM = past || isCur ? sum(S.dyme.map(d => m.sp[pm]?.[d.id] || 0)) : null;
-  const budRow = `<div class="list-btn plain grp"><span>Budgetten${spM != null ? `<small class="paid">${eur(spM)} uitgegeven aan maandbudgetten</small>` : ''}</span><span class="r">−${eur(keep)}</span></div>` +
-    (potM > 0.5 ? `<div class="list-btn plain sub-row"><span>Maandbudgetten</span><span class="r">${eur(ddM)}</span></div><div class="list-btn plain sub-row"><span>Jaarbudgetten (deel per maand)</span><span class="r">${eur(potM)}</span></div>` : '');
+  const budRow = gHead('bud', `Budgetten${spM != null ? `<small class="paid">${eur(spM)} uitgegeven aan maandbudgetten</small>` : ''}`, `−${eur(keep)}`) +
+    (gOpen('bud') ? `<div class="list-btn plain sub-row"><span>Maandbudgetten</span><span class="r">${eur(ddM)}</span></div>${potM > 0.5 ? `<div class="list-btn plain sub-row"><span>Jaarbudgetten (deel per maand)</span><span class="r">${eur(potM)}</span></div>` : ''}` : '');
   const uitTot = pt.vast[pm] + overExp + pl.ovUit[pm] + keep, savTot = pt.sparen[pm] + invTot;
   const exU = S.extraUit.filter(e => e.k === pm), txU = S.tx.filter(x => txTarget(x) === '__uit' && txK(x, m.P, m.y) === pm);
   // automatisch: uitgaven van spaarposten (bijv. Belegging/Capex) en gekochte beleggingen in deze maand
@@ -1535,7 +1541,7 @@ function sheetUitBreakdown() {
 }
 function sheetProgOpts() {
   const sel = new Set(progAccs()), L = [['', mainAcc(), T('Rekening')], ...extAccs().map(a => [a.id, a.name, T('Rekening')]), ...belegAccs().map(a => [a.id, a.name, T('Belegging')])];
-  openSheet(T('Wat wil je zien?'), `<div class="card tight">${L.map(([v, n, t]) => `<label class="chk list-btn plain"><input type="checkbox" class="prog-acc" value="${v}"${sel.has(v) ? ' checked' : ''}> <span translate="no">${esc(n)}<small class="paid">${t}</small></span></label>`).join('')}</div>
+  openSheet(T('Wat wil je zien?'), `<div class="card tight">${L.map(([v, n, t]) => `<label class="prog-opt"><input type="checkbox" class="prog-acc" value="${v}"${sel.has(v) ? ' checked' : ''}><span translate="no">${esc(n)}<small class="paid">${t}</small></span></label>`).join('')}</div>
     <p class="hint">${T('De prognose telt de gekozen rekeningen en beleggingen op.')}</p>
     <button class="btn" data-act="info-prognose">${T('Hoe wordt dit berekend?')}</button>`, { kind: 'progopts' });
 }
@@ -3352,6 +3358,7 @@ function sheetAna(kind) {
 }
 
 const ACT = {
+  'grp-fold': el => { const c = ui.grpClosed || (ui.grpClosed = {}); c[el.dataset.g] = !c[el.dataset.g]; render(); },
   'acc-toggle': el => { const c = ui.accClosed || (ui.accClosed = {}); c[el.dataset.acc] = !c[el.dataset.acc]; render(); },
   tab: el => { const same = ui.tab === el.dataset.tab; ui.tab = el.dataset.tab; ui.sel = null; ui.perK = null; if (!same) ui.anim = ui.tab; closeSheet(); render(); if (ui.anim === 'dash') animBars(); ui.anim = null; const t = el.dataset.scroll && document.getElementById(el.dataset.scroll); if (t) t.scrollIntoView({ block: 'start' }); else window.scrollTo(0, 0); },
   'close-sheet': () => {
