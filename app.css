@@ -576,3 +576,5 @@ button.card.debt{display:block;width:100%;text-align:left;font:inherit;color:inh
 .yr-pull.arm .prog{stroke-dashoffset:0;transition:stroke-dashoffset 1s linear}
 .yr-pull .arr{fill:none;stroke:var(--ink);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
 .yr-pull span{font-size:12px;font-weight:700;color:var(--muted);background:var(--card);padding:2px 8px;border-radius:10px}
+.mb-day.neg{color:var(--over);font-weight:600}
+.paid-chk{color:var(--ok);font-weight:700;margin-left:6px;font-size:14px}

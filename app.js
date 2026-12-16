@@ -1038,13 +1038,14 @@ function renderBudget(m) {
   const planOf = l => l.rest ? pl.restM[pm] : +l.m[pm] || 0;
   const isCur = pm === m.cur;
   const amtOf = l => past ? (lAct[l.id] || 0) : isCur && l.type === 'sparen' ? curSpaar(l, pm, LA, planOf(l)) : planOf(l);   // voorbije maand: werkelijk; deze maand: storting min opnames
+  const CHK = `<span class="paid-chk" aria-label="${T('betaald')}">✓</span>`;
   const paid = l => {
     const plan = planOf(l), a = lAct[l.id];
-    if (past) return a == null || !a ? (plan ? `<small class="paid diff">geen betaling gevonden · gepland ${eur(plan)}</small>` : '') : `<small class="paid ${Math.abs(a - plan) <= Math.max(1, plan * 0.01) ? 'ok' : 'diff'}">werkelijk · gepland ${eur(plan)}</small>`;
+    if (past) return a == null || !a ? (plan ? `<small class="paid diff">geen betaling gevonden · gepland ${eur(plan)}</small>` : '') : Math.abs(a - plan) <= Math.max(1, plan * 0.01) ? CHK : `<small class="paid diff">werkelijk · gepland ${eur(plan)}</small>`;
     const wd = isCur && l.type === 'sparen' && LA.wd[l.id] ? LA.wd[l.id][pm] : 0;
     if (wd) return `<small class="paid diff">gepland ${eur(plan)} · ${eur(wd)} weer opgenomen</small>`;
     if (a == null) return ''; const ok = Math.abs(a - plan) <= Math.max(1, plan * 0.01);
-    return `<small class="paid ${ok ? 'ok' : 'diff'}">${l.type === 'inkomen' ? 'ontvangen' : 'betaald'} ${eur(a)}${ok ? ' ✓' : ''}</small>`; };
+    return ok ? CHK : `<small class="paid diff">${l.type === 'inkomen' ? 'ontvangen' : 'betaald'} ${eur(a)} · gepland ${eur(plan)}</small>`; };
   const rows = (t, sign, f = () => true) => `<div data-reorder="lines">` + S.lines.filter(l => l.type === t && f(l)).map(l => `<button class="list-btn sub-row" data-act="line-detail" data-kind="line" data-id="${l.id}" data-k="${pm}"><span>${esc(l.name)}${l.rest ? '<span class="tag">rest</span>' : ''}${paid(l)}</span><span class="r${amtOf(l) < 0 ? ' neg' : ''}">${sign}${eur(amtOf(l))}</span></button>`).join('') + `</div>`;
   const accClosed = ui.accClosed || (ui.accClosed = {});
   const row1 = (l, sub) => `<button class="list-btn sub-row${sub ? ' sub2' : ''}" data-act="line-detail" data-kind="line" data-id="${l.id}" data-k="${pm}"><span>${esc(l.name)}${l.rest ? '<span class="tag">rest</span>' : ''}${paid(l)}</span><span class="r${amtOf(l) < 0 ? ' neg' : ''}">${eur(amtOf(l))}</span></button>`;
@@ -1060,10 +1061,14 @@ function renderBudget(m) {
     }
     return h; };
   const grp = (t, label, f = () => true) => { const ls = S.lines.filter(l => l.type === t && f(l)); if (!ls.length) return '';
-    const tot = t === 'overboeking' ? sum(ls.map(amtOf)) : pt[t][pm];
+    const tot = t === 'overboeking' ? sum(ls.map(amtOf)) : t === 'vast' ? sum(ls.map(amtOf)) : pt[t][pm];
     return `<div class="list-btn plain grp"><span>${label}</span><span class="r">−${eur(tot)}</span></div>` + rows(t, '', f); };
   const invTot = sum(S.lines.filter(isInv).map(amtOf)), overExp = pt.overboeking[pm] - invTot;
-  const debtRows = inc => (S.debts || []).filter(d => d.inExp && (d.kind === 'uitlening') === inc && pl.debt[d.id] && pl.debt[d.id][pm]).map(d => `<button class="list-btn sub-row" data-act="debt-edit" data-id="${d.id}"><span translate="no">${esc(d.name)}<small class="paid">${T(inc ? 'terugbetaling' : +d.aftrek > 0 && !d.budBruto ? 'netto maandlast' : 'bruto maandlast')}${(() => { const a = m.LA && m.LA.debt && m.LA.debt[d.id] ? m.LA.debt[d.id][pm] : 0; return a ? ` · ✓ ${eur(a)} ${T(inc ? 'ontvangen' : 'betaald')}` : ''; })()}</small></span><span class="r">${eur(pl.debt[d.id][pm])}</span></button>`).join('');
+  const debtList = inc => (S.debts || []).filter(d => d.inExp && (d.kind === 'uitlening') === inc && pl.debt[d.id] && pl.debt[d.id][pm]);
+  const debtRows = inc => debtList(inc).map(d => { const a = m.LA && m.LA.debt && m.LA.debt[d.id] ? m.LA.debt[d.id][pm] : 0, plan = pl.debt[d.id][pm], gross = d.kind === 'hypotheek' ? debtPayMonth(d, +S.settings.year, pm, true) : plan, near = v => Math.abs(a - v) <= Math.max(1, v * 0.01), ok = a && (near(plan) || near(gross));   // bank schrijft bruto af
+    return `<button class="list-btn sub-row" data-act="debt-edit" data-id="${d.id}"><span translate="no">${esc(d.name)}${ok ? CHK : a ? `<small class="paid diff">${T(inc ? 'ontvangen' : 'betaald')} ${eur(a)} · gepland ${eur(plan)}</small>` : ''}</span><span class="r">${eur(plan)}</span></button>`; }).join('');
+  const debtGrp = () => { const L = debtList(false); if (!L.length) return '';
+    return `<div class="list-btn plain grp"><span>${T(L.every(d => d.kind === 'hypotheek') ? 'Hypotheek' : 'Hypotheek en leningen')}</span><span class="r">−${eur(sum(L.map(d => pl.debt[d.id][pm])))}</span></div>` + debtRows(false); };
   const ex = S.extraInc.filter(e => e.k === pm);
   // maand- en jaarbudgetten die je van je lopende rekening betaalt: krijgen ook een plek, zodat inkomsten = uitgaven
   const keep = pl.keepM[pm], ddM = pl.dd[pm], potM = r2(keep - ddM);
@@ -1092,7 +1097,7 @@ function renderBudget(m) {
       ${!ui.extraOpen ? '' : S.tx.filter(x => x.bud === '__extra' && txK(x, m.P, m.y) === pm).map(x => `<button class="list-btn sub-row" data-act="edit-tx" data-id="${x.id}"><span><span translate="no">${esc(x.desc)}</span><small class="paid">${dShort(fromIso(x.date))}${userNote(x) ? ` · <span translate="no">“${esc(userNote(x))}”</span>` : ''}</small></span><span class="r">${eur2(-x.amt)}</span></button>`).join('')}
       ${ui.extraOpen ? `<button class="list-btn sub-row add-row" data-act="edit-extra" data-id=""><span>+ Overige inkomsten toevoegen</span><span class="r"></span></button>` : ''}</div>
     <div class="section-head out"><button class="ana-btn" data-act="ana" data-s="out">Uitgaven ${MONF[pm]} <i>›</i></button><span class="sh-tag">${past ? ' <small class="tag">werkelijk</small>' : ''}</span><b>−${eur(uitTot)}</b></div>
-    <div class="card tight">${grp('vast', 'Vaste lasten')}${debtRows(false)}${grp('overboeking', 'Overboekingen', l => !isInv(l))}${budRow}${ovUitHtml}</div>
+    <div class="card tight">${grp('vast', 'Vaste lasten')}${debtGrp()}${grp('overboeking', 'Overboekingen', l => !isInv(l))}${budRow}${ovUitHtml}</div>
     <div class="section-head sav"><button class="ana-btn" data-act="ana" data-s="sav">Sparen en investeren ${MONF[pm]} <i>›</i></button><span class="sh-tag">${past ? ' <small class="tag">werkelijk</small>' : ''}</span><b>${eur(savTot)}</b></div>
     <div class="card tight">${accGrp(T('Naar spaarrekening'), S.lines.filter(l => l.type === 'sparen'), pt.sparen[pm])}${accGrp(T('Beleggen'), S.lines.filter(isInv))}</div></div>
     <p class="hint">Tik op een post voor de transacties en om de bedragen aan te passen.</p>
