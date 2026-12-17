@@ -158,7 +158,8 @@ function balanceAt(d, excl) {
 }
 const saldoEntries = () => S.moves.filter(m => m.kind === 'kas' && m.saldo != null).sort((a, b) => a.date.localeCompare(b.date));
 function recomputeKas() {
-  for (const e of saldoEntries()) e.amt = r2(e.saldo - balanceAt(e.date, e.id));
+  const y = String(S.settings.year);
+  for (const e of saldoEntries()) if (e.date.slice(0, 4) === y) e.amt = r2(e.saldo - balanceAt(e.date, e.id));
 }
 let AUTO_BUSY = false;
 function save() { if (AUTO_BUSY) return; try { if (S.moves && S.moves.some(m => m.kind === 'kas' && m.saldo != null)) recomputeKas(); syncAutoStart(); localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Opslaan mislukt — maak een back-up'); } }
@@ -198,7 +199,9 @@ function prevYearStart() {
     for (const k of Object.keys(bud0)) delete bud0[k]; Object.assign(bud0, o.budgets); S.budgets = bud0;
     for (const k of ['lines', 'dyme', 'pots', 'extraInc', 'extraUit']) { arr0[k].length = 0; arr0[k].push(...o.arr[k]); S[k] = arr0[k]; } };
   AUTO_BUSY = true;
-  try { switchYear(y - 1); const pm = model(), e = pm.eind, am = {}; for (const x of pm.assets || []) am[x.id] = r2(x.end); restore(); const dep = plan().sparen[0] || 0; return { end: r2(e), dep: r2(dep), val: r2(e), assets: am }; }
+  try { switchYear(y - 1); const pm = model(), e = pm.eind, am = {}, pots = {}; for (const x of pm.assets || []) am[x.id] = r2(x.end);
+    for (const p of potsNow(pm)) if (!p.sys) pots[p.id] = r2(Math.max(0, p.amt)); for (const p of (S.savPots || []).filter(p => !p.sys && p.acc)) pots[p.id] = r2(Math.max(0, extPotAmt(pm, p)));
+    restore(); const dep = plan().sparen[0] || 0; return { end: r2(e), dep: r2(dep), val: r2(e), assets: am, pots }; }
   catch (err) { restore(); return null; }
   finally { AUTO_BUSY = false; }
 }
@@ -215,13 +218,25 @@ function lastStandAsset(a, y) {
   for (const k of Object.keys(a.start || {})) { const d = `${k}-01-01`; if (+k < y && a.start[k] != null && (!best || d > best.date)) best = { val: r2(+a.start[k] || 0), date: d }; }
   return best;
 }
-const assetStart = (a, y) => a.start[y] != null ? +a.start[y] || 0 : (lastStandAsset(a, y) || { val: 0 }).val;
-const assetAuto = (a, y) => a.start[y] == null && !!lastStandAsset(a, y);
+// Eindstand vorig jaar (doorgerekend met alle mutaties): beginstand van dit jaar, zolang je die niet zelf invult
+let PREV = null;
+const prevOk = y => PREV && PREV.y === y && !AUTO_BUSY;
+const prevStand = (a, y) => prevOk(y) && PREV.assets[a.id] != null ? { val: PREV.assets[a.id], date: `${y - 1}-12-31` } : lastStandAsset(a, y);
+const assetStart = (a, y) => a.start[y] != null ? +a.start[y] || 0 : (prevStand(a, y) || { val: 0 }).val;
+const assetAuto = (a, y) => a.start[y] == null && !!prevStand(a, y);
+const potCarry = (id, y) => prevOk(y) && PREV.pots[id] != null ? PREV.pots[id] : 0;   // spaarpot gaat mee naar het nieuwe jaar
 function syncAutoStart() {
-  if (AUTO_BUSY || !S.settings.startAuto) return;
-  const p = lastStandMain(S.settings.year);
-  if (p) S.settings.startSavings = p.val;
+  if (AUTO_BUSY) return;
+  const y = S.settings.year, p = S.yearSet[y - 1] && yearHasData(y - 1) ? prevYearStart() : null;
+  PREV = p ? { y, end: p.end, assets: p.assets || {}, pots: p.pots || {} } : null;
+  if (!S.settings.startAuto) return;
+  if (p) S.settings.startSavings = p.end; else { const l = lastStandMain(y); if (l) S.settings.startSavings = l.val; }
 }
+// alleen doorrekenen als dat jaar echt gebruikt is (budget of transacties)
+function yearHasData(y) { const b = (S.budgets || {})[y], ys = String(y);
+  return !!(b && ((b.lines || []).length || (b.dyme || []).length)) || S.tx.some(t => t.date.slice(0, 4) === ys) || S.moves.some(m => m.date.slice(0, 4) === ys); }
+// tekst bij 'beginstand overnemen'
+function prevMainInfo(y) { return prevOk(y) ? { val: PREV.end, date: `${y - 1}-12-31`, calc: true } : lastStandMain(y); }
 let S = load();
 setLangFormats(S.settings.lang); applyTheme(); setTimeout(() => { if (fixResDebits()) { save(); render(); } }, 0);
 const ui = { tab: 'dash', budMode: 'periode', sel: null, planMonth: null, chartMode: 'spaar', progMode: 'spaar' };
@@ -444,8 +459,8 @@ function potName(p, y) { return p.sys === 'rest' ? 'Spaar' : p.sys === 'start' ?
 function potsNow(m) {
   ensureSavPots();
   const upto = m.cur < 0 ? -1 : Math.min(m.cur, 11), t = iso(m.T), bal = {}, SP = S.savPots.filter(p => !p.acc);
-  for (const p of SP) bal[p.id] = 0;
-  bal.start = m.start;
+  let carried = 0; for (const p of SP) { bal[p.id] = p.sys ? 0 : potCarry(p.id, m.y); carried += bal[p.id]; }
+  bal.start = m.start - carried;   // wat al in spaarpotten zat, hoort niet meer bij de beginstand
   const exL = extLineIds();
   for (const l of S.lines.filter(x => x.type === 'sparen' && !exL.has(x.id))) {
     let d = 0; for (let k = 0; k <= upto; k++) d += lineAmt(m, l, k);
@@ -474,9 +489,9 @@ function potsNow(m) {
 }
 // pot op een andere rekening of belegging: wat er dit jaar via de gekoppelde post naartoe is gegaan
 function extPotAmt(m, p) {
-  const l = p.line && S.lines.find(x => x.id === p.line); if (!l) return 0;
-  const upto = m.cur < 0 ? -1 : Math.min(m.cur, 11); let d = 0;
-  for (let k = 0; k <= upto; k++) d += lineAmt(m, l, k);
+  const l = p.line && S.lines.find(x => x.id === p.line);
+  const upto = m.cur < 0 ? -1 : Math.min(m.cur, 11); let d = potCarry(p.id, m.y);
+  if (l) for (let k = 0; k <= upto; k++) d += lineAmt(m, l, k);
   const t = iso(m.T); for (const mv of S.moves) if (mv.sp === p.id && mv.date <= t && mv.date.slice(0, 4) === String(m.y)) d -= mv.amt;
   return d;
 }
@@ -1789,7 +1804,7 @@ function sheetRekeningen() {
     <p class="hint">Kies een rekening om de naam, het saldo en de rente aan te passen. Bij een extra rekening kies je welke post onder Sparen ernaartoe gaat; die storting telt dan niet meer mee voor ${esc(mainAcc())}.</p>`, { kind: 'rekeningen' });
 }
 function sheetAccounts() {
-  const st = S.settings, y = st.year, pv = lastStandMain(y);
+  const st = S.settings, y = st.year, pv = prevMainInfo(y);
   const m = model(), subs = subAccounts(m), subT = sum(subs.map(p => p.amt));
   const subHtml = `<div class="lbl" style="margin:4px 0 8px">${T('Spaardoelen op deze rekening')}</div><div class="card tight">` +
     subs.map(p => { const pc = p.doel > 0 ? Math.min(100, Math.max(0, p.amt / p.doel * 100)) : null;
@@ -1800,8 +1815,8 @@ function sheetAccounts() {
     ${subHtml}
     <label class="fld" style="margin-top:16px"><span>Naam</span><input id="acc-name" value="${esc(mainAcc())}" maxlength="40"></label>
     <label class="fld"><span>Saldo 1 Januari ${y} (vóór storting)</span><input inputmode="decimal" data-set="startSavings" value="${numIn(st.startSavings)}"${st.startAuto ? ' disabled' : ''}></label>
-    <label class="chk"><input type="checkbox" id="auto-start"${st.startAuto ? ' checked' : ''}${pv ? '' : ' disabled'}> <span>Laatste stand overnemen${pv ? `: ${eur(pv.val)} (${dShort(fromIso(pv.date))} ${pv.date.slice(0, 4)})` : ''}</span></label>
-    <p class="hint" style="margin-top:-8px">${pv ? `Het laatst ingevoerde saldo van vóór ${y}.` : `Er is nog geen saldo van vóór ${y} ingevoerd.`}</p>
+    <label class="chk"><input type="checkbox" id="auto-start"${st.startAuto ? ' checked' : ''}${pv ? '' : ' disabled'}> <span>${pv && pv.calc ? `Eindstand ${y - 1} overnemen: ${eur(pv.val)}` : `Laatste stand overnemen${pv ? `: ${eur(pv.val)} (${dShort(fromIso(pv.date))} ${pv.date.slice(0, 4)})` : ''}`}</span></label>
+    <p class="hint" style="margin-top:-8px">${pv && pv.calc ? `De (verwachte) eindstand van ${y - 1}, met alle mutaties. Verandert er iets in ${y - 1}, dan springt deze stand mee.` : pv ? `Het laatst ingevoerde saldo van vóór ${y}.` : `Er is nog geen saldo van vóór ${y} ingevoerd.`}</p>
     <label class="fld"><span>Rente (% per jaar)</span><input inputmode="decimal" data-set="interest" value="${numIn(st.interest)}"></label>
     <div class="card tight"><button class="list-btn" data-act="sheet-saldi"><span>Ingevoerde saldi</span><span class="r">${saldoEntries().length}</span></button></div>
     <p class="hint">Startsaldo en rente worden per budgetjaar bewaard.</p>`, { kind: 'accounts' });
@@ -1825,7 +1840,7 @@ function sheetAsset(id, preset) {
     <label class="fld"><span>Naam</span><input id="a-name" value="${esc(a ? a.name : '')}" placeholder="${isRek ? 'bijv. ING Oranje spaarrekening' : 'bijv. Aandelen of Woning'}"></label>
     <div class="fld-row"><label class="fld"><span>${isRek ? `Saldo begin ${y}` : `Waarde begin ${y}`}</span><input id="a-start" inputmode="decimal" value="${a ? numIn(assetStart(a, y)) : ''}" placeholder="€ 0"${a && assetAuto(a, y) ? ' disabled' : ''}></label>
     <label class="fld"><span>${isRek ? 'Rente (% per jaar)' : 'Verwacht rendement (% per jaar)'}</span><input id="a-ret" inputmode="decimal" value="${a ? numIn(a.ret) : ''}" placeholder="${String(aType({ type: t }).ret).replace('.', DEC)}"></label></div>
-    ${a && lastStandAsset(a, y) ? (ls => `<label class="chk" style="margin:-4px 0 12px"><input type="checkbox" id="a-auto" data-prev="${ls.val}"${assetAuto(a, y) ? ' checked' : ''}> <span>Laatste stand overnemen: ${eur(ls.val)} (${dShort(fromIso(ls.date))} ${ls.date.slice(0, 4)})</span></label>`)(lastStandAsset(a, y)) : ''}
+    ${a && prevStand(a, y) ? (ls => `<label class="chk" style="margin:-4px 0 12px"><input type="checkbox" id="a-auto" data-prev="${ls.val}"${assetAuto(a, y) ? ' checked' : ''}> <span>Laatste stand overnemen: ${eur(ls.val)} (${dShort(fromIso(ls.date))} ${ls.date.slice(0, 4)})</span></label>`)(lastStandAsset(a, y)) : ''}
     <label class="fld"><span>${isRek ? 'Storting via (post onder Sparen)' : 'Vaste inleg via'}</span><select id="a-line">${lo('none', 'Geen vaste inleg')}${lo('', 'Automatisch (overboeking met ‘beleg’ of ‘ASN’ in de naam)')}${cand.map(l => lo(l.id, l.name)).join('')}</select></label>
     <p class="hint">Losse aan- en verkopen (zoals aandelen) boek je met ‘Beleggingen beheren’ op Overzicht. Een negatief rendement kan ook, bijvoorbeeld voor een auto.</p>
     ${a && isRek ? (() => { const m = model(), ps = potsOf(a.id);
@@ -2447,6 +2462,8 @@ function bankClassify(list) {
   for (const t of fresh.sort((a, b) => a.date.localeCompare(b.date))) { const c = classify(t, ctx); t.cat = c.cat || 'Ongecategoriseerd'; t.how = c.how; t.why = c.why; t.target = c.target !== undefined ? c.target : S.catMap[t.cat]; if (!validTarget(t.target)) { t.target = ''; t.how = 'onzeker'; }
     // inkomsten die nergens aan gekoppeld zijn (bijv. een cadeau van oma) → Overige inkomsten van die maand
     if (t.amt < 0 && (!t.target || (t.target === '__ignore' && t.how !== 'regel')) && !['Uitgesloten overboekingen', 'Sparen', 'Beleggen'].includes(t.cat)) { t.target = '__extra'; t.how = 'herkend'; t.why = 'overige inkomsten'; } t.id = uid(); t.ky = S.settings.year; t.k = suggestK(t, P);
+    // bedrag gelijk aan een handmatig ingevoerde overige inkomst (bijv. terugbetaling lening) → die meteen voorstellen
+    if (t.amt < 0 && !(t.how === 'regel' && t.target && t.target !== '__extra')) { const e = extraMatch(t, ctx); if (e) { t.target = '__extra'; t.how = 'herkend'; t.why = `overige inkomst “${e.name}”`; t.ext = e.id; t.k = e.k; } }
     const sr = !String(t.target || '').startsWith('res:') && splitRuleFor(t); if (sr) { const ps = applySplit(sr, t);
       if (ps.length > 1) { t.parts = ps; t.how = 'regel'; t.why = 'vaste splitsing'; t.target = ps[0].target; if (ps.some(x => !x.target)) t.grp = 'check'; }
       else if (ps.length === 1 && ps[0].target) { t.target = ps[0].target; t.how = 'regel'; t.why = 'vaste splitsing'; } }
@@ -2722,6 +2739,13 @@ function accSplit(t) {
   const tot = r2(sum(parts.map(p => p.amt))); if (Math.abs(tot - amt) > 0.004) parts[parts.length - 1].amt = r2(parts[parts.length - 1].amt + amt - tot);
   return { parts: parts.filter(p => p.amt > 0), name: accLabel(acc) };
 }
+// handmatige overige inkomst met hetzelfde bedrag (±€ 1) rond dezelfde maand, die nog niet ontvangen is
+function extraMatch(t, ctx) {
+  const v = -t.amt, used = ctx.extUsed || (ctx.extUsed = new Set(S.tx.filter(x => x.ext).map(x => x.ext)));
+  const e = (S.extraInc || []).filter(e => !used.has(e.id) && Math.abs((+e.amt || 0) - v) <= 1 && (t.k == null || Math.abs(e.k - t.k) <= 1))
+    .sort((a, b) => Math.abs(a.k - (t.k ?? a.k)) - Math.abs(b.k - (t.k ?? b.k)))[0];
+  if (e) used.add(e.id); return e || null;
+}
 let SPED = null;   // splits-editor: { ctx: 'imp'|'tx', id, total, sign, k, desc, date, rows, learn }
 function splitRemain() { return r2(SPED.total - sum(SPED.rows.map(r => +r.amt || 0))); }
 function splitHtml() {
@@ -2776,6 +2800,7 @@ function bankStore(list) {
     if (t.learn && t.target) learnRule(t, t.target);
     const x = { id: t.id, date: t.date, amt: t.amt, desc: t.desc, memo: t.memo, iban: t.iban, code: t.code, kindTxt: t.kindTxt, cat: t.cat, src: 'bank', k: t.k, ky: t.ky, ...(t.o ? { o: t.o } : {}) };
     if (t.target && t.target !== S.catMap[t.cat]) x.bud = t.target;
+    if (t.ext && t.target === '__extra') x.ext = t.ext;   // gekoppeld aan een handmatige overige inkomst
     S.tx.push(x); txMove(x);
   }
   return list.length;
