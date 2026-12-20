@@ -752,3 +752,7 @@ html.wiz-boot .splash .seg:not(.bg){stroke:#5BC08F!important;animation-name:seg-
 .wq-row{display:flex;gap:10px;align-items:center}
 .wiz-unit{flex:none;width:54px;height:54px;border-radius:14px;background:var(--wg);border:0;color:#0E2A1D;font:inherit;font-size:22px;font-weight:750}
 .wq-note{margin:10px 0 0;font-size:13px}
+.deel-bal{margin:6px 0 10px}
+.deel-n{color:var(--muted)}.deel-n.ok{color:var(--green,#2E7D5B)}
+.deel-card .btn.small{margin:8px 0 0;width:100%;font-size:14px;padding:9px 10px}
+.lnk{cursor:pointer}

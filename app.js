@@ -392,7 +392,7 @@ function aggregate(P) {
   let first = null;
   for (const t of S.tx) {
     const k = txK(t, P, +S.settings.year); if (k < 0 || k > 11) continue;
-    const id = txTarget(t); if (id === '__ignore' || id === '__kruis' || id === '__extra' || id === '__uit' || (id && (id.startsWith('pot:') || id.startsWith('line:') || id.startsWith('res:')))) continue;
+    const id = txTarget(t); if (id === '__ignore' || id === '__kruis' || id === '__extra' || id === '__uit' || isDeelTg(id) || (id && (id.startsWith('pot:') || id.startsWith('line:') || id.startsWith('res:')))) continue;
     if (!id || !ids.has(id)) { unmapped[t.cat] = (unmapped[t.cat] || 0) + t.amt; continue; }
     sp[k][id] = (sp[k][id] || 0) + t.amt;
     if (first === null || k < first) first = k;
@@ -453,7 +453,7 @@ function overigHtml(m, k) {
   const L = S.tx.filter(t => txTarget(t) === '__uit' && (k == null ? (() => { const x = txK(t, m.P, m.y); return x >= 0 && x < 12; })() : txK(t, m.P, m.y) === k)).sort((a, b) => b.date.localeCompare(a.date));
   const tot = sum(L.map(t => t.amt)), open = !!ui.ovOpen && L.length;
   return `<div class="card tight ov-card"><button class="list-btn grp plain" data-act="ov-toggle"${L.length ? '' : ' disabled'}><span>Overig${L.length ? ` <small class="sub">· ${L.length} ${L.length === 1 ? 'transactie' : 'transacties'}</small>` : ''}${L.length ? ` <span class="chev">${open ? '▾' : '▸'}</span>` : ''}</span><span class="r">${eur(tot)}</span></button>` +
-    (open ? L.map(t => `<button class="list-btn sub-row" data-act="edit-tx" data-id="${t.id}"><span><span translate="no">${esc(t.desc || t.cat)}</span><small class="paid">${dShort(fromIso(t.date))}${userNote(t) ? ` · <span translate="no">${esc(userNote(t))}</span>` : ''}</small></span><span class="r ${t.amt < 0 ? 'pos' : ''}">${t.amt < 0 ? '+' + eur2(-t.amt) : eur2(t.amt)}</span></button>`).join('') : '') + `</div>`;
+    (open ? L.map(t => `<button class="list-btn sub-row" data-act="edit-tx" data-id="${t.id}"><span><span translate="no">${esc(t.desc || t.cat)}</span><small class="paid">${dShort(fromIso(t.date))}${userNote(t) ? ` · <span translate="no">${esc(userNote(t))}</span>` : ''}${deelNoteH(t)}</small></span><span class="r ${t.amt < 0 ? 'pos' : ''}">${t.amt < 0 ? '+' + eur2(-t.amt) : eur2(t.amt)}</span></button>`).join('') : '') + `</div>`;
 }
 function potName(p, y) { return p.sys === 'rest' ? 'Spaar' : p.sys === 'start' ? `Beginstand ${y}` : p.name; }
 function potsNow(m) {
@@ -886,7 +886,7 @@ function renderDash(m) {
   const toNext = `<button class="btn primary" data-act="year-step" data-d="1" style="margin-top:14px">${T('Naar')} ${m.y + 1}</button>`;
   if (m.cur > 11) {   // jaar afgerond: overzicht van het hele jaar
     h += `<div class="card"><div class="lbl">${T('Boekjaar')} ${m.y}</div><div class="np-date">${T('Jaar afgerond')}</div><div class="sub">${dShort(m.P[0].start)} ${m.P[0].start.getFullYear()} – ${dShort(m.P[11].end)} ${m.P[11].end.getFullYear()}</div>${toNext}</div>`;
-    return h + yearReview(m);
+    return h + deelBalHtml() + yearReview(m);
   }
   if (m.cur === 11) {   // laatste maand van het boekjaar
     const end = m.P[11].end, d = dayDiff(m.T, addDays(end, 1));
@@ -912,7 +912,7 @@ function renderDash(m) {
       ${!m.hasData ? '<div class="hint" style="margin:8px 0 0">Nog geen transacties voor deze periode</div>' : ''}</div>`;
   }
   // prognose voor de gekozen rekeningen/beleggingen + groei vermogen
-  h += progCard(m);
+  h += progCard(m) + deelBalHtml();
   h += `<div class="card"><div class="row"><div class="lbl">Uitgaven maandbudgetten per maand</div><span class="sub" style="font-size:12px">tik op een maand</span></div>
     ${chart(m)}<div class="legend"><span><i class="l-act"></i>werkelijk</span><span><i class="l-fc"></i>verwacht</span><span><i class="l-doel"></i>doel</span><span><i class="l-grens"></i>grens</span>${avgActual(m) != null ? `<span><i class="l-avg"></i>${T('gemiddeld')}</span>` : ''}</div>${chartDetail(m)}</div>`;
   return h;
@@ -1127,7 +1127,7 @@ function renderBudget(m) {
   const ovUitHtml = `<button class="list-btn grp ex-toggle" data-act="uit-toggle"><span>Overige uitgaven <span class="chev">${ui.uitOpen ? '▾' : '▸'}</span>${autoTot ? `<small class="paid">+ ${eur(autoTot)} van spaarrekening (telt hier niet mee)</small>` : ''}</span><span class="r">−${eur(pl.ovUit[pm])}</span></button>` + (!ui.uitOpen ? '' :
     autoU.sort((a, b) => a.date.localeCompare(b.date)).map(autoRow).join('') +
     exU.map(e => `<button class="list-btn sub-row" data-act="edit-extra" data-kind="uit" data-id="${e.id}"><span>${esc(e.name)}</span><span class="r">${eur(e.amt)}</span></button>`).join('') +
-    txU.map(x => `<button class="list-btn sub-row" data-act="edit-tx" data-id="${x.id}"><span><span translate="no">${esc(x.desc)}</span><small class="paid">${dShort(fromIso(x.date))}${userNote(x) ? ` · <span translate="no">“${esc(userNote(x))}”</span>` : ''}</small></span><span class="r">${eur2(x.amt)}</span></button>`).join('') +
+    txU.map(x => `<button class="list-btn sub-row" data-act="edit-tx" data-id="${x.id}"><span><span translate="no">${esc(x.desc)}</span><small class="paid">${dShort(fromIso(x.date))}${userNote(x) ? ` · <span translate="no">“${esc(userNote(x))}”</span>` : ''}${deelNoteH(x)}</small></span><span class="r">${eur2(x.amt)}</span></button>`).join('') +
     `<button class="list-btn sub-row add-row" data-act="edit-extra" data-kind="uit" data-id=""><span>+ Overige uitgaven toevoegen</span><span class="r"></span></button>`);
   const onder = pt.vrij[pm] - pl.dd[pm] - pl.lopDoel / 12;
   h += `<h2>Maandplan</h2><div id="plan-swipe"><div class="month-chips">${MON.map((n, i) => `<button data-act="plan-month" data-k="${i}" class="${i === pm ? 'on' : ''}">${n}</button>`).join('')}</div>
@@ -1138,7 +1138,7 @@ function renderBudget(m) {
       ${!ui.extraOpen ? '' : S.tx.filter(x => x.bud === '__extra' && txK(x, m.P, m.y) === pm).map(x => `<button class="list-btn sub-row" data-act="edit-tx" data-id="${x.id}"><span><span translate="no">${esc(x.desc)}</span><small class="paid">${dShort(fromIso(x.date))}${userNote(x) ? ` · <span translate="no">“${esc(userNote(x))}”</span>` : ''}</small></span><span class="r">${eur2(-x.amt)}</span></button>`).join('')}
       ${ui.extraOpen ? `<button class="list-btn sub-row add-row" data-act="edit-extra" data-id=""><span>+ Overige inkomsten toevoegen</span><span class="r"></span></button>` : ''}</div>
     <div class="section-head out"><button class="ana-btn" data-act="ana" data-s="out">Uitgaven ${MONF[pm]} <i>›</i></button><span class="sh-tag">${past ? ' <small class="tag">werkelijk</small>' : ''}</span><b>−${eur(uitTot)}</b></div>
-    <div class="card tight">${grp('vast', 'Vaste lasten')}${debtGrp()}${grp('overboeking', 'Overboekingen', l => !isInv(l))}${budRow}${ovUitHtml}</div>
+    <div class="card tight">${grp('vast', 'Vaste lasten')}${debtGrp()}${grp('overboeking', 'Overboekingen', l => !isInv(l))}${budRow}${ovUitHtml}</div>${deelBalHtml()}
     <div class="section-head sav"><button class="ana-btn" data-act="ana" data-s="sav">Sparen en investeren ${MONF[pm]} <i>›</i></button><span class="sh-tag">${past ? ' <small class="tag">werkelijk</small>' : ''}</span><b>${eur(savTot)}</b></div>
     <div class="card tight">${accGrp(T('Naar spaarrekening'), S.lines.filter(l => l.type === 'sparen'), pt.sparen[pm])}${accGrp(T('Beleggen'), S.lines.filter(isInv))}</div></div>
     <p class="hint">Tik op een post voor de transacties en om de bedragen aan te passen.</p>
@@ -1517,7 +1517,7 @@ function detailItems(kind, id, b, P, y) {
     for (const t of S.tx) {
       if (txTarget(t) !== tg) continue;
       const k = txK(t, P, y); if (k < 0 || k > 11) continue;
-      list.push({ k, date: t.date, name: t.desc || t.cat, sub: t.src === 'bank' ? (userNote(t) ? `“${userNote(t)}”` : '') : t.cat, amt: inc ? -t.amt : t.amt, tid: t.id });
+      list.push({ k, date: t.date, name: t.desc || t.cat, sub: [t.src === 'bank' ? (userNote(t) ? `“${userNote(t)}”` : '') : t.cat, deelNote(t)].filter(Boolean).join(' · '), amt: inc ? -t.amt : t.amt, tid: t.id });
     }
   }
   return list;
@@ -1777,7 +1777,7 @@ function sheetMonthTx(k) {
   const y = S.settings.year, P = periods(y), srt = ui.mtSort || 'new'; ui.detail = { kind: 'month', k };
   const items = [];
   for (const t of S.tx) { if (t.date.slice(0, 4) !== String(y) && t.date.slice(0, 4) !== String(y + 1)) continue; if (txK(t, P, y) !== k) continue;
-    const g = txTarget(t); items.push({ date: t.date, name: t.desc || t.cat, bud: g ? targetName(g) : (t.cat || '—'), note: userNote(t), amt: t.amt, act: `data-act="edit-tx" data-id="${t.id}"` }); }
+    const g = txTarget(t); items.push({ date: t.date, name: t.desc || t.cat, bud: g ? targetName(g) : (t.cat || '—'), note: [userNote(t), deelNote(t)].filter(Boolean).join(' · '), amt: t.amt, act: `data-act="edit-tx" data-id="${t.id}"` }); }
   for (const m of S.moves) { if (m.txId || m.kind === 'kas' && m.saldo != null && !m.amt) continue; const dt = fromIso(m.date);
     const mk = m.k != null && m.ky === y ? m.k : periodOf(P, dt); if (mk !== k || dt.getFullYear() !== y) continue;
     const p = S.pots.find(x => x.id === m.pot), a = S.assets.find(x => x.id === m.asset);
@@ -2305,7 +2305,8 @@ function addKruis(t) {
   if (k && !S.kruis.includes(k)) S.kruis.push(k);
 }
 function validTarget(v) {
-  if (v === '__ignore' || v === '__kruis' || v === '__extra' || v === '__uit') return true;
+  if (v === '__ignore' || v === '__kruis' || v === '__extra' || v === '__uit' || v === '__deel') return true;
+  if (v && v.startsWith('deel:')) return S.tx.some(t => t.bud === '__deel' && 'deel:' + t.id === v);
   if (v && v.startsWith('pot:')) return S.pots.some(p => 'pot:' + p.id === v);
   if (v && v.startsWith('line:')) return S.lines.some(l => 'line:' + l.id === v);
   if (v && v.startsWith('res:')) return S.moves.some(m => m.kind === 'opname' && 'res:' + m.id === v);
@@ -2464,6 +2465,7 @@ function bankClassify(list) {
     if (t.amt < 0 && (!t.target || (t.target === '__ignore' && t.how !== 'regel')) && !['Uitgesloten overboekingen', 'Sparen', 'Beleggen'].includes(t.cat)) { t.target = '__extra'; t.how = 'herkend'; t.why = 'overige inkomsten'; } t.id = uid(); t.ky = S.settings.year; t.k = suggestK(t, P);
     // bedrag gelijk aan een handmatig ingevoerde overige inkomst (bijv. terugbetaling lening) → die meteen voorstellen
     if (t.amt < 0 && !(t.how === 'regel' && t.target && t.target !== '__extra')) { const e = extraMatch(t, ctx); if (e) { t.target = '__extra'; t.how = 'herkend'; t.why = `overige inkomst “${e.name}”`; t.ext = e.id; t.k = e.k; } }
+    if (t.amt < 0 && !(t.how === 'regel' && t.target && t.target !== '__extra')) { const d = deelMatch(t, ctx); if (d) { t.target = 'deel:' + d.id; t.how = 'herkend'; t.why = `terugbetaling “${d.desc}”`; delete t.ext; } }
     const sr = !String(t.target || '').startsWith('res:') && splitRuleFor(t); if (sr) { const ps = applySplit(sr, t);
       if (ps.length > 1) { t.parts = ps; t.how = 'regel'; t.why = 'vaste splitsing'; t.target = ps[0].target; if (ps.some(x => !x.target)) t.grp = 'check'; }
       else if (ps.length === 1 && ps[0].target) { t.target = ps[0].target; t.how = 'regel'; t.why = 'vaste splitsing'; } }
@@ -2489,10 +2491,15 @@ function targetOptions(sel, allowEmpty, credit = true) {
       return ls.length || dbo ? `<optgroup label="${T(lb)}">${ls.map(l => o('line:' + l.id, l.name)).join('')}${dbo}</optgroup>` : ''; }).join('') +
     (() => { const rs = S.moves.filter(m => m.kind === 'opname' && m.res && ((credit && resLeft(m) > 0.5) || 'res:' + m.id === sel));
       return rs.length ? `<optgroup label="${T('Opnames van spaarrekening')}">${rs.map(m => o('res:' + m.id, `Opname ${dShort(fromIso(m.date))} · nog ${eur(Math.max(0, resLeft(m)))} van ${eur(m.amt)}`)).join('')}</optgroup>` : ''; })() +
+    (() => { const ds = credit ? S.tx.filter(t => t.bud === '__deel' && (deelLeft(t) > 0.005 || 'deel:' + t.id === sel)) : [];
+      return ds.length ? `<optgroup label="${T('Terugbetalingen')}">${ds.map(d => o('deel:' + d.id, `${d.desc} ${dShort(fromIso(d.date))} · nog ${eur2(Math.max(0, deelLeft(d)))}`)).join('')}</optgroup>` : ''; })() +
+    (sel === '__deel' ? o('__deel', 'Gedeeld · terug te ontvangen') : '') +
     o('__kruis', 'Kruispost (eigen rekening)') + o('__ignore', 'Niet meetellen');
 }
 function targetName(v) {
   if (v === '__ignore') return 'Niet meetellen';
+  if (v === '__deel') return 'Gedeeld · terug te ontvangen';
+  if (v && v.startsWith('deel:')) { const d = S.tx.find(t => 'deel:' + t.id === v); return d ? `Terugbetaling: ${d.desc}` : 'Terugbetaling'; }
   if (v === '__kruis') return 'Kruispost (eigen rekening)';
   if (v === '__extra') return 'Overige inkomsten';
   if (v === '__uit') return 'Overig';
@@ -2687,12 +2694,93 @@ function bankSetTarget(id, v) {
   if (t.how === 'onzeker') t.how = 'regel';
   sheetBankReview();
 }
+/* ───────────── delen: een uitgave (deels) voorgeschoten voor anderen ─────────────
+   Het terug te ontvangen deel wordt een apart deel van de transactie ('__deel') dat in geen budget telt.
+   Een terugbetaling krijgt 'deel:<id>' en telt ook nergens mee: samen komen ze op nul. */
+const isDeelTg = v => v === '__deel' || (!!v && String(v).startsWith('deel:'));
+const deelPart = t => !t ? null : t.bud === '__deel' ? t : t.gid ? S.tx.find(x => x.gid === t.gid && x.bud === '__deel') || null : null;
+const deelOwn = d => S.tx.find(x => x.gid === d.gid && x.bud !== '__deel') || d;
+const deelGot = d => r2(sum(S.tx.filter(x => x.bud === 'deel:' + d.id).map(x => -x.amt)));
+const deelLeft = d => r2(d.amt - deelGot(d));
+const deelOpen = () => S.tx.filter(x => x.bud === '__deel' && deelLeft(x) > 0.005).sort((a, b) => b.date.localeCompare(a.date));
+function deelNote(t) {
+  if (t.bud && t.bud.startsWith('deel:')) return 'terugbetaling';
+  const d = deelPart(t); if (!d || d === t) return ''; const l = deelLeft(d);
+  return l > 0.005 ? `nog ${eur2(l)} terug` : 'terugbetaald ✓';
+}
+const deelNoteH = t => { const n = deelNote(t); return n ? ` · <span class="deel-n${/✓/.test(n) ? ' ok' : ''}">${esc(n)}</span>` : ''; };
+// binnengekomen bedrag dat precies het openstaande deel is, of het deel van één persoon
+function deelMatch(t, ctx) {
+  const v = -t.amt, got = ctx.deelGot || (ctx.deelGot = {});
+  const L = S.tx.filter(d => d.bud === '__deel' && d.date <= t.date).map(d => ({ d, left: r2(deelLeft(d) - (got[d.id] || 0)) })).filter(x => x.left > 0.005)
+    .filter(({ d, left }) => Math.abs(v - left) < 0.01 || (d.dn > 1 && d.dsh && Math.abs(v - r2(d.dsh / d.dn)) < 0.01 && v <= left + 0.01))
+    .sort((a, b) => b.d.date.localeCompare(a.d.date));
+  if (!L.length) return null; got[L[0].d.id] = r2((got[L[0].d.id] || 0) + v); return L[0].d;
+}
+// transactie (of groep) opnieuw opbouwen met een terug te ontvangen deel van Y (0 = niet meer delen)
+function deelApply(t, Y, meta) {
+  const old = t.gid ? S.tx.filter(x => x.gid === t.gid) : [t], base = old.find(x => x.id === (t.gid || t.id)) || old[0];
+  const gt = t.gid ? base.gt : base.amt, sign = Math.sign(gt) || 1, pk = base.pk || bankDupKey({ ...base, amt: gt });
+  const oldD = old.find(x => x.bud === '__deel');
+  const rows = old.filter(x => x !== oldD).map(x => ({ src: x, id: x.id, target: x.bud, amt: Math.abs(x.amt) }));
+  const own = rows.find(r => r.id === t.id) || rows[0]; if (!own) return false;
+  if (oldD) own.amt = r2(own.amt + Math.abs(oldD.amt));
+  if (Y > own.amt + 0.004) return false;
+  own.amt = r2(own.amt - Y);
+  if (Y > 0.004) rows.push({ src: oldD || own.src, id: oldD ? oldD.id : uid(), target: '__deel', amt: r2(Y), deel: true });
+  const keep = rows.filter(r => r.amt > 0.004), gid = keep.length > 1 ? base.id : null;
+  S.tx = S.tx.filter(x => !old.includes(x)); S.moves = S.moves.filter(m => !old.some(o => o.id === m.txId));
+  keep.forEach((r, i) => {
+    const x = { ...r.src, id: r.id, amt: r2(sign * r.amt) };
+    for (const f of ['gid', 'pi', 'gt', 'pk', 'dn', 'dsh', 'dme', 'bud']) delete x[f];
+    if (r.target !== undefined) x.bud = r.target;
+    if (gid) Object.assign(x, { gid, pi: i, gt, pk });
+    if (r.deel) { delete x.kLinked; delete x.ext; Object.assign(x, { dn: meta.n, dsh: meta.sh, dme: meta.me !== false }); }
+    S.tx.push(x); txMove(x);
+  });
+  if (oldD && !(Y > 0.004)) for (const x of S.tx) if (x.bud === 'deel:' + oldD.id) x.bud = '__extra';
+  return true;
+}
+function deelCalc() { const n = Math.max(1, Math.round(+val('#dl-n') || 1)), sh = Math.max(0, parseNum(val('#dl-amt')) || 0), me = !!($('#dl-me') || {}).checked, mine = me ? r2(sh / n) : 0; return { n, sh, me, y: r2(sh - mine), mine }; }
+function deelPreview() { const c = deelCalc(), el = $('#dl-prev'); if (el) el.innerHTML = `<div class="kv"><span>${T('Jouw deel')}</span><b>${eur2(c.mine)}</b></div><div class="kv"><span>${T('Terug te ontvangen')}</span><b class="pos">${eur2(c.y)}</b></div>`; }
+function sheetDeel(id) {
+  const t = S.tx.find(x => x.id === id); if (!t) return;
+  const d = deelPart(t), tot = Math.abs(t.gid ? t.gt : t.amt);
+  openSheet('Delen', `<p class="hint">${T('Heb je voor anderen betaald? Het deel dat je terugkrijgt gaat uit je budget en komt bij "Nog terug te ontvangen".')}</p>
+    <label class="chk"><input type="checkbox" id="dl-me"${d && d.dme === false ? '' : ' checked'}> <span>${T('Ik betaal zelf ook mee')}</span></label>
+    <div class="fld-row"><label class="fld" style="flex:0 0 110px"><span>${T('Personen')}</span><input id="dl-n" type="number" inputmode="numeric" min="1" value="${d && d.dn ? d.dn : 2}"></label>
+    <label class="fld"><span>${T('Te delen bedrag')}</span><input id="dl-amt" inputmode="decimal" value="${numIn(d && d.dsh ? d.dsh : tot)}"></label></div>
+    <div class="card tight" id="dl-prev"></div>
+    <p class="hint" style="margin-top:-4px">${T('Komt het bedrag binnen, dan herkent de import het als terugbetaling (ook per persoon).')}</p>
+    <button class="btn primary" data-act="deel-save" data-id="${t.id}">${T('Opslaan')}</button>
+    ${d ? `<button class="btn danger" data-act="deel-del" data-id="${t.id}">${T('Niet meer delen')}</button>` : ''}`, { kind: 'deel' });
+  deelPreview();
+}
+function deelInfoHtml(t) {
+  if (t.bud && t.bud.startsWith('deel:')) { const d = S.tx.find(x => 'deel:' + x.id === t.bud); return d ? `<div class="kv"><span>${T('Terugbetaling voor')}</span><b data-act="edit-tx" data-id="${deelOwn(d).id}" class="lnk" translate="no">${esc(d.desc)} ›</b></div>` : ''; }
+  const d = deelPart(t); if (!d) return '';
+  const got = deelGot(d), left = deelLeft(d), reps = S.tx.filter(x => x.bud === 'deel:' + d.id);
+  const cand = left > 0.005 ? S.tx.filter(x => x.amt < 0 && !isDeelTg(x.bud) && x.date >= d.date && (Math.abs(-x.amt - left) < 0.01 || (d.dn > 1 && d.dsh && Math.abs(-x.amt - r2(d.dsh / d.dn)) < 0.01 && -x.amt <= left + 0.01))).slice(0, 4) : [];
+  return `<div class="card tight deel-card"><div class="kv"><span>${T('Gedeeld')}${d.dn ? ` · ${d.dn} ${T('personen')}` : ''}</span><b>${eur2(d.amt)}</b></div>
+    ${reps.map(x => `<div class="kv" data-act="edit-tx" data-id="${x.id}"><span translate="no">↩ ${esc(x.desc)} · ${dShort(fromIso(x.date))}</span><b class="pos">+${eur2(-x.amt)}</b></div>`).join('')}
+    <div class="kv total"><span>${left > 0.005 ? T('Nog terug te ontvangen') : T('Terugbetaald')}</span><b class="${left > 0.005 ? '' : 'pos'}">${left > 0.005 ? eur2(left) : '✓ ' + eur2(got)}</b></div>
+    ${cand.map(x => `<button class="btn small" data-act="deel-link" data-id="${x.id}" data-d="${d.id}">${T('Koppel')} +${eur2(-x.amt)} · <span translate="no">${esc(x.desc)}</span> · ${dShort(fromIso(x.date))}</button>`).join('')}</div>`;
+}
+function deelBalHtml() {
+  const L = deelOpen(); if (!L.length) return '';
+  return `<button class="kruis-bal deel-bal" data-act="sheet-deellist"><span>${T('Nog terug te ontvangen')}</span><span>${eur2(sum(L.map(deelLeft)))} ›</span></button>`;
+}
+function sheetDeelList() {
+  const L = deelOpen();
+  openSheet('Nog terug te ontvangen', `<p class="hint">${T('Al uit je budget gehaald. Komt het geld binnen, dan koppel je het aan de uitgave.')}</p>
+    <div class="card tight">${L.length ? L.map(d => `<div class="txr" data-act="edit-tx" data-id="${deelOwn(d).id}"><span class="t"><b translate="no">${esc(d.desc)}</b><span>${dShort(fromIso(d.date))}${d.dn ? ` · ${d.dn} ${T('personen')}` : ''}</span></span><span class="a">${eur2(deelLeft(d))}</span><span class="chev">›</span></div>`).join('') : `<div class="empty">${T('Niets meer open')}</div>`}</div>`, { kind: 'deellist' });
+}
 function txMove(t) {  // jaarbudget-uitgave voor een banktransactie; of koppeling aan een gereserveerde opname
   S.moves = S.moves.filter(m => m.txId !== t.id);
   for (const m of S.moves) if (m.linkTx === t.id && t.bud !== 'res:' + m.id) m.linkTx = null;
   if (t.bud && t.bud.startsWith('res:')) { const m = S.moves.find(x => 'res:' + x.id === t.bud); if (m) { m.linkTx = t.id; const l = resLinked(m); if (l > m.amt) m.amt = l; } }
   const ac = { ...(t.acc ? { acc: t.acc } : {}), ...(t.sp ? { sp: t.sp } : {}) };
-  if (t.spaar && t.amt && !(t.bud && t.bud.startsWith('pot:'))) S.moves.push({ id: uid(), kind: 'spaaruit', tg: txTarget(t), date: t.date, amt: t.amt, note: t.desc, txId: t.id, ...ac, ...(t.k != null ? { k: t.k, ky: t.ky } : {}) });
+  if (t.spaar && t.amt && !isDeelTg(txTarget(t)) && !(t.bud && t.bud.startsWith('pot:'))) S.moves.push({ id: uid(), kind: 'spaaruit', tg: txTarget(t), date: t.date, amt: t.amt, note: t.desc, txId: t.id, ...ac, ...(t.k != null ? { k: t.k, ky: t.ky } : {}) });
   if (t.bud && t.bud.startsWith('pot:') && t.amt) S.moves.push({ id: uid(), kind: 'uitgave', pot: t.bud.slice(4), date: t.date, amt: t.amt, note: t.desc, txId: t.id, ...ac, ...(t.k != null ? { k: t.k, ky: t.ky } : {}) });
 }
 /* ───────────── splitsen: één bedrag over meerdere posten (bijv. salaris + vergoedingen + declaratie) ───────────── */
@@ -2826,14 +2914,18 @@ function bankResume() {
 }
 // Een transactie later anders indelen (vanuit de details van een budget)
 function sheetTx(id) {
-  const t = S.tx.find(x => x.id === id); if (!t) return;
+  let t = S.tx.find(x => x.id === id); if (!t) return;
+  if (t.bud === '__deel') { const o = deelOwn(t); if (o !== t) t = o; }
   const k = bankKey(oName(t));
-  openSheet('Transactie', `<div class="card tight"><div class="kv"><span>Bedrag</span><b class="${t.amt < 0 ? 'pos' : ''}">${t.amt < 0 ? '+' + eur2(-t.amt) : eur2(t.amt)}</b></div>
+  const dp = deelPart(t), d2 = dp && S.tx.filter(x => x.gid === t.gid).length === 2;
+  openSheet('Transactie', `<div class="card tight"><div class="kv"><span>Bedrag</span><b class="${t.amt < 0 ? 'pos' : ''}">${d2 ? eur2(t.gt) : t.amt < 0 ? '+' + eur2(-t.amt) : eur2(t.amt)}</b></div>
+    ${dp ? `<div class="kv"><span>${T('Jouw deel')}</span><b>${eur2(t.amt)}</b></div>` : ''}
     ${t.spaar ? `<div class="kv"><span>Betaald van</span><b>${T('Spaarrekening')}</b></div>` : ''}
     ${t.kLinked && S.moves.some(m => m.id === t.kLinked) ? (mv => `<div class="kv"><span>${T('Gekoppeld aan')}</span><b data-act="edit-koop" data-id="${mv.id}">${mv.amt < 0 ? T('Verkocht') : T('Gekocht')}: ${esc((S.assets.find(a => a.id === mv.asset) || {}).name || '')}</b></div>`)(S.moves.find(m => m.id === t.kLinked)) : ''}
-    ${t.gid ? `<div class="kv"><span>Deel van gesplitste transactie</span><b>${eur2(Math.abs(t.gt))}</b></div>` : ''}
+    ${t.gid && !d2 ? `<div class="kv"><span>Deel van gesplitste transactie</span><b>${eur2(Math.abs(t.gt))}</b></div>` : ''}
     ${t.memo && t.memo !== t.desc ? `<div class="kv"><span>Omschrijving</span><b translate="no" style="font-weight:400;text-align:right;max-width:65%">${esc(t.memo)}</b></div>` : ''}
     ${t.o ? `<div class="kv"><span>Origineel</span><b translate="no" style="font-weight:400;text-align:right;max-width:65%">${esc(t.o.desc)} · ${dShort(fromIso(t.o.date))}</b></div>` : ''}</div>
+    ${deelInfoHtml(t)}
     <label class="fld"><span>Naam</span><input id="tx-name" value="${esc(t.desc)}"></label>
     <label class="fld"><span>Datum</span><input type="date" id="tx-date" value="${t.date}"></label>
     <div class="fld-row"><label class="fld"><span>Budget</span><select id="tx-target">${targetOptions(txTarget(t) || '', !txTarget(t), t.amt < 0)}</select></label>
@@ -2842,6 +2934,7 @@ function sheetTx(id) {
     ${k ? `<label class="chk"><input type="checkbox" id="tx-learn"${autoFor(t) ? ' checked' : ''}> <span>${T('Deze mutatie automatisch doorvoeren')}</span></label>
     <p class="hint" style="margin-top:-6px">${T('Komen naam, omschrijving en bedrag (bijna) overeen, dan wordt hij bij de import vanzelf zo ingedeeld en doorgevoerd.')}</p>` : ''}
     <button class="btn primary" data-act="save-tx" data-id="${t.id}">Opslaan</button>
+    ${t.amt > 0 && txTarget(t) !== '__kruis' ? `<button class="btn" data-act="tx-deel" data-id="${t.id}">⤴ ${deelPart(t) ? T('Delen aanpassen') : T('Delen')}</button>` : ''}
     ${txTarget(t) !== '__kruis' ? `<button class="btn" data-act="tx-kruis" data-id="${t.id}">⇄ Kruispost (eigen rekening)</button>` : ''}
     ${linkBtn('tx:' + t.id)}
     <button class="btn" data-act="split-tx" data-id="${t.id}">${t.gid ? 'Splitsing aanpassen' : 'Splitsen'}</button>
@@ -3590,6 +3683,15 @@ const ACT = {
   'bank-sim-do': () => bankSimDone(true),
   'bank-sim-skip': () => bankSimDone(false),
   'edit-tx': el => sheetTx(el.dataset.id),
+  'tx-deel': el => sheetDeel(el.dataset.id),
+  'sheet-deellist': () => sheetDeelList(),
+  'deel-save': el => { const t = S.tx.find(x => x.id === el.dataset.id); if (!t) return; const c = deelCalc();
+    if (!(c.sh > 0) || (c.me && c.n < 2)) return toast(c.me ? 'Kies minstens 2 personen en een bedrag' : 'Vul een bedrag in');
+    if (!deelApply(t, c.y, { n: c.n, sh: c.sh, me: c.me })) return toast('Dat is meer dan deze uitgave');
+    save(); render(); reopenDetail(); sheetTx(t.id); toast('Gedeeld'); },
+  'deel-del': el => { const t = S.tx.find(x => x.id === el.dataset.id); if (!t) return; deelApply(t, 0, {}); save(); render(); reopenDetail(); sheetTx(t.id); toast('Niet meer gedeeld'); },
+  'deel-link': el => { const x = S.tx.find(t => t.id === el.dataset.id), d = S.tx.find(t => t.id === el.dataset.d); if (!x || !d) return;
+    x.bud = 'deel:' + d.id; delete x.ext; txMove(x); save(); render(); reopenDetail(); sheetTx(deelOwn(d).id); toast('Gekoppeld'); },
   'srch': el => {
     const card = document.getElementById(el.dataset.for); if (!card) return;
     let box = card.querySelector(':scope > .srch-box');
@@ -3670,7 +3772,7 @@ const ACT = {
     if ((name && name !== t.desc) || d !== t.date) { if (!t.o) t.o = { desc: t.desc, date: t.date }; t.desc = name || t.desc; t.date = d; }
     t.bud = v === S.catMap[t.cat] ? undefined : v; if (t.bud === undefined) delete t.bud;
     t.k = +val('#tx-k'); t.ky = S.settings.year;
-    const lc = $('#tx-learn'); if (lc) { const was = !!autoFor(t); if (lc.checked) { learnRule(t, v); setAuto({ ...t, target: v }, true); } else if (was) setAuto(t, false); }
+    const lc = isDeelTg(v) ? null : $('#tx-learn'); if (lc) { const was = !!autoFor(t); if (lc.checked) { learnRule(t, v); setAuto({ ...t, target: v }, true); } else if (was) setAuto(t, false); }
     if ($('#grp-sel') && $("#grp-sel").dataset.gbk === v) grpSave('tx:' + t.id, t.desc || t.cat);
     txMove(t); save(); render(); reopenDetail(); toast('Opgeslagen');
   },
@@ -3996,8 +4098,10 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t.dataset.grid) updateGridTotal(t.dataset.grid);
   if (t.id === 'f-saldo' || t.id === 'f-sdate') updateSaldoPreview();
+  if (t.id === 'dl-n' || t.id === 'dl-amt' || t.id === 'dl-me') deelPreview();
 });
 document.addEventListener('change', e => {
+  if (e.target.id === 'dl-me') deelPreview();
   const t = e.target;
   if (t.dataset.set) {
     const k = t.dataset.set; let v;
