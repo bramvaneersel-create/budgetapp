@@ -752,7 +752,7 @@ html.wiz-boot .splash .seg:not(.bg){stroke:#5BC08F!important;animation-name:seg-
 .wq-row{display:flex;gap:10px;align-items:center}
 .wiz-unit{flex:none;width:54px;height:54px;border-radius:14px;background:var(--wg);border:0;color:#0E2A1D;font:inherit;font-size:22px;font-weight:750}
 .wq-note{margin:10px 0 0;font-size:13px}
-.deel-bal{margin:6px 0 10px}
+.deel-bal{display:flex;align-items:center;gap:6px;margin:4px 2px 14px;padding:4px 0;font-size:15px;color:var(--ink)}.deel-bal b{font-weight:700}.deel-bal .chev{color:var(--muted)}
 .deel-n{color:var(--muted)}.deel-n.ok{color:var(--green,#2E7D5B)}
 .deel-card .btn.small{margin:8px 0 0;width:100%;font-size:14px;padding:9px 10px}
 .lnk{cursor:pointer}
@@ -761,3 +761,7 @@ html.wiz-boot .splash .seg:not(.bg){stroke:#5BC08F!important;animation-name:seg-
 .ana-more{margin:14px 0 0;width:100%}
 .mv.herv .a{color:var(--muted);font-weight:500}.mv.herv b{font-weight:600}
 .mv.herv .dot{background:var(--line);color:var(--muted)}
+.goal-row .goal-line{margin-left:0;flex-basis:100%}
+.calc-in{display:flex;align-items:center;gap:6px}.calc-in input{flex:1;min-width:0}
+.calc-btn{flex:0 0 auto;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--muted);background:var(--track)}
+#sp-calc[hidden]{display:none}
