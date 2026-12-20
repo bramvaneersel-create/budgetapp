@@ -465,10 +465,12 @@ function overigHtml(m, k) {
     (open ? L.map(t => `<button class="list-btn sub-row" data-act="edit-tx" data-id="${t.id}"><span><span translate="no">${esc(t.desc || t.cat)}</span><small class="paid">${dShort(fromIso(t.date))}${userNote(t) ? ` · <span translate="no">${esc(userNote(t))}</span>` : ''}${deelNoteH(t)}</small></span><span class="r ${t.amt < 0 ? 'pos' : ''}">${t.amt < 0 ? '+' + eur2(-t.amt) : eur2(t.amt)}</span></button>`).join('') : '') + `</div>`;
 }
 function potName(p, y) { return p.sys === 'rest' ? 'Spaar' : p.sys === 'start' ? `Beginstand ${y}` : p.name; }
+// beginstand van een spaardoel: zelf ingevuld startsaldo, anders wat er eind vorig jaar in zat
+const potStart = (p, y) => p.start && p.start[y] != null ? +p.start[y] || 0 : potCarry(p.id, y);
 function potsNow(m) {
   ensureSavPots();
   const upto = m.cur < 0 ? -1 : Math.min(m.cur, 11), t = iso(m.T), bal = {}, SP = S.savPots.filter(p => !p.acc);
-  let carried = 0; for (const p of SP) { bal[p.id] = p.sys ? 0 : potCarry(p.id, m.y); carried += bal[p.id]; }
+  let carried = 0; for (const p of SP) { bal[p.id] = p.sys ? 0 : potStart(p, m.y); carried += bal[p.id]; }
   bal.start = m.start - carried;   // wat al in spaarpotten zat, hoort niet meer bij de beginstand
   const exL = extLineIds();
   for (const l of S.lines.filter(x => x.type === 'sparen' && !exL.has(x.id))) {
@@ -501,7 +503,7 @@ function potsNow(m) {
 // pot op een andere rekening of belegging: wat er dit jaar via de gekoppelde post naartoe is gegaan
 function extPotAmt(m, p) {
   const l = p.line && S.lines.find(x => x.id === p.line);
-  const upto = m.cur < 0 ? -1 : Math.min(m.cur, 11); let d = potCarry(p.id, m.y);
+  const upto = m.cur < 0 ? -1 : Math.min(m.cur, 11); let d = potStart(p, m.y);
   if (l) for (let k = 0; k <= upto; k++) d += lineAmt(m, l, k);
   const t = iso(m.T); for (const mv of S.moves) if (mv.sp === p.id && mv.date <= t && mv.date.slice(0, 4) === String(m.y)) d -= mv.amt;
   return Math.max(0, d);   // een spaardoel kan niet in de min
@@ -987,9 +989,9 @@ function jaarBudgetsHtml(m, compact) {
   // spaardoelen: alle potten (hoofdspaarrekening én andere rekeningen), met de rekening klein eronder en een balk hoe vol
   const goals = [...subs.map(p => ({ ...p, accN: mainAcc() })), ...(S.savPots || []).filter(p => !p.sys && p.acc && (S.assets.find(a => a.id === p.acc) || {}).type !== 'beleg')
     .map(p => ({ ...p, amt: extPotAmt(m, p), doel: +p.doel || 0, accN: accLabel(p.acc) }))];
-  if (goals.length) h += `<h2>${T('Spaardoelen')} ${m.y}</h2><div class="card tight">` + goals.map(p => {
+  h += `<h2>${T('Spaardoelen')} ${m.y}</h2><div class="card tight">` + goals.map(p => {
     const sp = p.post ? m.potSpent[p.post] || 0 : 0, pc = p.doel > 0 ? Math.min(100, Math.max(0, p.amt / p.doel * 100)) : null;
-    return `<button class="list-btn sub-acc goal-row${pc !== null ? ' has-goal' : ''}${compact ? ' plain' : ''}" ${compact ? '' : `data-act="edit-savpot" data-id="${p.id}"`}><span>${esc(p.name)}<small class="paid" translate="no">${esc(p.accN || '')}${sp ? ` · ${eur(sp)} ${T('uitgegeven')}` : ''}</small></span><span class="r">${eur(p.amt)}${p.doel > 0 ? ` <small class="sub">/ ${eur(p.doel)}</small>` : ''}</span>${pc !== null ? `<i class="goal-line"><i style="width:${pc.toFixed(1)}%"></i></i>` : ''}</button>`; }).join('') + `</div>`;
+    return `<button class="list-btn sub-acc goal-row${pc !== null ? ' has-goal' : ''}${compact ? ' plain' : ''}" ${compact ? '' : `data-act="edit-savpot" data-id="${p.id}" data-back="none"`}><span>${esc(p.name)}<small class="paid" translate="no">${esc(p.accN || '')}${sp ? ` · ${eur(sp)} ${T('uitgegeven')}` : ''}</small></span><span class="r">${eur(p.amt)}${p.doel > 0 ? ` <small class="sub">/ ${eur(p.doel)}</small>` : ''}</span>${pc !== null ? `<i class="goal-line"><i style="width:${pc.toFixed(1)}%"></i></i>` : ''}</button>`; }).join('') + (compact ? '' : `<button class="list-btn add-row" data-act="edit-savpot" data-id="" data-back="none"><span>+ ${T('Spaardoel toevoegen')}</span><span class="r"></span></button>`) + `</div>`;
   return h;
 }
 
@@ -2036,7 +2038,12 @@ function sheetSavPot(id) {
   openSheet(id ? p.name : 'Nieuw spaardoel', `${id ? potInfo(model(), p) : ''}
     <label class="fld"><span>Naam</span><input id="sp-name" value="${esc(p.name)}" maxlength="40" placeholder="bijv. Huis"></label>
     <label class="fld"><span>Op rekening</span><select id="sp-acc">${[['', mainAcc()], ...extAccs().map(a => [a.id, a.name])].map(([v, n]) => `<option value="${v}"${(p.acc != null ? p.acc : (ui.potAcc || '')) === v ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
-    <label class="fld"><span>Gevuld door storting</span><select id="sp-line"><option value="">— geen —</option>${lines.map(l => `<option value="${l.id}"${p.line === l.id ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
+    ${(() => { const y = +S.settings.year, ln = p.line && S.lines.find(l => l.id === p.line), m = model(), k0 = Math.max(0, Math.min(11, m.cur < 0 ? 0 : m.cur));
+      const mnd = ln ? (ln.m || [])[k0] || 0 : 0, auto = id ? potCarry(p.id, y) : 0, st = p.start && p.start[y] != null ? p.start[y] : null;
+      return `<label class="fld"><span>${T('Maandelijks overmaken')}</span><input id="sp-mnd" inputmode="decimal" data-was="${mnd}" value="${mnd ? String(mnd).replace('.', DEC) : ''}" placeholder="€ 0"></label>
+      <p class="hint" style="margin-top:-8px">${T('Komt als storting in je maandplan, vanaf')} ${MONF[k0]} ${y}.</p>
+      <label class="fld"><span>${T('Startsaldo')} ${y}</span><input id="sp-start" inputmode="decimal" value="${st != null ? String(st).replace('.', DEC) : ''}" placeholder="${auto ? eur(auto) + ' · ' + T('eindstand') + ' ' + (y - 1) : '€ 0'}"></label>`; })()}
+    <label class="fld"><span>${T("Of koppel een bestaande storting")}</span><select id="sp-line"><option value="">— geen —</option>${lines.map(l => `<option value="${l.id}"${p.line === l.id ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
     <label class="fld"><span>Uitgaven uit deze pot</span><select id="sp-post"><option value="">— geen —</option>${posts.map(x => `<option value="${x.id}"${p.post === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
     <label class="fld"><span>Doelbedrag (optioneel)</span><input id="sp-doel" inputmode="decimal" value="${+p.doel ? String(p.doel).replace('.', DEC) : ''}" placeholder="€ 0"></label>
     <p class="hint">De naam geldt ook voor de gekoppelde storting en spaarpost, zodat alles hetzelfde heet. De storting die je kiest gaat elke maand in deze pot in plaats van in Spaar. Uitgaven bij de gekozen spaarpost gaan altijd uit deze pot.</p>
@@ -3957,17 +3964,26 @@ const ACT = {
     const data = { name, acc: $('#sp-acc') ? val('#sp-acc') : '', line: val('#sp-line') || null, post: val('#sp-post') || null, doel: Math.max(0, parseNum(val('#sp-doel')) || 0), lineName: null, postName: null };
     const ln = data.line && S.lines.find(l => l.id === data.line); if (ln && lineAcc(ln) !== data.acc) ln.acc = data.acc;
     for (const o of S.savPots) if (o.id !== el.dataset.id) { if (data.line && o.line === data.line) o.line = null; if (data.post && o.post === data.post) o.post = null; }
-    const p = S.savPots.find(x => x.id === el.dataset.id);
-    if (p) Object.assign(p, data); else S.savPots.push({ id: uid(), ...data });
+    let p = S.savPots.find(x => x.id === el.dataset.id);
+    if (p) Object.assign(p, data); else S.savPots.push(p = { id: uid(), ...data });
+    // startsaldo voor dit jaar (leeg = automatisch de eindstand van vorig jaar)
+    const y = +S.settings.year, stv = $('#sp-start') ? val('#sp-start').trim() : '';
+    if (stv) (p.start = p.start || {})[y] = r2(Math.max(0, parseNum(stv) || 0)); else if (p.start) delete p.start[y];
+    // maandelijks overmaken: storting in het maandplan (nieuw of de gekoppelde), vanaf de huidige maand
+    const mi = $('#sp-mnd'); if (mi) { const v = r2(Math.max(0, parseNum(mi.value) || 0)), was = +mi.dataset.was || 0;
+      if (Math.abs(v - was) > 0.004) { const m = model(), k0 = Math.max(0, Math.min(11, m.cur < 0 ? 0 : m.cur));
+        let ln = p.line && S.lines.find(l => l.id === p.line);
+        if (!ln && v > 0) { ln = { id: uid(), type: 'sparen', name, m: Array(12).fill(0), acc: data.acc }; S.lines.push(ln); p.line = data.line = ln.id; }
+        if (ln) { ln.m = ln.m || Array(12).fill(0); for (let k = k0; k < 12; k++) ln.m[k] = v; } } }
     // zelfde naam overal: storting (ook in andere jaren) en spaarpost
     const rn = (arr, id) => { const o = (arr || []).find(x => x.id === id); if (!o || o.name === name) return; const old = o.name;
       for (const b of Object.values(S.budgets || {})) for (const x of [...(b.lines || []), ...(b.pots || [])]) if (x.name === old) x.name = name;
       for (const x of [...S.lines, ...S.pots]) if (x.name === old && (x.id === id || x.type === 'sparen' || x.acct === 'spaar')) x.name = name; };
     if (data.line) rn(S.lines, data.line);
     if (data.post) rn(S.pots, data.post);
-    save(); render(); ui.savBack === 'asset' ? sheetAsset(ui.potAcc) : ui.savBack === 'acc' ? sheetAccounts() : sheetPots(); toast('Opgeslagen');
+    save(); render(); ui.savBack === 'asset' ? sheetAsset(ui.potAcc) : ui.savBack === 'acc' ? sheetAccounts() : ui.savBack === 'none' ? closeSheet() : sheetPots(); toast('Opgeslagen');
   },
-  'del-savpot': el => { if (el.dataset.back) ui.savBack = el.dataset.back; S.savPots = S.savPots.filter(p => p.id !== el.dataset.id); save(); render(); ui.savBack === 'asset' ? sheetAsset(ui.potAcc) : ui.savBack === 'acc' ? sheetAccounts() : sheetPots(); toast('Verwijderd'); },
+  'del-savpot': el => { if (el.dataset.back) ui.savBack = el.dataset.back; S.savPots = S.savPots.filter(p => p.id !== el.dataset.id); save(); render(); ui.savBack === 'asset' ? sheetAsset(ui.potAcc) : ui.savBack === 'acc' ? sheetAccounts() : ui.savBack === 'none' ? closeSheet() : sheetPots(); toast('Verwijderd'); },
   'pot-up': el => { const i = S.savPots.findIndex(p => p.id === el.dataset.id); if (i > 0) { [S.savPots[i - 1], S.savPots[i]] = [S.savPots[i], S.savPots[i - 1]]; save(); render(); sheetPots(); } },
   'pot-down': el => { const i = S.savPots.findIndex(p => p.id === el.dataset.id); if (i >= 0 && i < S.savPots.length - 1) { [S.savPots[i + 1], S.savPots[i]] = [S.savPots[i], S.savPots[i + 1]]; save(); render(); sheetPots(); } },
   'sheet-sort': () => openSheet('Sorteren', `<div class="card tight">${SORT_OPTS.map(([k, n]) =>
