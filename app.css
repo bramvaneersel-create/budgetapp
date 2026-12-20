@@ -756,3 +756,5 @@ html.wiz-boot .splash .seg:not(.bg){stroke:#5BC08F!important;animation-name:seg-
 .deel-n{color:var(--muted)}.deel-n.ok{color:var(--green,#2E7D5B)}
 .deel-card .btn.small{margin:8px 0 0;width:100%;font-size:14px;padding:9px 10px}
 .lnk{cursor:pointer}
+.txr.linked.exp{opacity:.5}
+.txr.linked.exp b{white-space:normal;overflow:visible}

@@ -1517,6 +1517,13 @@ function detailItems(kind, id, b, P, y) {
     for (const t of S.tx) {
       if (txTarget(t) !== tg) continue;
       const k = txK(t, P, y); if (k < 0 || k > 11) continue;
+      const dp = !inc && deelPart(t);
+      if (dp && dp !== t) {   // gedeelde uitgave: volle bedrag, met daaronder de (verwachte) teruggave gekoppeld
+        list.push({ k, date: t.date, name: t.desc || t.cat, sub: t.src === 'bank' ? (userNote(t) ? `“${userNote(t)}”` : '') : t.cat, amt: r2(t.amt + dp.amt), tid: t.id });
+        for (const r of S.tx.filter(x => x.bud === 'deel:' + dp.id)) list.push({ k, date: r.date, name: r.desc || r.cat, sub: '', amt: r.amt, tid: r.id, par: 'tx:' + t.id });
+        const left = deelLeft(dp); if (left > 0.005) list.push({ k, date: t.date, name: T('Inkomende teruggave verwacht'), sub: '', amt: -left, tid: t.id, key: 'dexp:' + t.id, par: 'tx:' + t.id, exp: true });
+        continue;
+      }
       list.push({ k, date: t.date, name: t.desc || t.cat, sub: [t.src === 'bank' ? (userNote(t) ? `“${userNote(t)}”` : '') : t.cat, deelNote(t)].filter(Boolean).join(' · '), amt: inc ? -t.amt : t.amt, tid: t.id });
     }
   }
@@ -1723,10 +1730,10 @@ function sheetBudgetDetail(kind, id, k = null) {
       ${d ? `${bar(Math.max(0, v), d, grensK(k))}<div class="sub" style="margin-top:6px">${kind === 'line' ? 'gepland' : 'doel'} ${eur(d)} · ${inc ? (v >= d - 0.5 ? 'ontvangen' : `nog ${eur(d - v)} te ontvangen`) : (d - v >= 0 ? `nog ${eur(d - v)}` : `${eur(v - d)} te veel`)}</div>` : ''}</div>`;
   }
   // gekoppelde terugbetalingen direct onder de uitgave, iets ingesprongen met een link-icoon
-  const keyOf = t => t.tid ? 'tx:' + t.tid : t.mid ? 'mv:' + t.mid : null;
+  const keyOf = t => t.key ? t.key : t.tid ? 'tx:' + t.tid : t.mid ? 'mv:' + t.mid : null;
   const byKey = new Map(list.map(t => [keyOf(t), t])), kids = new Map();
-  for (const t of list) { const lg = linkOf(keyOf(t)); if (lg && lg !== keyOf(t) && byKey.has(lg)) { if (!kids.has(lg)) kids.set(lg, []); kids.get(lg).push(t); } }
-  const isKid = t => { const lg = linkOf(keyOf(t)); return lg && lg !== keyOf(t) && byKey.has(lg); };
+  for (const t of list) { const lg = t.par || linkOf(keyOf(t)); if (lg && lg !== keyOf(t) && byKey.has(lg)) { if (!kids.has(lg)) kids.set(lg, []); kids.get(lg).push(t); } }
+  const isKid = t => { const lg = t.par || linkOf(keyOf(t)); return lg && lg !== keyOf(t) && byKey.has(lg); };
   const bk = budKey(kind, id), gs = groupsOf(bk), gOf = t => grpFor(bk, keyOf(t), t.name);
   if (gs.length) {
     const tot = new Map(gs.map(g => [g.id, [0, 0]])); let none = [0, 0];
@@ -1737,8 +1744,8 @@ function sheetBudgetDetail(kind, id, k = null) {
   }
   const gName = t => { const g = gOf(t); return g ? ` · <span class="grp-tag" translate="no">${esc(gs.find(x => x.id === g).name)}</span>` : ''; };
   const row = (t, cls = '') => `<div class="txr${cls}"${t.tid ? ` data-act="edit-tx" data-id="${t.tid}"` : t.mid ? ` data-act="edit-move" data-id="${t.mid}"` : ''}>${cls ? `<span class="lnk">${LINK_SVG}</span>` : ''}<span class="t"><b translate="no">${esc(t.name)}</b><span>${dShort(fromIso(t.date))}${t.sub && t.sub !== t.name ? ` · <span translate="no">${esc(t.sub)}</span>` : ''}${gName(t)}</span></span><span class="a ${t.amt < 0 ? 'pos' : ''}">${t.amt < 0 ? '+' + eur2(-t.amt) : eur2(t.amt)}</span><span class="chev">›</span></div>`;
-  const rows = list.filter(t => !isKid(t)).map(t => { const ks = (kids.get(keyOf(t)) || []).sort((a, c) => a.date.localeCompare(c.date));
-    return ks.length ? `<div class="lgrp">${row(t)}${ks.map(k => row(k, ' linked')).join('')}<div class="lnet">netto ${eur2(t.amt + sum(ks.map(k => k.amt)))}</div></div>` : row(t); });
+  const rows = list.filter(t => !isKid(t)).map(t => { const ks = (kids.get(keyOf(t)) || []).sort((a, c) => (a.exp ? 1 : 0) - (c.exp ? 1 : 0) || a.date.localeCompare(c.date));
+    return ks.length ? `<div class="lgrp">${row(t)}${ks.map(k => row(k, ' linked' + (k.exp ? ' exp' : ''))).join('')}<div class="lnet">netto ${eur2(t.amt + sum(ks.map(k => k.amt)))}</div></div>` : row(t); });
   h += `<h2 class="h-srch"><span>Transacties (${list.length})</span>${list.length ? srchBtn('bd-list') : ''}</h2><div class="card tight" id="bd-list">` + (list.length ? rows.join('')
     : `<div class="empty">${kind === 'pot' ? 'Nog geen uitgaven geboekt.' : 'Nog geen transacties — lees een bankexport in.'}</div>`) + `</div>`;
   if (kind === 'line' && b.type === 'sparen') h += `<button class="list-btn rest-toggle${b.rest ? ' on' : ''}" data-act="set-rest" data-id="${b.id}"><span>${T('Restbedrag gaat naar deze post')}<small class="paid">${b.rest ? T('Wat er elke maand overblijft, gaat hierheen') : T('Kan maar voor één post; een andere post verliest dan het label Rest')}</small></span><span class="sw${b.rest ? ' on' : ''}"><i></i></span></button>`;
@@ -1777,7 +1784,8 @@ function sheetMonthTx(k) {
   const y = S.settings.year, P = periods(y), srt = ui.mtSort || 'new'; ui.detail = { kind: 'month', k };
   const items = [];
   for (const t of S.tx) { if (t.date.slice(0, 4) !== String(y) && t.date.slice(0, 4) !== String(y + 1)) continue; if (txK(t, P, y) !== k) continue;
-    const g = txTarget(t); items.push({ date: t.date, name: t.desc || t.cat, bud: g ? targetName(g) : (t.cat || '—'), note: [userNote(t), deelNote(t)].filter(Boolean).join(' · '), amt: t.amt, act: `data-act="edit-tx" data-id="${t.id}"` }); }
+    if (t.bud === '__deel' && deelOwn(t) !== t) continue; const dp = deelPart(t);
+    const g = txTarget(t); items.push({ date: t.date, name: t.desc || t.cat, bud: g ? targetName(g) : (t.cat || '—'), note: [userNote(t), deelNote(t)].filter(Boolean).join(' · '), amt: dp && dp !== t ? r2(t.amt + dp.amt) : t.amt, act: `data-act="edit-tx" data-id="${t.id}"` }); }
   for (const m of S.moves) { if (m.txId || m.kind === 'kas' && m.saldo != null && !m.amt) continue; const dt = fromIso(m.date);
     const mk = m.k != null && m.ky === y ? m.k : periodOf(P, dt); if (mk !== k || dt.getFullYear() !== y) continue;
     const p = S.pots.find(x => x.id === m.pot), a = S.assets.find(x => x.id === m.asset);
@@ -2728,7 +2736,7 @@ function deelApply(t, Y, meta) {
   if (Y > own.amt + 0.004) return false;
   own.amt = r2(own.amt - Y);
   if (Y > 0.004) rows.push({ src: oldD || own.src, id: oldD ? oldD.id : uid(), target: '__deel', amt: r2(Y), deel: true });
-  const keep = rows.filter(r => r.amt > 0.004), gid = keep.length > 1 ? base.id : null;
+  const keep = rows.filter(r => r === own || r.amt > 0.004), gid = keep.length > 1 ? base.id : null;
   S.tx = S.tx.filter(x => !old.includes(x)); S.moves = S.moves.filter(m => !old.some(o => o.id === m.txId));
   keep.forEach((r, i) => {
     const x = { ...r.src, id: r.id, amt: r2(sign * r.amt) };
@@ -2738,8 +2746,14 @@ function deelApply(t, Y, meta) {
     if (r.deel) { delete x.kLinked; delete x.ext; Object.assign(x, { dn: meta.n, dsh: meta.sh, dme: meta.me !== false }); }
     S.tx.push(x); txMove(x);
   });
-  if (oldD && !(Y > 0.004)) for (const x of S.tx) if (x.bud === 'deel:' + oldD.id) x.bud = '__extra';
+  if (oldD && !(Y > 0.004)) for (const x of S.tx) if (x.bud === 'deel:' + oldD.id) { if ('dPrev' in x) { if (x.dPrev === null) delete x.bud; else x.bud = x.dPrev; delete x.dPrev; } else x.bud = '__extra'; txMove(x); }
+  deelAbsorb(S.tx.find(x => x.id === own.id));
   return true;
+}
+// al gekoppelde terugbetalingen (koppelen aan terugbetaling) tellen als terugbetaling van het gedeelde deel
+function deelAbsorb(own) {
+  const d = own && deelPart(own); if (!d || d === own) return;
+  for (const x of S.tx) if (x.amt < 0 && x.lg === 'tx:' + own.id && !isDeelTg(x.bud)) { x.dPrev = x.bud === undefined ? null : x.bud; x.bud = 'deel:' + d.id; txMove(x); }
 }
 function deelCalc() { const n = Math.max(1, Math.round(+val('#dl-n') || 1)), sh = Math.max(0, parseNum(val('#dl-amt')) || 0), me = !!($('#dl-me') || {}).checked, mine = me ? r2(sh / n) : 0; return { n, sh, me, y: r2(sh - mine), mine }; }
 function deelPreview() { const c = deelCalc(), el = $('#dl-prev'); if (el) el.innerHTML = `<div class="kv"><span>${T('Jouw deel')}</span><b>${eur2(c.mine)}</b></div><div class="kv"><span>${T('Terug te ontvangen')}</span><b class="pos">${eur2(c.y)}</b></div>`; }
@@ -2934,9 +2948,9 @@ function sheetTx(id) {
     ${k ? `<label class="chk"><input type="checkbox" id="tx-learn"${autoFor(t) ? ' checked' : ''}> <span>${T('Deze mutatie automatisch doorvoeren')}</span></label>
     <p class="hint" style="margin-top:-6px">${T('Komen naam, omschrijving en bedrag (bijna) overeen, dan wordt hij bij de import vanzelf zo ingedeeld en doorgevoerd.')}</p>` : ''}
     <button class="btn primary" data-act="save-tx" data-id="${t.id}">Opslaan</button>
-    ${t.amt > 0 && txTarget(t) !== '__kruis' ? `<button class="btn" data-act="tx-deel" data-id="${t.id}">⤴ ${deelPart(t) ? T('Delen aanpassen') : T('Delen')}</button>` : ''}
     ${txTarget(t) !== '__kruis' ? `<button class="btn" data-act="tx-kruis" data-id="${t.id}">⇄ Kruispost (eigen rekening)</button>` : ''}
     ${linkBtn('tx:' + t.id)}
+    ${(t.amt > 0 || dp) && txTarget(t) !== '__kruis' ? `<button class="btn" data-act="tx-deel" data-id="${t.id}">⤴ ${deelPart(t) ? T('Delen aanpassen') : T('Delen')}</button>` : ''}
     <button class="btn" data-act="split-tx" data-id="${t.id}">${t.gid ? 'Splitsing aanpassen' : 'Splitsen'}</button>
     <button class="btn danger" data-act="del-tx" data-id="${t.id}">${t.gid ? 'Hele transactie verwijderen' : 'Verwijderen'}</button>`, { kind: 'tx' });
 }
@@ -3759,7 +3773,7 @@ const ACT = {
   'link-pick': el => sheetLinkPick(el.dataset.k),
   'link-do': el => { const a = el.dataset.a, b = el.dataset.b, oa = linkObj(a), ob = linkObj(b); if (!oa || !ob) return;
     const [head, kid] = oa.amt > 0 ? [a, b] : [b, a], oh = linkObj(head), ok = linkObj(kid);
-    delete oh.lg; ok.lg = head; save(); render(); reopenDetail(); toast('Gekoppeld'); },
+    delete oh.lg; ok.lg = head; if (head.startsWith('tx:')) deelAbsorb(S.tx.find(x => 'tx:' + x.id === head)); save(); render(); reopenDetail(); toast('Gekoppeld'); },
   'link-del': el => { const k = el.dataset.k, o = linkObj(k); if (o) delete o.lg;
     for (const x of [...S.tx, ...S.moves]) if (x.lg === k) delete x.lg; save(); render(); reopenDetail(); toast('Koppeling verwijderd'); },
   'edit-move': el => sheetMoveEdit(el.dataset.id),
