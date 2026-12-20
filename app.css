@@ -759,3 +759,5 @@ html.wiz-boot .splash .seg:not(.bg){stroke:#5BC08F!important;animation-name:seg-
 .txr.linked.exp{opacity:.5}
 .txr.linked.exp b{white-space:normal;overflow:visible}
 .ana-more{margin:14px 0 0;width:100%}
+.mv.herv .a{color:var(--muted);font-weight:500}.mv.herv b{font-weight:600}
+.mv.herv .dot{background:var(--line);color:var(--muted)}

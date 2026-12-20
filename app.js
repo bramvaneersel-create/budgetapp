@@ -95,6 +95,8 @@ function normalize(s) {
   if (!o.budgets || typeof o.budgets !== 'object') o.budgets = {};
   const dedupe = arr => Array.isArray(arr) ? arr.filter((x, i) => arr.findIndex(y => y.id === x.id) === i) : arr;   // dubbele potten met hetzelfde id (oude importfout)
   o.pots = dedupe(o.pots); for (const b of Object.values(o.budgets)) if (b && b.pots) b.pots = dedupe(b.pots);
+  // spaardoel zonder budget is geen uitgave maar een verplaatsing naar vrij spaargeld
+  if (Array.isArray(o.moves)) for (const mv of o.moves) if (mv.kind === 'spaaruit' && mv.sp && !mv.tg && !mv.txId && !mv.debtX && mv.amt > 0) mv.kind = 'herv';
   // v137–139: gedeeld zonder eigen deel liet alleen het terug te ontvangen deel over; eigen deel (€ 0) terugzetten
   if (Array.isArray(o.tx)) for (const d of o.tx.filter(x => x.bud === '__deel')) {
     if (d.gid && o.tx.some(x => x.gid === d.gid && x.bud !== '__deel')) continue;
@@ -477,6 +479,7 @@ function potsNow(m) {
   let general = 0;
   for (const mv of S.moves) {
     if (mv.date > t || fromIso(mv.date).getFullYear() !== m.y || mv.acc) continue;
+    if (mv.kind === 'herv') { if (bal[mv.sp] != null) { bal[mv.sp] -= mv.amt; bal.rest += mv.amt; } continue; }   // verplaatsing: saldo blijft gelijk
     if ((mv.kind === 'spaaruit' || mv.kind === 'uitgave') && mv.sp && bal[mv.sp] != null) { bal[mv.sp] -= mv.amt; continue; }   // uitgave uit een gekozen spaarpot
     if (mv.kind === 'opname') general += mv.amt;
     else if (mv.kind === 'kas') { if (mv.amt >= 0) bal.rest += mv.amt; else general -= mv.amt; }
@@ -490,6 +493,7 @@ function potsNow(m) {
   }
   for (const p of SP) { if (general <= 0) break; const take = Math.min(Math.max(bal[p.id], 0), general); bal[p.id] -= take; general -= take; }
   if (general > 0) bal[SP[SP.length - 1].id] -= general;
+  for (const p of SP) if (!p.sys && bal[p.id] < 0) { bal.rest += bal[p.id]; bal[p.id] = 0; }   // een spaardoel kan niet in de min: het tekort komt uit vrij spaargeld
   const users = SP.filter(p => !p.sys);
   const color = p => p.sys === 'rest' ? POT_COLORS[0] : p.sys === 'start' ? POT_COLORS[1] : POT_COLORS[2 + users.indexOf(p) % (POT_COLORS.length - 2)];
   return SP.map(p => ({ ...p, label: potName(p, m.y), amt: bal[p.id], color: color(p) }));
@@ -500,7 +504,7 @@ function extPotAmt(m, p) {
   const upto = m.cur < 0 ? -1 : Math.min(m.cur, 11); let d = potCarry(p.id, m.y);
   if (l) for (let k = 0; k <= upto; k++) d += lineAmt(m, l, k);
   const t = iso(m.T); for (const mv of S.moves) if (mv.sp === p.id && mv.date <= t && mv.date.slice(0, 4) === String(m.y)) d -= mv.amt;
-  return d;
+  return Math.max(0, d);   // een spaardoel kan niet in de min
 }
 function donut(pots) {
   const pos = pots.filter(p => p.amt > 0.5), tot = sum(pos.map(p => p.amt)), r = 40, C = 2 * Math.PI * r;
@@ -1079,7 +1083,7 @@ function renderBudget(m) {
     h += jaarBudgetsHtml(m, false);
   }
 
-  if (mode === 'jaar') return h + anaCompactAll() + kruisBalHtml(m);   // Dit jaar: geen maandplan, wel het jaaroverzicht van inkomsten, uitgaven en sparen
+  if (mode === 'jaar') return h + anaCompactAll() + mvListHtml(m) + kruisBalHtml(m);   // Dit jaar: geen maandplan, wel het jaaroverzicht van inkomsten, uitgaven en sparen
   // Maandplan
   const pm = ui.planMonth ?? Math.min(Math.max(m.cur, 0), 11), pl = m.pl, pt = m.pa;   // pt: plan met werkelijke bedragen in voorbije maanden
   const LA = m.LA, past = pm < m.cur && LA.has[pm];
@@ -1240,11 +1244,18 @@ function renderSpaar(m) {
     <button class="btn" data-act="sheet-wealth" style="margin-top:12px">Beleggingen beheren</button></div>`;
   }
   if (any) h += `<div class="card"><div class="kv total" style="margin:0;padding:0;border:0"><span>Verwacht vermogen einde jaar</span><b>${eur(m.eind + m.invEnd + m.othEnd)}</b></div></div>`;
-  const mv = S.moves.filter(x => fromIso(x.date).getFullYear() === m.y).sort((a, b) => b.date.localeCompare(a.date));
   h += debtsHtml();
+  return h;
+}
+// lijst met alle eigen mutaties van het jaar (staat bij Budgetten · Dit jaar)
+function mvListHtml(m) {
+  let h = '';
+  const mv = S.moves.filter(x => fromIso(x.date).getFullYear() === m.y).sort((a, b) => b.date.localeCompare(a.date));
   h += `<h2 class="h-srch"><span>Mutaties ${m.y}</span>${mv.length ? srchBtn('mv-list') : ''}</h2><div class="card tight" id="mv-list">` + (mv.length ? mv.map(x => {
     const p = S.pots.find(c => c.id === x.pot);
     const ass = x.kind === 'koop' ? S.assets.find(a => a.id === x.asset) : null;
+    if (x.kind === 'herv') { const pn = ((S.savPots || []).find(q => q.id === x.sp) || {}).name || T('spaardoel');
+      return `<div class="mv herv" data-act="del-move" data-id="${x.id}"><span class="dot">⇄</span><span class="t"><b translate="no">${esc(pn)} → ${T('vrij')}</b><span>${dLong(fromIso(x.date))} · ${T('uit spaardoel, saldo blijft gelijk')}${x.acc ? ' · ' + esc(accLabel(x.acc)) : ''}${x.note ? ' · ' + esc(x.note) : ''}</span></span><span class="a">⇄ ${eur2(x.amt)}</span></div>`; }
     const title = x.kind === 'koop' ? `${x.amt < 0 ? 'Verkocht' : 'Gekocht'}: ${ass?.name || ''}` : x.kind === 'opname' ? 'Opname naar lopende rekening' : x.kind === 'kas' ? (x.saldo != null ? 'Saldo ingevoerd' : 'Kasverschil') : x.kind === 'spaaruit' ? (x.tg ? targetName(x.tg) : x.note || T('Uitgave')) : (p?.name || 'Uitgave');
     let sub = x.kind === 'opname' && x.res ? (resLeft(x) > 0.5 ? `nog ${eur2(resLeft(x))} over te maken` : 'binnen op lopende rekening') : x.kind === 'koop' && x.amt < 0 ? (x.src === 'lopend' ? 'naar lopende rekening' : 'naar spaarrekening') : x.kind === 'koop' ? (x.src === 'lopend' ? 'van lopende rekening' : 'van spaarrekening') : x.kind === 'kas' ? (x.saldo != null ? eur2(x.saldo) + ' · kasverschil' : 'kasverschil') : x.kind === 'uitgave' && p?.acct === 'lopend' ? 'van lopende rekening' : x.kind === 'spaaruit' ? (x.amt < 0 ? 'naar spaarrekening' : 'van spaarrekening') : '';
     const amt = x.kind === 'kas' ? (x.amt >= 0 ? '+' : '−') + eur2(Math.abs(x.amt)) : x.amt < 0 ? '+' + eur2(-x.amt) : '−' + eur2(x.amt);
@@ -1657,6 +1668,7 @@ function accTxEntries(acc, y) {
     }
     if ((x.acc || '') !== acc || beleg) continue;
     if (x.kind === 'kas') { if (acc === '') E.push({ d: x.date, title: x.saldo != null ? T('Saldo ingevoerd') : T('Kasverschil'), sub: x.saldo != null ? eur2(x.saldo) : '', amt: x.amt, act, info: x.saldo != null }); continue; }
+    if (x.kind === 'herv') { E.push({ d: x.date, title: T('Uit spaardoel') + ' ' + (pot || ''), sub: T('naar vrij spaargeld · {} · saldo blijft gelijk').replace('{}', eur2(x.amt)), amt: 0, info: true, act }); continue; }
     if (x.kind === 'opname') { E.push({ d: x.date, title: T('Opname naar lopende rekening'), sub: x.note || '', amt: -x.amt, act }); continue; }
     if (x.kind === 'spaaruit') { E.push({ d: x.date, title: x.tg ? targetName(x.tg) : x.note || T('Uitgave'), sub: [x.note, pot].filter(Boolean).join(' · '), amt: -x.amt, act }); continue; }
     if (x.kind === 'uitgave') { const p = S.pots.find(c => c.id === x.pot); if (!x.acc && (!p || p.acct !== 'spaar')) continue;
@@ -1810,7 +1822,7 @@ function sheetMonthTx(k) {
   for (const t of S.tx) { if (t.date.slice(0, 4) !== String(y) && t.date.slice(0, 4) !== String(y + 1)) continue; if (txK(t, P, y) !== k) continue;
     if (t.bud === '__deel' && deelOwn(t) !== t) continue; const dp = deelPart(t);
     const g = txTarget(t); items.push({ date: t.date, name: t.desc || t.cat, bud: g ? targetName(g) : (t.cat || '—'), note: [userNote(t), deelNote(t)].filter(Boolean).join(' · '), amt: dp && dp !== t ? r2(t.amt + dp.amt) : t.amt, act: `data-act="edit-tx" data-id="${t.id}"` }); }
-  for (const m of S.moves) { if (m.txId || m.kind === 'kas' && m.saldo != null && !m.amt) continue; const dt = fromIso(m.date);
+  for (const m of S.moves) { if (m.txId || m.kind === 'herv' || m.kind === 'kas' && m.saldo != null && !m.amt) continue; const dt = fromIso(m.date);
     const mk = m.k != null && m.ky === y ? m.k : periodOf(P, dt); if (mk !== k || dt.getFullYear() !== y) continue;
     const p = S.pots.find(x => x.id === m.pot), a = S.assets.find(x => x.id === m.asset);
     const name = m.kind === 'opname' ? 'Opname van spaarrekening' : m.kind === 'kas' ? 'Kasverschil' : m.kind === 'koop' ? `${m.amt < 0 ? 'Verkocht' : 'Gekocht'}: ${a?.name || ''}` : (m.note || p?.name || 'Uitgave');
@@ -2029,6 +2041,7 @@ function sheetSavPot(id) {
     <label class="fld"><span>Doelbedrag (optioneel)</span><input id="sp-doel" inputmode="decimal" value="${+p.doel ? String(p.doel).replace('.', DEC) : ''}" placeholder="€ 0"></label>
     <p class="hint">De naam geldt ook voor de gekoppelde storting en spaarpost, zodat alles hetzelfde heet. De storting die je kiest gaat elke maand in deze pot in plaats van in Spaar. Uitgaven bij de gekozen spaarpost gaan altijd uit deze pot.</p>
     <button class="btn primary" data-act="save-savpot" data-id="${p.id}">Opslaan</button>
+    ${id ? `<button class="btn" data-act="herv-new" data-id="${p.id}">${T('Geld uit spaardoel halen')}</button>` : ''}
     ${id ? `<button class="btn danger" data-act="del-savpot" data-id="${p.id}">Verwijderen</button>` : ''}`);
 }
 function sheetPots() {
@@ -3619,7 +3632,7 @@ const ACT = {
     const tg = kind === 'uitgave' ? val('#f-tg') : '', note = val('#f-note').trim();
     const acc = kind === 'uitgave' && $('#f-macc') ? val('#f-macc') : '', sp = kind === 'uitgave' && $('#f-sp') && !$('#f-sp-w').hidden ? val('#f-sp') : '';
     const ac = { ...(acc ? { acc } : {}), ...(sp ? { sp } : {}) };
-    if (tg === '__none') S.moves.push({ id: uid(), kind: 'spaaruit', tg: null, date, amt: r2(amt), note, ...ac });   // direct van een rekening, zonder budget
+    if (tg === '__none') S.moves.push({ id: uid(), kind: sp && amt > 0 ? 'herv' : 'spaaruit', tg: null, date, amt: r2(amt), note, ...ac });   // direct van een rekening, zonder budget
     else if (tg && !tg.startsWith('pot:') && acc === 'lopend') {   // van de lopende rekening: telt als gewone transactie in het budget
       S.tx.push({ id: uid(), src: 'hand', date, amt: r2(amt), desc: note || targetName(tg), cat: '', bud: tg });
     } else if (tg && !tg.startsWith('pot:')) {   // van spaarrekening, op een maandbudget / vaste last / overige uitgaven
@@ -3926,6 +3939,18 @@ const ACT = {
   'grow-pct': () => { ui.growPct = !ui.growPct; render(); },
   'prog-mode': el => { ui.progMode = el.dataset.mode; render(); },
   'sheet-pots': () => sheetPots(),
+  'herv-new': el => { const p = S.savPots.find(x => x.id === el.dataset.id); if (!p) return; const m = model();
+    const has = p.acc ? extPotAmt(m, p) : ((potsNow(m).find(x => x.id === p.id) || {}).amt || 0);
+    openSheet(T('Geld uit spaardoel halen'), `<p class="hint">${T('Het geld blijft op je rekening en gaat naar vrij spaargeld. Je saldo blijft gelijk; pas als je het uitgeeft gaat het eraf.')}</p>
+      <div class="card tight"><div class="kv"><span translate="no">${esc(p.name)}</span><b>${eur2(has)}</b></div></div>
+      <label class="fld"><span>${T('Bedrag')}</span><input id="hv-amt" inputmode="decimal" value="${String(r2(Math.max(0, has))).replace('.', DEC)}"></label>
+      <label class="fld"><span>${T('Datum')}</span><input id="hv-date" type="date" value="${iso(today())}"></label>
+      <label class="fld"><span>${T('Notitie')}</span><input id="hv-note" maxlength="60"></label>
+      <button class="btn primary" data-act="herv-save" data-id="${p.id}" data-max="${r2(Math.max(0, has))}">${T('Verplaatsen')}</button>`); },
+  'herv-save': el => { const p = S.savPots.find(x => x.id === el.dataset.id); if (!p) return; let a = parseNum(val('#hv-amt')); const mx = +el.dataset.max || 0;
+    if (!(a > 0)) return toast('Vul een bedrag in'); if (a > mx + 0.005) { a = mx; toast(T('Meer dan er in zit; aangepast naar {}').replace('{}', eur2(mx))); }
+    S.moves.push({ id: uid(), kind: 'herv', sp: p.id, date: val('#hv-date') || iso(today()), amt: r2(a), note: val('#hv-note').trim(), ...(p.acc ? { acc: p.acc } : {}) });
+    save(); closeSheet(); render(); toast('Verplaatst naar vrij spaargeld'); },
   'edit-savpot': el => { ui.savBack = el.dataset.back || ''; ui.potAcc = el.dataset.acc || ''; sheetSavPot(el.dataset.id); },
   'save-savpot': el => {
     const name = val('#sp-name').trim(); if (!name) return toast('Vul een naam in');
