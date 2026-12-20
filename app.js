@@ -95,6 +95,13 @@ function normalize(s) {
   if (!o.budgets || typeof o.budgets !== 'object') o.budgets = {};
   const dedupe = arr => Array.isArray(arr) ? arr.filter((x, i) => arr.findIndex(y => y.id === x.id) === i) : arr;   // dubbele potten met hetzelfde id (oude importfout)
   o.pots = dedupe(o.pots); for (const b of Object.values(o.budgets)) if (b && b.pots) b.pots = dedupe(b.pots);
+  // v137–139: gedeeld zonder eigen deel liet alleen het terug te ontvangen deel over; eigen deel (€ 0) terugzetten
+  if (Array.isArray(o.tx)) for (const d of o.tx.filter(x => x.bud === '__deel')) {
+    if (d.gid && o.tx.some(x => x.gid === d.gid && x.bud !== '__deel')) continue;
+    const id = 'r' + Math.random().toString(36).slice(2, 11), gt = d.gid ? d.gt : d.amt, pk = d.pk || `${d.o ? d.o.date : d.date}|${gt}|${d.o ? d.o.desc : d.desc}|${d.memo}`;
+    const own = { ...d, id, amt: 0, gid: id, pi: 0, gt, pk, fixDeel: 1 }; for (const f of ['bud', 'dn', 'dsh', 'dme', 'kLinked', 'ext']) delete own[f];
+    Object.assign(d, { gid: id, pi: 1, gt, pk }); o.tx.push(own);
+  }
   if (!o.startPre) { o.baseline = null; for (const v of Object.values(o.yearSet)) delete v.baseline; o.startPre = true; }   // v33: startsaldo nu vóór de januaristorting
   if (!Array.isArray(s.assets)) {  // overstap vanaf versie 22: één belegging in de instellingen
     o.assets = defaultAssets(); const b = o.assets[0], st = o.settings;
@@ -4623,6 +4630,16 @@ try {
     for (const a of S.assets || []) if (a.start[y] === 0 && Object.keys(a.start).some(k => +k < y)) delete a.start[y]; }
   syncAutoStart(); localStorage.setItem(KEY, JSON.stringify(S));
 } catch (e) {}
+// herstelde eigen delen (v137–139): id en budget terughalen via een eerder gekoppelde terugbetaling, anders via gelijke transacties
+(() => { const F = S.tx.filter(t => t.fixDeel); if (!F.length) return; const ids = new Set(S.tx.map(t => t.id));
+  for (const own of F) { const d = S.tx.find(x => x.gid === own.gid && x.bud === '__deel');
+    const orph = S.tx.filter(x => x.amt < 0 && x.lg && x.lg.startsWith('tx:') && !ids.has(x.lg.slice(3)) && x.date >= own.date && -x.amt <= Math.abs(own.gt) + 0.01).sort((a, b) => a.date.localeCompare(b.date))[0];
+    let bud;
+    if (orph) { const oid = orph.lg.slice(3), gid = own.id; ids.add(oid); own.id = oid; own.gid = oid; if (d) d.gid = oid; for (const x of S.tx) if (x.gid === gid) x.gid = oid; if (orph.bud !== undefined && !isDeelTg(orph.bud)) bud = orph.bud; }
+    if (bud === undefined) { const k = bankKey(oName(own)), c = {}; for (const x of S.tx) if (x !== own && x.amt > 0 && !x.gid && !isDeelTg(x.bud) && x.bud !== undefined && k && bankKey(oName(x)) === k) c[x.bud] = (c[x.bud] || 0) + 1;
+      bud = Object.entries(c).sort((a, b) => b[1] - a[1])[0]?.[0]; }
+    if (bud !== undefined && validTarget(bud)) own.bud = bud; delete own.fixDeel; txMove(own); deelAbsorb(own); }
+  save(); })();
 ui.anim = ui.tab; render(); ui.anim = null;
 setTimeout(animBars, 50);
 if (PROF.wiz && !S.settings.wizDone) { const st = $('.splash-text'); if (st) st.textContent = ''; wizStart(); }   // na het startscherm
