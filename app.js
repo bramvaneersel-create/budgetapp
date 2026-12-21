@@ -314,6 +314,8 @@ function seasonIdx(y) {
   }
   SEASON_CACHE = { ck, v }; return v;
 }
+// voor voorspellingen telt een vervangpost (boven de limiet naar een ander budget geboekt) gewoon bij zijn oorspronkelijke budget
+const fcT = t => t.vv || txTarget(t);
 /* ───────────── seizoenspatroon per budget ─────────────
    Per maandbudget en per jaarbudget: welk deel van de jaaruitgaven normaal in welke maand valt (bijv. vakantie in de zomer,
    cadeaus in december) en hoeveel er in een jaar meestal uitgaat. Uit voorgaande jaren met minstens 9 maanden aan transacties;
@@ -331,7 +333,7 @@ function budSeason(y) {
     const idMap = new Map(); if (b) for (const d of [...(b.dyme || []), ...(b.pots || [])]) { const to = curIds.has(d.id) ? d.id : byName.get(nm(d.name)); if (to) idMap.set(d.id, to); }
     const toId = g => curIds.has(g) ? g : idMap.get(g), tot = {}, cov = new Set(), td = today();
     for (const t of S.tx) { const ty = t.date.slice(0, 4); if (ty !== ys && ty !== ys1) continue; const k = txK(t, P, yy); if (k < 0 || k > 11 || P[k].end >= td) continue; cov.add(k);   // alleen afgeronde periodes
-      const id = toId(txTarget(t)); if (id) (tot[id] || (tot[id] = z12()))[k] += t.amt; }
+      const id = toId(fcT(t)); if (id) (tot[id] || (tot[id] = z12()))[k] += t.amt; }
     for (const mv of S.moves) { if (!mv.pot || mv.date.slice(0, 4) !== ys) continue; const id = toId(mv.pot); if (!id) continue;
       const k = Math.max(0, Math.min(11, periodOf(P, fromIso(mv.date)))); (tot[id] || (tot[id] = z12()))[k] += mv.amt; }
     if (cov.size < 4) continue;   // een deels ingelezen jaar telt mee voor de maanden die er zijn
@@ -494,7 +496,7 @@ function lineAmt(m, l, k) {
 function subAccounts(m) { return potsNow(m).filter(p => !p.sys).map(p => ({ ...p, doel: +p.doel || 0 })); }
 // Overig: geen budget, wel een vaste plek onder de budgetten voor wat nergens in past
 function overigHtml(m, k) {
-  const L = S.tx.filter(t => txTarget(t) === '__uit' && (k == null ? (() => { const x = txK(t, m.P, m.y); return x >= 0 && x < 12; })() : txK(t, m.P, m.y) === k)).sort((a, b) => b.date.localeCompare(a.date));
+  const L = S.tx.filter(t => txTarget(t) === '__uit' && !t.ovr && (k == null ? (() => { const x = txK(t, m.P, m.y); return x >= 0 && x < 12; })() : txK(t, m.P, m.y) === k)).sort((a, b) => b.date.localeCompare(a.date));
   const tot = sum(L.map(t => t.amt)), open = !!ui.ovOpen && L.length;
   return `<div class="card tight ov-card"><button class="list-btn grp plain" data-act="ov-toggle"${L.length ? '' : ' disabled'}><span>Overig${L.length ? ` <small class="sub">· ${L.length} ${L.length === 1 ? 'transactie' : 'transacties'}</small>` : ''}${L.length ? ` <span class="chev">${open ? '▾' : '▸'}</span>` : ''}</span><span class="r">${eur(tot)}</span></button>` +
     (open ? L.map(t => `<button class="list-btn sub-row" data-act="edit-tx" data-id="${t.id}"><span><span translate="no">${esc(t.desc || t.cat)}</span><small class="paid">${dShort(fromIso(t.date))}${userNote(t) ? ` · <span translate="no">${esc(userNote(t))}</span>` : ''}${deelNoteH(t)}</small></span><span class="r ${t.amt < 0 ? 'pos' : ''}">${t.amt < 0 ? '+' + eur2(-t.amt) : eur2(t.amt)}</span></button>`).join('') : '') + `</div>`;
@@ -569,7 +571,8 @@ function model() {
   const lineF = {};
   for (const d of S.dyme) {
     const B = BS[d.id], sx = k => B ? B.sh[k] * 12 : SN ? SN.idx[k] : 1;   // eigen patroon van dit budget, anders het algemene
-    const obs = []; if (hasData) for (let k = first; k < Math.min(cur, 12); k++) obs.push((sp[k][d.id] || 0) / sx(k));   // zonder seizoenseffect
+    const spF = vvAdj(P.map((_, k) => sp[k][d.id] || 0), d.id, { P, y });   // vervangposten tellen bij hun eigen budget
+    const obs = []; if (hasData) for (let k = first; k < Math.min(cur, 12); k++) obs.push(spF[k] / sx(k));   // zonder seizoenseffect
     let L = null; for (const x of obs) L = L === null ? x : 0.35 * x + 0.65 * L;
     const n = obs.length, w = n / (n + 2), avgDoel = sum(d.doel) / 12;
     const flat = Math.max(...d.doel) <= 1.1 * Math.max(0.01, Math.min(...d.doel));   // vlak doel: seizoen erop toepassen; zelf gevarieerd doel: laten staan
@@ -1028,10 +1031,11 @@ function jaarBudgetsHtml(m, compact) {
   h += `<div class="card tight">` + items.map(i => i.html).join('') + `</div>`;
   // posten zonder doel of limiet (gezamenlijke rekening, capex, kasverschil): boven Overig
   const subs = subAccounts(m), others = spaarPosts().filter(p => !subs.some(x => x.post === p.id));
-  if (others.length) h += `<div class="card tight">` + others.map(p => {
+  const OV = S.tx.filter(t => t.ovr && txTarget(t) === '__uit' && (() => { const x = txK(t, m.P, m.y); return x >= 0 && x < 12; })()), ovT = sum(OV.map(t => t.amt));
+  if (others.length || OV.length) h += `<div class="card tight">` + others.map(p => {
     const s = m.potSpent[p.id] || 0;
     return `<button class="list-btn${compact ? ' plain' : ''}" ${compact ? '' : `data-act="edit-pot" data-id="${p.id}"`}><span>${esc(p.name)}</span><span class="r ${p.sys === 'kas' ? (s >= 0 ? 'pos' : 'neg') : ''}">${p.sys === 'kas' ? eurS(s) : eur(s)}${+p.doel ? ` <small class="sub">/ ${eur(p.doel)}</small>` : ''}</span></button>`;
-  }).join('') + `</div>`;
+  }).join('') + (OV.length ? `<button class="list-btn${compact ? ' plain' : ''}" ${compact ? '' : 'data-act="sheet-ovr"'}><span>${T('Overschrijdingen')} <small class="sub">· ${OV.length}</small></span><span class="r neg">−${eur(ovT)}</span></button>` : '') + `</div>`;
   if (!compact) h += overigHtml(m, null) + deelYearHtml();
   if (!compact) h += `<div class="two-btn"><button class="btn" data-act="edit-dyme" data-id="">Maandbudget toevoegen</button><button class="btn" data-act="edit-pot" data-id="">Jaarbudget toevoegen</button></div>`;
   // spaardoelen: alle potten (hoofdspaarrekening én andere rekeningen), met de rekening klein eronder en een balk hoe vol
@@ -1388,8 +1392,21 @@ function accSub(v, acc) {
   if (!v || !acc || !/spaarrekening|savings account/i.test(v) || /^(spaarrekening|savings account)$/i.test(acc)) return v;
   return v.replace(SR_RE, (all, art) => art && /^(een|a)\s/i.test(art) ? all : acc);
 }
+// uitlegteksten (hoe de app rekent of werkt) worden niet getoond; waarschuwingen, bevestigingen en tellingen wel
+const HIDE_HINTS = ['Wat je deze periode niet uitgeeft', 'Tik op een post voor de transacties', 'Valt de salarisdag in het weekend', 'Tik op − om er een inkomst', 'Het ingevoerde saldo is leidend',
+  'Een groep telt transacties', 'De kaart telt de gekozen rekeningen', 'Spaarposten (zoals extra aflossen)', 'De prognose telt de gekozen', 'Je budgetten van', 'De limiet is het budget plus',
+  'Uitgaven boven de limiet die je zonder', 'Kies een rekening om de naam', 'Hier gaat de rest van je budget heen', 'De (verwachte) eindstand', 'Het laatst ingevoerde saldo', 'Startsaldo en rente worden per budgetjaar',
+  'Alles hier verschijnt in de cirkel', 'Losse aan- en verkopen', 'De ingevoerde waarde is leidend', 'Dit bedrag rekent de app', 'Kasverschil ontstaat vanzelf', 'Met een doel telt het resterende bedrag',
+  'Telt mee als', 'Volgorde = prioriteit', 'Elke transactie komt in de maand', 'Heb je voor anderen betaald', 'Komt het bedrag binnen, dan herkent', 'Al uit je budget gehaald', 'Posten uit je maandplan krijgen dan',
+  'Kruisposten tellen nergens mee', 'Overboekingen tussen je eigen rekeningen', 'Tip: in het importscherm', 'Regels gaan voor alles', 'Met een bijgewerkte regel', 'Vergelijken met', 'De melding verdwijnt zodra',
+  'Leeg laten zet de oorspronkelijke', 'Transacties waarvan naam, omschrijving', 'Komen naam, omschrijving en bedrag', 'De laatste uitgaven worden zo gesplitst', 'De rekening waarvan je de transacties inleest',
+  'Het geld blijft op je rekening', 'Komt als storting in je maandplan', 'De schuld en je maandlast worden', 'Weet je alleen de huidige schuld', 'Er is nog geen saldo van vóór', 'Het hoofdprofiel bevat',
+  'Dit is het profiel dat nu open staat', 'Elke transactie komt'];
+let HIDE_RE = null;
 function trDom(root) {
   if (!root) return; const en = EN(), acc = mainAcc();
+  if (!HIDE_RE) { const esc2 = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); HIDE_RE = new RegExp('^\\s*(' + [...HIDE_HINTS, ...HIDE_HINTS.map(h => T(h))].map(esc2).join('|') + ')'); }
+  root.querySelectorAll('p.hint').forEach(p => { if (HIDE_RE.test(p.textContent)) p.remove(); });
   const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement && n.parentElement.closest('[translate="no"],.keep-sr') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
   const nodes = []; let n; while ((n = w.nextNode())) nodes.push(n);
   for (const x of nodes) { const v = accSub(en ? T(x.nodeValue) : x.nodeValue, acc); if (v !== x.nodeValue) x.nodeValue = v; }
@@ -1805,7 +1822,7 @@ function histSpend(id, name, yy, from, to) {
   const nm = x => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, ''), bd = (S.budgets || {})[yy], ids = new Set([id]);
   if (bd) for (const d of [...(bd.dyme || []), ...(bd.pots || [])]) if (nm(d.name) === nm(name)) ids.add(d.id);
   let v = 0, n = 0;
-  for (const t of S.tx) if (t.date >= from && t.date <= to && ids.has(txTarget(t))) { v += t.amt; n++; }
+  for (const t of S.tx) if (t.date >= from && t.date <= to && ids.has(fcT(t))) { v += t.amt; n++; }
   for (const mv of S.moves) if (mv.pot && ids.has(mv.pot) && mv.date >= from && mv.date <= to) { v += mv.amt; n++; }
   return n ? r2(v) : null;
 }
@@ -1834,22 +1851,30 @@ function budInsight(m, kind, id, b, per, spent, doel) {
   const stats = [
     p1 && p1.ytd != null ? chip(T('t.o.v. {} tot nu').replace('{}', y - 1), pc(spent, p1.ytd), `${eur(spent)} vs ${eur(p1.ytd)}`) : '',
     p1 ? chip(T('jaar t.o.v. {}').replace('{}', y - 1), pc(tot, p1.full), `${eur(tot)} vs ${eur(p1.full)}`) : '',
-    l3 != null ? chip(T('laatste 3 mnd'), pc(l3, p3), `${MON[lastK - 2]}–${MON[lastK]} vs ${MON[lastK - 5]}–${MON[lastK - 3]}`) : '',
+    (() => { const q = Math.floor((lastK + 1) / 3) - 1; if (q < 1 || q * 3 - 3 < k0) return ''; const a = sum(per.slice(q * 3, q * 3 + 3)), c = sum(per.slice(q * 3 - 3, q * 3));   // laatste afgeronde kwartaal tegen het vorige
+      return chip(T('Kwartaal {}').replace('{}', q + 1), pc(a, c), `${eur(a)} vs ${eur(c)}`); })(),
     lastK >= k0 + 1 ? chip(T('{} t.o.v. {}').replace('{}', MON[lastK]).replace('{}', MON[lastK - 1]), pc(per[lastK], per[lastK - 1]), `${eur(per[lastK])} vs ${eur(per[lastK - 1])}`) : ''
-  ].filter(Boolean).slice(0, 3);
+  ].filter(Boolean);
   return `<div class="card ins">
     <div class="row"><span class="lbl">${remDays ? T('Verwacht totaal {}').replace('{}', y) : T('Totaal {}').replace('{}', y)}</span><b>${eur(tot)}</b></div>
     <div class="ins-bar"><i class="s" style="width:${(Math.max(0, spent) / mx * 100).toFixed(1)}%"></i><i class="e" style="width:${(rem / mx * 100).toFixed(1)}%"></i>${doel ? `<em style="left:${(doel / mx * 100).toFixed(1)}%"></em>` : ''}</div>
     <div class="ins-leg"><span><i class="s"></i>${T('uitgegeven')} ${eur(spent)}</span>${remDays ? `<span><i class="e"></i>${T('nog verwacht')} ${eur(rem)}</span>` : ''}</div>
-    ${doel ? `<div class="ins-res ${diff >= 0 ? 'pos' : 'neg'}">${diff >= 0 ? T('{} onder budget').replace('{}', eur(diff)) : T('{} boven budget').replace('{}', eur(-diff))}${remDays ? ` <small>· ${T('verwacht op basis van')} ${how}</small>` : ''}</div>` : ''}
-    ${stats.length ? `<div class="ins-stats">${stats.join('')}</div>` : ''}
+    ${doel ? `<div class="ins-res ${diff >= 0 ? 'pos' : 'neg'}">${diff >= 0 ? T('{} onder budget').replace('{}', eur(diff)) : T('{} boven budget').replace('{}', eur(-diff))}</div>` : ''}
+    ${stats.length ? `<div class="ins-stats${stats.length === 4 ? ' four' : ''}">${stats.join('')}</div>` : ''}
   </div>`;
 }
 /* ───────────── budgetten voor volgend jaar maken ─────────────
    Stap 1: elk budget met budget, uitgegeven en verwacht dit jaar. Basis kiezen (verwacht of budget) en per budget met − / + in stappen van 1% bijsturen.
    Stap 2: limieten gelijk aan het budget of zelf instellen. Opslaan zet alles in het budget van volgend jaar en gaat daarheen. */
+// vervangposten terugzetten naar hun oorspronkelijke budget (alleen voor voorspellingen)
+function vvAdj(per, id, m) {
+  for (const t of S.tx) { if (!t.vv || (t.vv !== id && txTarget(t) !== id)) continue; const k = txK(t, m.P, m.y); if (k < 0 || k > 11) continue;
+    if (t.vv === id) per[k] += t.amt; if (txTarget(t) === id) per[k] -= t.amt; }
+  return per;
+}
 function budExpect(m, kind, id, b) {
   const all = detailItems(kind, id, b, m.P, m.y), per = z12(); for (const t of all) if (t.k >= 0 && t.k < 12) per[t.k] += t.amt;
+  vvAdj(per, id, m);
   const spent = r2(sum(per)), P = m.P, td = m.inYear ? m.T : m.cur > 11 ? P[11].end : P[0].start, k0 = per.findIndex(v => v);
   if (k0 < 0 || m.cur > 11) return { spent, exp: spent };
   const days = Math.max(1, dayDiff(P[k0].start, td) + 1), remDays = Math.max(0, dayDiff(td, P[11].end)), perDay = Math.max(0, spent) / days;
@@ -1867,7 +1892,15 @@ function nyRows() {
 }
 const nyBase = r => r.isNew ? r.base : ui.ny.base === 'act' ? r.exp : r.bud;
 const nyNew = r => Math.round(nyBase(r) * (1 + (ui.ny.pct[r.id] || 0) / 100));
-const nyLim = r => { if (ui.ny.lim === 'same') return nyNew(r); const v = ui.ny.limv[r.id]; return v != null ? v : Math.round(nyNew(r) * (r.bud > 0 && r.grens > r.bud ? r.grens / r.bud : 1)); };
+// limiet = budget + een percentage (standaard 15%)
+const nyLimP = r => { const L = ui.ny.limp || (ui.ny.limp = {}); if (L[r.id] == null) L[r.id] = 15; return L[r.id]; };
+// limiet: in %-stand budget + %, in €-stand een eigen bedrag; 0% (of leeg) = geen limiet
+const nyLim = r => { const st = ui.ny; if (st.limMode === 'eur') { const v = (st.lime || {})[r.id]; return v != null ? v : nyLimP(r) > 0 ? Math.round(nyNew(r) * (1 + nyLimP(r) / 100)) : 0; }
+  return nyLimP(r) > 0 ? Math.round(nyNew(r) * (1 + nyLimP(r) / 100)) : 0; };
+const nyLimRow = r => { const lv = nyLim(r), eurM = ui.ny.limMode === 'eur';
+  return `<div class="ny-row" id="nyl-${r.id}"><div class="ny-l"><b translate="no">${esc(r.name)}</b><small>${T('doel')} ${eur(nyNew(r))}</small></div>
+  <div class="ny-r">${eurM ? `<input class="ny-li" data-id="${r.id}" inputmode="decimal" value="${lv || ''}" placeholder="${T('geen')}">` : `<b class="ny-v">${lv ? eur(lv) : `<span class="muted">${T('geen limiet')}</span>`}</b>
+    <div class="ny-ctl"><button data-act="ny-limp" data-id="${r.id}" data-d="-5">−</button><span>+${nyLimP(r)}%</span><button data-act="ny-limp" data-id="${r.id}" data-d="5">+</button></div>`}</div></div>`; };
 function nyRowHtml(r) {
   const p = ui.ny.pct[r.id] || 0;
   return `<div class="ny-row" id="ny-${r.id}"><div class="ny-l"><b translate="no">${esc(r.name)}</b>${r.kind === 'dyme' ? `<span class="tag">${T('maand')}</span>` : ''}
@@ -1883,16 +1916,14 @@ function sheetNewYear(step = 1) {
     <div class="seg"><button data-act="ny-base" data-v="act" class="${st.base === 'act' ? 'on' : ''}">${T('Verwacht')}</button><button data-act="ny-base" data-v="bud" class="${st.base === 'bud' ? 'on' : ''}">${T('Budgetten')}</button></div>
     <div class="card tight" id="ny-list">${R.map(nyRowHtml).join('')}</div>
     <button class="btn" data-act="ny-addpop">+ ${T('Budget toevoegen')}</button>
-    <div class="card ny-sum"><div class="row"><span class="lbl">${T('Totaal {}').replace('{}', ny)}</span><b id="ny-tot">${eur(tot)}</b></div><div id="ny-diff">${nyDiff(tot, totB, y)}</div></div>
-    <button class="btn primary" data-act="ny-step" data-s="2">${T('Volgende')}</button>`, { kind: 'ny1' });
+    <div class="ny-foot"><div class="card ny-sum"><div class="row"><span class="lbl">${T('Totaal {}').replace('{}', ny)}</span><b id="ny-tot">${eur(tot)}</b></div><div id="ny-diff">${nyDiff(tot, totB, y)}</div></div>
+    <button class="btn primary" data-act="ny-step" data-s="2">${T('Volgende')}</button></div>`, { kind: 'ny1' });
   else openSheet(T('Limieten {}').replace('{}', ny), `
-    <p class="hint">${T('De limiet is het bedrag waarboven een budget rood wordt.')}</p>
-    <div class="seg"><button data-act="ny-lim" data-v="same" class="${st.lim === 'same' ? 'on' : ''}">${T('Gelijk aan budget')}</button><button data-act="ny-lim" data-v="own" class="${st.lim === 'own' ? 'on' : ''}">${T('Zelf instellen')}</button></div>
-    <div class="card tight">${R.map(r => `<div class="ny-row"><div class="ny-l"><b translate="no">${esc(r.name)}</b><small>${T('budget')} ${eur(nyNew(r))}</small></div>
-      ${st.lim === 'same' ? `<b class="ny-v">${eur(nyLim(r))}</b>` : `<input class="ny-li" data-id="${r.id}" inputmode="decimal" value="${nyLim(r)}">`}</div>`).join('')}</div>
+    <div class="card tight nyl-card"><div class="nyl-head"><span class="lbl">${T('Limiet')}</span><button class="lim-mode" data-act="ny-limmode" aria-label="€ / %">${st.limMode === 'eur' ? '€' : '%'}</button></div><div id="nyl-list">${R.map(nyLimRow).join('')}</div></div>
     <button class="btn primary" data-act="ny-save">${T('Budgetten {} opslaan').replace('{}', ny)}</button>
     <button class="btn" data-act="ny-step" data-s="1">${T('Terug')}</button>`, { kind: 'ny2' });
 }
+function nyLimRead() { const st = ui.ny; if (st.limMode !== 'eur') return; st.lime = st.lime || {}; for (const i of $$('.ny-li')) { const v = i.value.trim() ? parseNum(i.value) : 0; st.lime[i.dataset.id] = v > 0 ? Math.round(v) : 0; } }
 function nyDiff(tot, base, y) {
   const d = tot - base, p = base > 0 ? Math.round(d / base * 100) : 0;
   return `<span class="${d > 0.5 ? 'neg' : d < -0.5 ? 'pos' : ''}">${d > 0.5 ? '▲' : d < -0.5 ? '▼' : '='} ${Math.abs(p)}% · ${eur(Math.abs(d))} ${d > 0.5 ? T('meer dan {}') : d < -0.5 ? T('minder dan {}') : T('gelijk aan {}')}</span>`.replace('{}', y);
@@ -1907,16 +1938,16 @@ function nyApply() {
   S.budgets = S.budgets || {};
   const tb = S.budgets[ny] || (S.budgets[ny] = { ...clone({ lines: S.lines, dyme: S.dyme, pots: S.pots }), extraInc: [], extraUit: [] });
   for (const r of R) {
-    const v = nyNew(r), g = Math.max(v, nyLim(r));
+    const lim = nyLim(r), v = nyNew(r), g = lim > 0 ? Math.max(v, lim) : v, noLim = !(lim > 0);
     if (r.kind === 'dyme') {
       const src = S.dyme.find(x => x.id === r.id); let d = tb.dyme.find(x => x.id === r.id) || tb.dyme.find(x => nm(x.name) === nm(r.name));
       if (!d) { d = src ? clone(src) : { id: uid(), name: r.name, cats: [] }; tb.dyme.push(d); }
       const pat = src && sum(src.doel) > 0 ? src.doel.map(x => (+x || 0) / sum(src.doel)) : Array(12).fill(1 / 12);   // je eigen verdeling over de maanden blijft
-      d.doel = pat.map(x => r2(v * x)); d.grens = pat.map(x => r2(g * x));
+      d.doel = pat.map(x => r2(v * x)); d.grens = pat.map(x => r2(g * x)); if (noLim) d.noLim = true; else delete d.noLim;
     } else {
       const src = S.pots.find(x => x.id === r.id); let p = tb.pots.find(x => x.id === r.id) || tb.pots.find(x => nm(x.name) === nm(r.name));
       if (!p) { p = src ? clone(src) : { id: uid(), name: r.name, acct: 'lopend', vrij: true }; tb.pots.push(p); }
-      p.doel = v; p.grens = g;
+      p.doel = v; p.grens = g; if (noLim) p.noLim = true; else delete p.noLim;
     }
   }
   switchYear(ny);
@@ -1925,12 +1956,14 @@ function nyApply() {
    (vorig jaar telt zwaarder). Zonder vorige jaren: je gemiddelde per maand dit jaar. Tik op een staaf voor die maand. */
 function monthBars(m, kind, id, b, per, doelK, grensK, inc) {
   const P = m.P, y = m.y, sh = (d, n) => { const x = new Date(d); x.setFullYear(x.getFullYear() - n); return iso(x); };
-  const hist = z12(), hw = z12(); let years = 0;
-  for (let n = 1; n <= 3; n++) { if (histSpend(id, b.name, y - n, sh(P[0].start, n), sh(P[11].end, n)) == null) continue; years++; const w = n === 1 ? 3 : n === 2 ? 1.5 : 1;
-    for (let q = 0; q < 12; q++) { hist[q] += w * Math.max(0, histSpend(id, b.name, y - n, sh(P[q].start, n), sh(P[q].end, n)) || 0); hw[q] += w; } }
-  const done = per.map((v, q) => [v, q]).filter(([v, q]) => q < Math.min(Math.max(m.cur, 0) + 1, 12) && q >= per.findIndex(x => x));
-  const trend = years ? hist.map((v, q) => hw[q] ? v / hw[q] : 0) : done.length ? Array(12).fill(sum(done.map(x => x[0])) / done.length) : null;
-  const mx = Math.max(1, ...per, ...P.map((_, q) => doelK(q)), ...(trend || [])) * 1.1;
+  // trendlijn: per maand het gewogen gemiddelde van alle vorige jaren met gegevens in die maand (vorig jaar telt het zwaarst)
+  const hist = z12(), hw = z12(), yrs = new Set(), td = today();
+  for (let n = 1; n <= 10; n++) {
+    for (let q = 0; q < 12; q++) { const a = sh(P[q].start, n), e = sh(P[q].end, n); if (fromIso(e) >= td || !S.tx.some(t => t.date >= a && t.date <= e)) continue;   // alleen maanden waar je toen al gegevens had
+      const w = 3 / n; hist[q] += w * Math.max(0, histSpend(id, b.name, y - n, a, e) || 0); hw[q] += w; yrs.add(y - n); } }
+  const years = yrs.size, ys = [...yrs].sort();
+  const trend = years ? hist.map((v, q) => hw[q] ? v / hw[q] : null) : null;
+  const mx = Math.max(1, ...per, ...P.map((_, q) => doelK(q)), ...(trend || []).filter(v => v != null)) * 1.1;
   const W = 340, H = 150, top = 8, bh = H - top - 18, cw = W / 12, bw = cw * 0.56, Y = v => top + bh - Math.max(0, v) / mx * bh;
   let g = '';
   for (let q = 0; q < 12; q++) {
@@ -1940,9 +1973,67 @@ function monthBars(m, kind, id, b, per, doelK, grensK, inc) {
       (d ? `<line class="mb-doel" x1="${(x - 2).toFixed(1)}" x2="${(x + bw + 2).toFixed(1)}" y1="${Y(d).toFixed(1)}" y2="${Y(d).toFixed(1)}"/>` : '') +
       `<text x="${(q * cw + cw / 2).toFixed(1)}" y="${H - 4}" text-anchor="middle">${MON[q].slice(0, 1)}</text></g>`;
   }
-  if (trend) g += `<path class="mb-trend" d="${trend.map((v, q) => `${q ? 'L' : 'M'}${(q * cw + cw / 2).toFixed(1)},${Y(v).toFixed(1)}`).join('')}"/>`;
+  if (trend) { let d = '', on = false; trend.forEach((v, q) => { if (v == null) { on = false; return; } d += `${on ? 'L' : 'M'}${(q * cw + cw / 2).toFixed(1)},${Y(v).toFixed(1)}`; on = true; });
+    if (d) g += `<path class="mb-trend" d="${d}"/>`; }
   return `<div class="card"><svg class="mbars" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${g}</svg>
-    <div class="legend"><span><i class="l-act"></i>${inc ? T('ontvangen') : T('uitgegeven')}</span><span><i class="l-doel"></i>${T('doel')}</span>${trend ? `<span><i class="l-trend"></i>${years ? T('gemiddeld {}').replace('{}', years > 1 ? `${y - years}–${y - 1}` : y - 1) : T('gemiddeld dit jaar')}</span>` : ''}</div></div>`;
+    <div class="legend"><span><i class="l-act"></i>${inc ? T('ontvangen') : T('uitgegeven')}</span><span><i class="l-doel"></i>${T('doel')}</span>${trend ? `<span><i class="l-trend"></i>${T('trend')}</span>` : ''}</div></div>`;
+}
+// een deel van een transactie naar een ander budget (bijv. boven de limiet): de transactie wordt gesplitst
+function txPartTo(t, part, target, extra = {}) {
+  const old = t.gid ? S.tx.filter(x => x.gid === t.gid) : [t], base = old.find(x => x.id === (t.gid || t.id)) || old[0];
+  const gt = t.gid ? base.gt : base.amt, sign = Math.sign(gt) || 1, pk = base.pk || bankDupKey({ ...base, amt: gt });
+  part = Math.min(part, Math.abs(t.amt)); if (!(part > 0.004)) return 0;
+  const gid = base.id, nx = { ...t, id: uid(), amt: r2(sign * part), bud: target, ...extra };
+  for (const f of ['dn', 'dsh', 'dme', 'kLinked', 'ext', 'lg']) delete nx[f];
+  t.amt = r2(t.amt - sign * part);
+  S.moves = S.moves.filter(m => !old.some(o => o.id === m.txId));
+  if (!t.gid) Object.assign(t, { gid, pi: 0, gt, pk });
+  Object.assign(nx, { gid, pi: old.length, gt, pk }); S.tx.push(nx);
+  for (const x of S.tx.filter(x => x.gid === gid)) txMove(x);
+  return part;
+}
+/* ───────────── limieten na import ─────────────
+   Brengt een nieuwe uitgave een budget boven zijn limiet, dan vraagt de app (van onder) wat er met het deel erboven gebeurt:
+   een vervangpost op een ander budget, of een overschrijding (uitgave zonder budget, apart en in rood). */
+const budLimit = (kind, id, k) => { if (kind === 'dyme') { const d = S.dyme.find(x => x.id === id); return d ? (d.noLim ? Infinity : +d.grens[k] || +d.doel[k] || 0) : 0; } const p = S.pots.find(x => x.id === id); return p ? (p.noLim ? Infinity : +p.grens || +p.doel || 0) : 0; };
+const budActual = (m, kind, id, k) => kind === 'dyme' ? sum(S.tx.filter(t => txTarget(t) === id && txK(t, m.P, m.y) === k).map(t => t.amt)) : (m.potSpent[id] || 0);
+function limitCheck(ids) {
+  const m = model(), G = new Map();
+  for (const t of S.tx) { if (!ids.has(t.id) || !(t.amt > 0) || t.vv) continue; const g = txTarget(t), d = S.dyme.find(x => x.id === g), p = !d && S.pots.find(x => x.id === g && x.vrij); if (!d && !p) continue;
+    const k = txK(t, m.P, m.y); if (k < 0 || k > 11) continue; const key = d ? `${g}|${k}` : g;
+    if (!G.has(key)) G.set(key, { kind: d ? 'dyme' : 'pot', id: g, k: d ? k : null, kk: k, name: (d || p).name, tids: [] }); G.get(key).tids.push(t.id); }
+  ui.lq = [];
+  for (const it of G.values()) { const over = r2(Math.min(budActual(m, it.kind, it.id, it.k) - budLimit(it.kind, it.id, it.k), sum(it.tids.map(i => S.tx.find(t => t.id === i).amt)))); if (over > 0.5) ui.lq.push({ ...it, over }); }
+  limitNext();
+}
+function limitNext() {
+  const it = (ui.lq || [])[0]; if (!it) return popClose();
+  const m = model(), room = (kind, id) => r2(budLimit(kind, id, kind === 'dyme' ? it.kk : null) - budActual(m, kind, id, kind === 'dyme' ? it.kk : null));
+  const opts = [...S.dyme.filter(d => d.id !== it.id).map(d => ['dyme', d]), ...vrijPots().filter(p => p.id !== it.id).map(p => ['pot', p])].map(([kd, b]) => [b.id, b.name, room(kd, b.id)]).sort((a, b) => b[2] - a[2]);
+  const names = it.tids.map(i => S.tx.find(t => t.id === i)).filter(Boolean).map(t => esc(t.desc || t.cat)).slice(0, 3).join(', ');
+  pop(`<div class="pop-t"><span translate="no">${esc(it.name)}</span>: ${T('{} boven je limiet').replace('{}', eur2(it.over))}</div><p class="hint" translate="no">${names}</p>
+    <label class="fld"><span>${T('Alternatief budget')}</span><select id="lq-to">${opts.map(([v, n, r]) => `<option value="${v}">${esc(n)} · ${r > 0 ? T('nog {}').replace('{}', eur(r)) : T('vol')}</option>`).join('')}</select></label>
+    <button class="btn primary" data-act="lq-vv">${T('Vervangpost aanmaken')}</button>
+    <button class="btn danger" data-act="lq-ovr">${T('Overschrijding registreren')}</button>
+    <button class="btn" data-act="lq-skip">${T('Later beslissen')}</button>${ui.lq.length > 1 ? `<p class="hint" style="text-align:center">${T('Nog {} budgetten boven de limiet').replace('{}', ui.lq.length - 1)}</p>` : ''}`);
+}
+function lqApply(target, extra) {
+  const it = ui.lq.shift(); let left = it.over;
+  const L = it.tids.map(i => S.tx.find(t => t.id === i)).filter(Boolean).sort((a, b) => b.date.localeCompare(a.date));   // de nieuwste eerst
+  for (const t of L) { if (left < 0.005) break; left -= txPartTo(t, Math.min(left, t.amt), target, { vv: it.id, ...extra }); }
+  save(); render(); limitNext();
+}
+function sheetOvr() {
+  const m = model(), L = S.tx.filter(t => t.ovr && txTarget(t) === '__uit' && (() => { const x = txK(t, m.P, m.y); return x >= 0 && x < 12; })()).sort((a, b) => b.date.localeCompare(a.date));
+  openSheet(T('Overschrijdingen'), `<p class="hint">${T('Uitgaven boven de limiet die je zonder budget hebt geregistreerd. Voor voorspellingen tellen ze bij hun eigen budget.')}</p>
+    <div class="card tight">${L.map(t => `<div class="txr" data-act="edit-tx" data-id="${t.id}"><span class="t"><b translate="no">${esc(t.desc || t.cat)}</b><small>${dShort(fromIso(t.date))} · <span translate="no">${esc(targetName(t.vv))}</span></small></span><span class="a neg">−${eur2(t.amt)}</span><span class="chev">›</span></div>`).join('') || `<div class="empty">${T('Geen overschrijdingen')}</div>`}</div>`, { kind: 'ovr' });
+}
+function vvMove(kind, id, k, amt, target, extra = {}) {
+  const m = model(), b = kind === 'dyme' ? S.dyme.find(d => d.id === id) : S.pots.find(p => p.id === id); if (!b) return 0;
+  const L = detailItems(kind, id, b, m.P, m.y).filter(t => t.tid && (k == null || t.k === k) && t.amt > 0).sort((a, c) => c.date.localeCompare(a.date));   // laatste uitgaven eerst
+  let left = amt;
+  for (const it of L) { if (left < 0.005) break; const t = S.tx.find(x => x.id === it.tid); if (!t || t.vv) continue; left -= txPartTo(t, Math.min(left, t.amt), target, { vv: id, ...extra }); }
+  return r2(amt - left);
 }
 function sheetBudgetDetail(kind, id, k = null) {
   const m = model(), P = m.P, y = m.y;
@@ -1964,7 +2055,7 @@ function sheetBudgetDetail(kind, id, k = null) {
     h += `<div class="card"><div class="lbl">${verb} ${y}</div><div class="big" style="margin:6px 0 4px">${eur(tot)}</div>
       ${jaarDoel && !inc && kind !== 'line' ? bar(Math.max(0, tot), jaarDoel, sum(P.map((_, q) => grensK(q)))) : ''}
       <div class="sub"${jaarDoel && !inc && kind !== 'line' ? ' style="margin-top:6px"' : ''}>${jaarDoel ? `van ${eur(jaarDoel)} ${kind === 'line' ? 'gepland' : 'doel'} · ` : ''}gemiddeld ${eur(tot / used)} per maand</div></div>`;
-    if ((kind === 'dyme' || kind === 'pot') && !inc) h += budInsight(m, kind, id, b, per, tot, jaarDoel);
+    if ((kind === 'dyme' || kind === 'pot') && !inc) { const pf = vvAdj(per.slice(), id, m); h += budInsight(m, kind, id, b, pf, r2(sum(pf)), jaarDoel); }
     h += `<h2>Per maand</h2>` + (last < 0 ? `<div class="card tight"><div class="empty">Nog geen maanden in ${y}</div></div>` : monthBars(m, kind, id, b, per, doelK, grensK, inc));
   } else {
     const v = per[k], d = doelK(k), p = P[k];
@@ -1988,6 +2079,14 @@ function sheetBudgetDetail(kind, id, k = null) {
   const row = (t, cls = '') => `<div class="txr${cls}"${t.tid ? ` data-act="edit-tx" data-id="${t.tid}"` : t.mid ? ` data-act="edit-move" data-id="${t.mid}"` : ''}>${cls ? `<span class="lnk">${LINK_SVG}</span>` : ''}<span class="t"><b translate="no">${esc(t.name)}</b><span>${dShort(fromIso(t.date))}${t.sub && t.sub !== t.name ? ` · <span translate="no">${esc(t.sub)}</span>` : ''}${gName(t)}</span></span><span class="a ${t.amt < 0 ? 'pos' : ''}">${t.amt < 0 ? '+' + eur2(-t.amt) : eur2(t.amt)}</span><span class="chev">›</span></div>`;
   const rows = list.filter(t => !isKid(t)).map(t => { const ks = (kids.get(keyOf(t)) || []).sort((a, c) => (a.exp ? 1 : 0) - (c.exp ? 1 : 0) || a.date.localeCompare(c.date));
     return ks.length ? `<div class="lgrp">${row(t)}${ks.map(k => row(k, ' linked' + (k.exp ? ' exp' : ''))).join('')}<div class="lnet">netto ${eur2(t.amt + sum(ks.map(k => k.amt)))}</div></div>` : row(t); });
+  // boven de limiet: het deel erboven zelf op een ander budget boeken (vervangpost)
+  if (kind === 'dyme' || kind === 'pot') {
+    const over = b.noLim ? 0 : kind === 'dyme' ? (k != null ? per[k] - grensK(k) : 0) : (k == null ? sum(per) - (+b.grens || +b.doel || 0) : 0);
+    if (over > 0.5) h += `<div class="card over-card"><div><b>${T('{} boven je limiet').replace('{}', eur2(over))}</b><span>${T('Boek dat deel op een ander budget.')}</span></div>
+      <button class="btn small" data-act="vv-pick" data-kind="${kind}" data-id="${id}" data-k="${k == null ? '' : k}" data-amt="${r2(over)}">${T('Verplaatsen')}</button></div>`;
+    const vv = list.map(t => [t, t.tid && S.tx.find(x => x.id === t.tid)]).filter(([, x]) => x && x.vv);
+    if (vv.length) h += `<h2>${T('Vervangposten')}</h2><div class="card tight">` + vv.map(([t, x]) => `<div class="txr" data-act="edit-tx" data-id="${x.id}"><span class="t"><b translate="no">${esc(t.name)}</b><small>${dShort(fromIso(t.date))} · ${T('uit')} <span translate="no">${esc(targetName(x.vv))}</span></small></span><span class="a">+${eur2(t.amt)}</span><span class="chev">›</span></div>`).join('') + `</div>`;
+  }
   h += `<h2 class="h-srch"><span>Transacties (${list.length})</span>${list.length ? srchBtn('bd-list') : ''}</h2><div class="card tight" id="bd-list">` + (list.length ? rows.join('')
     : `<div class="empty">${kind === 'pot' ? 'Nog geen uitgaven geboekt.' : 'Nog geen transacties — lees een bankexport in.'}</div>`) + `</div>`;
   if (kind === 'line' && b.type === 'sparen') h += `<button class="list-btn rest-toggle${b.rest ? ' on' : ''}" data-act="set-rest" data-id="${b.id}"><span>${T('Restbedrag gaat naar deze post')}<small class="paid">${b.rest ? T('Wat er elke maand overblijft, gaat hierheen') : T('Kan maar voor één post; een andere post verliest dan het label Rest')}</small></span><span class="sw${b.rest ? ' on' : ''}"><i></i></span></button>`;
@@ -3233,17 +3332,19 @@ function bankStore(list) {
 }
 function bankCommit() {
   S.ownIbans = [...BIMP.own];
-  const n = bankStore(BIMP.items); S.pending = null;
+  const before = new Set(S.tx.map(t => t.id)), n = bankStore(BIMP.items); S.pending = null;
   S.lastImport = iso(today()); BIMP = null;
   save(); closeSheet(); render(); toast(`${n} transacties ingelezen`);
+  limitCheck(new Set(S.tx.filter(t => !before.has(t.id)).map(t => t.id)));
 }
 // Later afmaken: afgevinkte transacties opslaan, de rest bewaren tot je verder gaat
 function bankLater() {
   S.ownIbans = [...BIMP.own];
   const done = BIMP.items.filter(t => t.done), rest = BIMP.items.filter(t => !t.done);
-  bankStore(done); S.lastImport = iso(today());
+  const before = new Set(S.tx.map(t => t.id)); bankStore(done); S.lastImport = iso(today());
   S.pending = rest.length ? { y: S.settings.year, items: rest, dup: BIMP.dup || 0 } : null; BIMP = null;
   save(); closeSheet(); render(); toast(rest.length ? `${done.length} opgeslagen · ${rest.length} bewaard voor later` : `${done.length} transacties ingelezen`);
+  limitCheck(new Set(S.tx.filter(t => !before.has(t.id)).map(t => t.id)));
 }
 function bankResume() {
   if (!S.pending || !S.pending.items.length) return;
@@ -3883,7 +3984,7 @@ const ACT = {
   'acc-toggle': el => { const c = ui.accClosed || (ui.accClosed = {}); c[el.dataset.acc] = !c[el.dataset.acc]; render(); },
   tab: el => { const same = ui.tab === el.dataset.tab; ui.tab = el.dataset.tab; ui.sel = null; ui.perK = null; if (!same) ui.anim = ui.tab; closeSheet(); render(); if (ui.anim === 'dash') animBars(); ui.anim = null; const t = el.dataset.scroll && document.getElementById(el.dataset.scroll); if (t) t.scrollIntoView({ block: 'start' }); else window.scrollTo(0, 0); },
   'close-sheet': () => {
-    if (ui.ny && $('#sheet-root .sheet[data-kind="ny1"], #sheet-root .sheet[data-kind="ny2"]')) { if (ui.ny.lim === 'own') for (const i of $$('.ny-li')) { const v = parseNum(i.value); if (v >= 0) ui.ny.limv[i.dataset.id] = Math.round(v); } return ACT['ny-leave'](); }
+    if (ui.ny && $('#sheet-root .sheet[data-kind="ny1"], #sheet-root .sheet[data-kind="ny2"]')) return ACT['ny-leave']();
     if (SPED && SPED.ctx === 'imp') SPED = null;
     if (SPED && $('#sheet-root .sheet[data-kind="split"]')) { SPED = null; }
     if (BIMP && $('#sheet-root .sheet[data-kind="bankrev"]')) { BIMP.sim = null; BIMP.confirm = true; return sheetBankReview(); }   // nooit zomaar je werk weggooien
@@ -4181,6 +4282,17 @@ const ACT = {
   'edit-koop': el => sheetKoop(el.dataset.id),
   'koop-mode': el => { ui.koopSell = el.dataset.v === '1'; const keep = { a: val('#k-asset'), v: val('#k-amt'), d: val('#k-date'), n: val('#k-note') }; sheetKoop(ui.koopId, true);
     $('#k-asset').value = keep.a; $('#k-amt').value = keep.v; $('#k-date').value = keep.d; $('#k-note').value = keep.n; },
+  'lq-vv': () => { const to = val('#lq-to'); if (to) lqApply(to, {}); },
+  'lq-ovr': () => lqApply('__uit', { ovr: 1 }),
+  'lq-skip': () => { ui.lq.shift(); limitNext(); },
+  'sheet-ovr': () => sheetOvr(),
+  'vv-pick': el => { const { kind, id, k, amt } = el.dataset, opts = [...S.dyme.filter(d => d.id !== id).map(d => [d.id, d.name]), ...vrijPots().filter(p => p.id !== id).map(p => [p.id, p.name])];
+    pop(`<div class="pop-t">${T('{} naar een ander budget').replace('{}', eur2(+amt))}</div><p class="hint">${T('De laatste uitgaven worden zo gesplitst dat dit budget op de limiet uitkomt. In het andere budget staan ze bij Vervangposten.')}</p>
+      <label class="fld"><span>${T('Naar budget')}</span><select id="vv-to">${opts.map(([v, n]) => `<option value="${v}">${esc(n)}</option>`).join('')}</select></label>
+      <button class="btn primary" data-act="vv-do" data-kind="${kind}" data-id="${id}" data-k="${k}" data-amt="${amt}">${T('Vervangpost aanmaken')}</button>
+      <button class="btn danger" data-act="vv-do" data-ovr="1" data-kind="${kind}" data-id="${id}" data-k="${k}" data-amt="${amt}">${T('Overschrijding registreren')}</button><button class="btn" data-act="pop-close">${T('Annuleer')}</button>`); },
+  'vv-do': el => { const { kind, id, k, amt } = el.dataset, ovr = !!el.dataset.ovr, to = ovr ? '__uit' : val('#vv-to'); if (!to) return;
+    const done = vvMove(kind, id, k === '' ? null : +k, +amt, to, ovr ? { ovr: 1 } : {}); popClose(); save(); render(); reopenDetail(); toast(T('{} verplaatst naar {}').replace('{}', eur2(done)).replace('{}', targetName(to))); },
   'ny-open': () => { const d = S.nyDraft && S.nyDraft.y === S.settings.year ? S.nyDraft : null; ui.ny = d ? { ...d } : { base: 'act', pct: {}, add: [], akind: 'dyme', lim: 'same', limv: {} }; delete ui.ny.rows; sheetNewYear(1); },
   'pop-close': (el, e) => { if (!e || e.target === el) popClose(); },
   'ny-addpop': () => pop(`<div class="pop-t">${T('Budget toevoegen')}</div>
@@ -4201,8 +4313,9 @@ const ACT = {
   'ny-add': () => { const n = val('#ny-an').trim(), a = parseNum(val('#ny-aa')); if (!n) return toast('Vul een naam in'); if (!(a > 0)) return toast('Vul een bedrag in');
     ui.ny.add.push({ id: 'n' + uid(), kind: ui.ny.akind, name: n, base: a, bud: a, grens: a, exp: a, isNew: true }); popClose(); sheetNewYear(1); },
   'ny-step': el => sheetNewYear(+el.dataset.s),
-  'ny-lim': el => { ui.ny.lim = el.dataset.v; sheetNewYear(2); },
-  'ny-save': () => { if (ui.ny.lim === 'own') for (const i of $$('.ny-li')) { const v = parseNum(i.value); if (v >= 0) ui.ny.limv[i.dataset.id] = Math.round(v); }
+  'ny-limmode': () => { const st = ui.ny; nyLimRead(); st.limMode = st.limMode === 'eur' ? 'pct' : 'eur'; sheetNewYear(2); },
+  'ny-limp': el => { const id = el.dataset.id, r = nyRows().find(x => x.id === id); if (!r) return; ui.ny.limp[id] = Math.max(0, nyLimP(r) + (+el.dataset.d)); const row = $('#nyl-' + id); if (row) { row.outerHTML = nyLimRow(r); trDom($('#nyl-list')); } },
+  'ny-save': () => { nyLimRead();
     const ny = S.settings.year + 1;
     pop(`<div class="pop-t">${T('Budgetten {} overschrijven?').replace('{}', ny)}</div><p class="hint">${T('De budgetten van {} krijgen deze bedragen en limieten. Budgetten die hier niet staan blijven bestaan.').replace(/\{\}/g, ny)}</p>
       <button class="btn primary" data-act="ny-save2">${T('Overschrijven')}</button><button class="btn" data-act="pop-close">${T('Annuleer')}</button>`); },
