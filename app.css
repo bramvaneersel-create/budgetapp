@@ -765,3 +765,12 @@ html.wiz-boot .splash .seg:not(.bg){stroke:#5BC08F!important;animation-name:seg-
 .calc-in{display:flex;align-items:center;gap:6px}.calc-in input{flex:1;min-width:0}
 .calc-btn{flex:0 0 auto;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--muted);background:var(--track)}
 #sp-calc[hidden]{display:none}
+.mp-ov{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.25);display:grid;place-items:center;animation:fade .15s}
+.mp-card{width:min(320px,86vw);background:var(--card);border-radius:18px;padding:16px;box-shadow:0 12px 40px rgba(0,0,0,.3)}
+.mp-t{font-size:14px;color:var(--muted);margin-bottom:8px}
+.mp-nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.mp-nav b{font-size:18px}
+.mp-nav button{width:36px;height:36px;border-radius:10px;font-size:22px;color:var(--ink)}.mp-nav button:disabled{opacity:.25}
+.mp-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.mp-grid button{padding:10px 0;border-radius:10px;font-size:15px;color:var(--ink);background:var(--track)}
+.mp-grid button:disabled{opacity:.3}.mp-grid button.on{background:var(--accent);color:#fff;font-weight:600}
+.mp-clear{width:100%;margin-top:10px;padding:8px;color:var(--muted);font-size:14px}
