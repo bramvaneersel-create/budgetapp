@@ -2386,7 +2386,7 @@ function budConvert(id) {
     S.dyme.push({ id, name: p.name, doel: f(p.doel), grens: f(+p.grens || +p.doel), cats: [], ...(p.noLim ? { noLim: true } : {}) }); }
   else return false;
   const from = d ? id : 'pot:' + id, to = d ? 'pot:' + id : id, y = +S.settings.year, yOf = t => t.ky != null ? t.ky : +t.date.slice(0, 4);
-  for (const t of S.tx) if (txTarget(t) === from && yOf(t) === y) { t.bud = to; txMove(t); }   // alleen dit jaar: andere jaren houden hun eigen budget
+  for (const t of S.tx) if (txTarget(t) === from) { if (yOf(t) === y) { t.bud = to; txMove(t); } else if (t.bud === undefined) t.bud = from; }   // alleen dit jaar; andere jaren houden hun eigen budget (ook als de categoriekoppeling straks wijzigt)
   for (const [c, v] of Object.entries(S.catMap)) if (v === from) S.catMap[c] = to;
   for (const [k, v] of Object.entries(S.rules || {})) if (v === from) S.rules[k] = to;
   for (const L of Object.values(S.sigRules || {})) for (const r of L) if (r.target === from) r.target = to;
