@@ -942,7 +942,7 @@ function renderDash(m) {
       <button class="btn" data-act="demo">Demo bekijken</button></div>`;
   }
   if (m.cur <= 11) h += reminderHtml(m) + actionsHtml(false);
-  const toNext = `<button class="btn primary" data-act="year-step" data-d="1" style="margin-top:14px">${T('Naar')} ${m.y + 1}</button>`;
+  const toNext = `<button class="btn primary" data-act="ny-open" style="margin-top:14px">${T('Budgetten {} maken').replace('{}', m.y + 1)}</button>`;
   if (m.cur > 11) {   // jaar afgerond: overzicht van het hele jaar
     h += `<div class="card"><div class="lbl">${T('Boekjaar')} ${m.y}</div><div class="np-date">${T('Jaar afgerond')}</div><div class="sub">${dShort(m.P[0].start)} ${m.P[0].start.getFullYear()} – ${dShort(m.P[11].end)} ${m.P[11].end.getFullYear()}</div>${toNext}</div>`;
     return h + yearReview(m);
@@ -1844,6 +1844,75 @@ function budInsight(m, kind, id, b, per, spent, doel) {
     ${doel ? `<div class="ins-res ${diff >= 0 ? 'pos' : 'neg'}">${diff >= 0 ? T('{} onder budget').replace('{}', eur(diff)) : T('{} boven budget').replace('{}', eur(-diff))}${remDays ? ` <small>· ${T('verwacht op basis van')} ${how}</small>` : ''}</div>` : ''}
     ${stats.length ? `<div class="ins-stats">${stats.join('')}</div>` : ''}
   </div>`;
+}
+/* ───────────── budgetten voor volgend jaar maken ─────────────
+   Stap 1: elk budget met budget, uitgegeven en verwacht dit jaar. Basis kiezen (verwacht of budget) en per budget met − / + in stappen van 1% bijsturen.
+   Stap 2: limieten gelijk aan het budget of zelf instellen. Opslaan zet alles in het budget van volgend jaar en gaat daarheen. */
+function budExpect(m, kind, id, b) {
+  const all = detailItems(kind, id, b, m.P, m.y), per = z12(); for (const t of all) if (t.k >= 0 && t.k < 12) per[t.k] += t.amt;
+  const spent = r2(sum(per)), P = m.P, td = m.inYear ? m.T : m.cur > 11 ? P[11].end : P[0].start, k0 = per.findIndex(v => v);
+  if (k0 < 0 || m.cur > 11) return { spent, exp: spent };
+  const days = Math.max(1, dayDiff(P[k0].start, td) + 1), remDays = Math.max(0, dayDiff(td, P[11].end)), perDay = Math.max(0, spent) / days;
+  const sh = (d, n) => { const x = new Date(d); x.setFullYear(x.getFullYear() - n); return iso(x); };
+  const H = []; for (let n = 1; n <= 3; n++) { const full = histSpend(id, b.name, m.y - n, sh(P[0].start, n), sh(P[11].end, n)); if (full == null) continue;
+    H.push({ rest: Math.max(0, histSpend(id, b.name, m.y - n, sh(D(td.getFullYear(), td.getMonth(), td.getDate() + 1), n), sh(P[11].end, n)) || 0), w: n === 1 ? 3 : n === 2 ? 1.5 : 1 }); }
+  const histRem = H.length ? sum(H.map(h => h.w * h.rest)) / sum(H.map(h => h.w)) : 0, wH = H.length ? 0.6 : 0;
+  return { spent, exp: r2(spent + wH * histRem + (1 - wH) * perDay * remDays) };
+}
+function nyRows() {
+  const m = model(), st = ui.ny;
+  if (!st.rows) st.rows = [...S.dyme.map(d => ({ id: d.id, kind: 'dyme', name: d.name, bud: r2(sum(d.doel)), grens: r2(sum(d.grens)), ...budExpect(m, 'dyme', d.id, d) })),
+    ...vrijPots().map(p => ({ id: p.id, kind: 'pot', name: p.name, bud: +p.doel || 0, grens: +p.grens || +p.doel || 0, ...budExpect(m, 'pot', p.id, p) }))];
+  return [...st.rows, ...st.add];
+}
+const nyBase = r => r.isNew ? r.base : ui.ny.base === 'act' ? r.exp : r.bud;
+const nyNew = r => Math.round(nyBase(r) * (1 + (ui.ny.pct[r.id] || 0) / 100));
+const nyLim = r => { if (ui.ny.lim === 'same') return nyNew(r); const v = ui.ny.limv[r.id]; return v != null ? v : Math.round(nyNew(r) * (r.bud > 0 && r.grens > r.bud ? r.grens / r.bud : 1)); };
+function nyRowHtml(r) {
+  const p = ui.ny.pct[r.id] || 0;
+  return `<div class="ny-row" id="ny-${r.id}"><div class="ny-l"><b translate="no">${esc(r.name)}</b>${r.kind === 'dyme' ? `<span class="tag">${T('maand')}</span>` : ''}
+    <small>${r.isNew ? T('nieuw') : `${T('budget')} ${eur(r.bud)} · ${m_exp(r)}`}</small></div>
+    <div class="ny-r"><div class="ny-ctl"><button data-act="ny-pct" data-id="${r.id}" data-d="-1">−</button><span class="${p > 0 ? 'neg' : p < 0 ? 'pos' : ''}">${p > 0 ? '+' : ''}${p}%</span><button data-act="ny-pct" data-id="${r.id}" data-d="1">+</button></div><b class="ny-v">${eur(nyNew(r))}</b></div></div>`;
+}
+const m_exp = r => `${T('verwacht')} ${eur(r.exp)}`;
+function sheetNewYear(step = 1) {
+  const y = S.settings.year, ny = y + 1, st = ui.ny, R = nyRows();
+  const tot = sum(R.map(nyNew)), totB = sum(R.map(nyBase));
+  if (step === 1) openSheet(T('Budgetten {} maken').replace('{}', ny), `
+    <p class="hint">${T('Je budgetten van {y} met wat je dit jaar naar verwachting uitgeeft. Kies de basis en stuur per budget bij met − en +.').replace('{y}', y)}</p>
+    <div class="seg"><button data-act="ny-base" data-v="act" class="${st.base === 'act' ? 'on' : ''}">${T('Verwacht {}').replace('{}', y)}</button><button data-act="ny-base" data-v="bud" class="${st.base === 'bud' ? 'on' : ''}">${T('Budgetten {}').replace('{}', y)}</button></div>
+    <div class="card tight" id="ny-list">${R.map(nyRowHtml).join('')}</div>
+    <div class="card tight"><div class="kv total"><span>${T('Totaal {}').replace('{}', ny)}</span><b id="ny-tot">${eur(tot)}</b></div><div class="kv sub-kv"><span>${T('basis')}</span><span id="ny-totb">${eur(totB)}</span></div></div>
+    <div class="card tight"><div class="fld-row"><label class="fld"><span>${T('Nieuw budget')}</span><input id="ny-an" placeholder="${T('Naam')}"></label><label class="fld" style="flex:0 0 110px"><span>${T('Per jaar')}</span><input id="ny-aa" inputmode="decimal" placeholder="€ 0"></label></div>
+      <div class="seg seg-sm"><button data-act="ny-akind" data-v="dyme" class="${st.akind === 'dyme' ? 'on' : ''}">${T('Maandbudget')}</button><button data-act="ny-akind" data-v="pot" class="${st.akind === 'pot' ? 'on' : ''}">${T('Jaarbudget')}</button></div>
+      <button class="btn" data-act="ny-add">+ ${T('Budget toevoegen')}</button></div>
+    <button class="btn primary" data-act="ny-step" data-s="2">${T('Volgende: limieten')}</button>`, { kind: 'ny1' });
+  else openSheet(T('Limieten {}').replace('{}', ny), `
+    <p class="hint">${T('De limiet is het bedrag waarboven een budget rood wordt.')}</p>
+    <div class="seg"><button data-act="ny-lim" data-v="same" class="${st.lim === 'same' ? 'on' : ''}">${T('Gelijk aan budget')}</button><button data-act="ny-lim" data-v="own" class="${st.lim === 'own' ? 'on' : ''}">${T('Zelf instellen')}</button></div>
+    <div class="card tight">${R.map(r => `<div class="ny-row"><div class="ny-l"><b translate="no">${esc(r.name)}</b><small>${T('budget')} ${eur(nyNew(r))}</small></div>
+      ${st.lim === 'same' ? `<b class="ny-v">${eur(nyLim(r))}</b>` : `<input class="ny-li" data-id="${r.id}" inputmode="decimal" value="${nyLim(r)}">`}</div>`).join('')}</div>
+    <button class="btn primary" data-act="ny-save">${T('Budgetten {} opslaan').replace('{}', ny)}</button>
+    <button class="btn" data-act="ny-step" data-s="1">${T('Terug')}</button>`, { kind: 'ny2' });
+}
+function nyApply() {
+  const y = S.settings.year, ny = y + 1, R = nyRows(), nm = x => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  S.budgets = S.budgets || {};
+  const tb = S.budgets[ny] || (S.budgets[ny] = { ...clone({ lines: S.lines, dyme: S.dyme, pots: S.pots }), extraInc: [], extraUit: [] });
+  for (const r of R) {
+    const v = nyNew(r), g = Math.max(v, nyLim(r));
+    if (r.kind === 'dyme') {
+      const src = S.dyme.find(x => x.id === r.id); let d = tb.dyme.find(x => x.id === r.id) || tb.dyme.find(x => nm(x.name) === nm(r.name));
+      if (!d) { d = src ? clone(src) : { id: uid(), name: r.name, cats: [] }; tb.dyme.push(d); }
+      const pat = src && sum(src.doel) > 0 ? src.doel.map(x => (+x || 0) / sum(src.doel)) : Array(12).fill(1 / 12);   // je eigen verdeling over de maanden blijft
+      d.doel = pat.map(x => r2(v * x)); d.grens = pat.map(x => r2(g * x));
+    } else {
+      const src = S.pots.find(x => x.id === r.id); let p = tb.pots.find(x => x.id === r.id) || tb.pots.find(x => nm(x.name) === nm(r.name));
+      if (!p) { p = src ? clone(src) : { id: uid(), name: r.name, acct: 'lopend', vrij: true }; tb.pots.push(p); }
+      p.doel = v; p.grens = g;
+    }
+  }
+  switchYear(ny);
 }
 function sheetBudgetDetail(kind, id, k = null) {
   const m = model(), P = m.P, y = m.y;
@@ -4083,6 +4152,17 @@ const ACT = {
   'edit-koop': el => sheetKoop(el.dataset.id),
   'koop-mode': el => { ui.koopSell = el.dataset.v === '1'; const keep = { a: val('#k-asset'), v: val('#k-amt'), d: val('#k-date'), n: val('#k-note') }; sheetKoop(ui.koopId, true);
     $('#k-asset').value = keep.a; $('#k-amt').value = keep.v; $('#k-date').value = keep.d; $('#k-note').value = keep.n; },
+  'ny-open': () => { ui.ny = { base: 'act', pct: {}, add: [], akind: 'dyme', lim: 'same', limv: {} }; sheetNewYear(1); },
+  'ny-base': el => { ui.ny.base = el.dataset.v; sheetNewYear(1); },
+  'ny-akind': el => { ui.ny.akind = el.dataset.v; $$('[data-act=ny-akind]').forEach(b => b.classList.toggle('on', b === el)); },
+  'ny-pct': el => { const id = el.dataset.id; ui.ny.pct[id] = (ui.ny.pct[id] || 0) + (+el.dataset.d); const r = nyRows().find(x => x.id === id), row = $('#ny-' + id);
+    if (r && row) { row.outerHTML = nyRowHtml(r); trDom($('#ny-list')); } const R = nyRows(); $('#ny-tot').textContent = eur(sum(R.map(nyNew))); },
+  'ny-add': () => { const n = val('#ny-an').trim(), a = parseNum(val('#ny-aa')); if (!n) return toast('Vul een naam in'); if (!(a > 0)) return toast('Vul een bedrag in');
+    ui.ny.add.push({ id: 'n' + uid(), kind: ui.ny.akind, name: n, base: a, bud: a, grens: a, exp: a, isNew: true }); sheetNewYear(1); },
+  'ny-step': el => sheetNewYear(+el.dataset.s),
+  'ny-lim': el => { ui.ny.lim = el.dataset.v; sheetNewYear(2); },
+  'ny-save': () => { if (ui.ny.lim === 'own') for (const i of $$('.ny-li')) { const v = parseNum(i.value); if (v >= 0) ui.ny.limv[i.dataset.id] = Math.round(v); }
+    const ny = S.settings.year + 1; nyApply(); save(); closeSheet(); render(); toast(T('Budgetten {} staan klaar').replace('{}', ny)); },
   'year-step': el => { const ny = S.settings.year + (+el.dataset.d); if (ny < 2000 || ny > 2100) return; switchYear(ny); save(); render(); },
   'budget-detail': el => sheetBudgetDetail(el.dataset.kind, el.dataset.id, null),
   'edit-saldo': el => sheetSaldo(el.dataset.id),

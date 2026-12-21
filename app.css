@@ -789,3 +789,9 @@ html.wiz-boot .splash .seg:not(.bg){stroke:#5BC08F!important;animation-name:seg-
 .scale-btn i{display:block;height:2.5px;border-radius:2px;background:var(--ink);width:16px;transition:width .22s ease}
 .scale-btn i:nth-child(2){width:9px}
 .scale-btn.on i:nth-child(2){width:16px}
+.ny-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}.ny-row:last-child{border-bottom:0}
+.ny-l{display:flex;flex-direction:column;min-width:0}.ny-l b{font-weight:600}.ny-l .tag{align-self:flex-start;margin:2px 0}.ny-l small{color:var(--muted);font-size:12px}
+.ny-r{display:flex;flex-direction:column;align-items:flex-end;gap:4px}.ny-v{font-size:17px}
+.ny-ctl{display:flex;align-items:center;gap:6px}.ny-ctl button{width:30px;height:30px;border-radius:50%;background:var(--track);font-size:18px;color:var(--ink);line-height:1}
+.ny-ctl span{min-width:38px;text-align:center;font-size:13px;font-weight:600;color:var(--muted)}
+.ny-li{width:110px;text-align:right;border:0;border-radius:10px;background:var(--track);color:var(--ink);padding:9px 10px;font:inherit;font-size:16px;font-weight:600}
