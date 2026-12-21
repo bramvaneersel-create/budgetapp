@@ -5184,6 +5184,16 @@ try {
     for (const a of S.assets || []) if (a.start[y] === 0 && Object.keys(a.start).some(k => +k < y)) delete a.start[y]; }
   syncAutoStart(); localStorage.setItem(KEY, JSON.stringify(S));
 } catch (e) {}
+// eenmalig herstel: Kleding-transacties van 2026 die per ongeluk van hun budget zijn gehaald, terug naar Kleding (op id, anders op een hash van datum|bedrag|naam)
+(() => { if (S.fixKl1) return; const K = [["r7wtnoioqnn", "1b9c221c"], ["roqtxvxmjke", "7f1a51e1"], ["wpvbdds7zez", "5d0e4320"], ["377z04jy8t7", "abd80151"], ["6b07zsxn8t5", "855435b1"], ["clipi39ot7h", "449395ad"], ["fvjeqijrnkb", "536e9274"], ["0tvtecl3nke", "8cd87a13"], ["2c0binyh3re", "e93ec277"], ["gkkbuwldt10", "46bed5fc"], ["l8dybivuou3", "b87bd637"], ["he2x3mfnou0", "fc4ff26f"], ["5lokl6vmou1", "c3aff87"], ["sbugg8e9otx", "a06fbd8d"], ["ryks7bf0otw", "89d86700"], ["u1fy12bbou5", "71ba4d18"], ["cf129y8eufl", "2d4984bf"], ["9jo92h06u24", "c9f519b8"], ["6ni56h9ohwg", "5142ccab"], ["3wijs2jzhwf", "1b434e6f"], ["lnzi522s1s1", "d68f2f21"], ["bh0oa1ye1s0", "6c517c51"], ["r61u1w7xme", "41f7d340"]];
+  const nm = x => String(x || '').toLowerCase(), y = 2026, bd = +S.settings.year === y ? { dyme: S.dyme, pots: S.pots } : (S.budgets || {})[y];
+  const d = bd && (bd.dyme || []).find(x => nm(x.name).startsWith('kleding')), p = !d && bd && (bd.pots || []).find(x => nm(x.name).startsWith('kleding'));
+  if (!d && !p) return; const to = d ? d.id : 'pot:' + p.id;
+  const hs = s => { let x = 5381; for (const c of s) x = ((x * 33) ^ c.charCodeAt(0)) >>> 0; return x.toString(16); };
+  const ids = new Set(K.map(k => k[0])), hh = new Set(K.map(k => k[1])); let n = 0;
+  for (const t of S.tx) { if (!(ids.has(t.id) || hh.has(hs(`${t.date}|${t.amt}|${t.desc || ''}`)))) continue; if (txTarget(t) === to || t.bud === '__deel' || isDeelTg(t.bud)) continue;
+    t.bud = to; delete t.vv; delete t.ovr; txMove(t); n++; }
+  S.fixKl1 = 1; save(); if (n) setTimeout(() => toast(`${n} Kleding-transacties teruggezet`), 1200); })();
 // herstelde eigen delen (v137–139): id en budget terughalen via een eerder gekoppelde terugbetaling, anders via gelijke transacties
 (() => { const F = S.tx.filter(t => t.fixDeel); if (!F.length) return; const ids = new Set(S.tx.map(t => t.id));
   for (const own of F) { const d = S.tx.find(x => x.gid === own.gid && x.bud === '__deel');
