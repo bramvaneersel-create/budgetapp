@@ -817,3 +817,7 @@ html.wiz-boot .splash .seg:not(.bg){stroke:#5BC08F!important;animation-name:seg-
 .nyl-head{display:flex;align-items:center;justify-content:space-between;padding:12px 0 4px}
 .lim-mode{width:32px;height:32px;border-radius:50%;background:var(--track);color:var(--ink);font-weight:700;font-size:15px}
 .ny-r .muted{color:var(--muted);font-weight:500;font-size:14px}
+.intro{font-size:14px;color:var(--muted);line-height:1.45;margin:0 4px 12px}
+.ny-foot .btn+.btn{margin-top:8px}
+.ny-done{display:flex;align-items:center;justify-content:space-between;margin-top:14px;padding:4px 2px}
+.ny-done span{color:var(--ok);font-weight:600;font-size:15px}.ny-done .link{color:var(--muted);font-size:14px;font-weight:500}
