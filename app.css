@@ -795,3 +795,15 @@ html.wiz-boot .splash .seg:not(.bg){stroke:#5BC08F!important;animation-name:seg-
 .ny-ctl{display:flex;align-items:center;gap:6px}.ny-ctl button{width:30px;height:30px;border-radius:50%;background:var(--track);font-size:18px;color:var(--ink);line-height:1}
 .ny-ctl span{min-width:38px;text-align:center;font-size:13px;font-weight:600;color:var(--muted)}
 .ny-li{width:110px;text-align:right;border:0;border-radius:10px;background:var(--track);color:var(--ink);padding:9px 10px;font:inherit;font-size:16px;font-weight:600}
+.mbars{width:100%;height:160px;display:block;overflow:visible}
+.mbars text{font-size:10px;fill:var(--muted)}
+.mbars .mb-ok{fill:var(--ok)}.mbars .mb-warn{fill:var(--warn)}.mbars .mb-over{fill:var(--over)}
+.mbars .mb-doel{stroke:var(--ink);stroke-width:1.5;opacity:.55}
+.mbars .mb-trend{fill:none;stroke:var(--sav);stroke-width:2;stroke-dasharray:4 3;stroke-linecap:round;stroke-linejoin:round}
+.mbars .fut text{opacity:.5}
+.legend .l-trend{display:inline-block;width:14px;height:0;border-top:2px dashed var(--sav);vertical-align:middle;margin-right:5px}
+.pop-ov{position:fixed;inset:0;z-index:45;background:rgba(0,0,0,.3);display:flex;align-items:flex-end;animation:fade .15s}
+.pop-card{width:100%;background:var(--bg);border-radius:22px 22px 0 0;padding:20px 16px calc(16px + env(safe-area-inset-bottom));animation:popup .25s cubic-bezier(.2,.8,.2,1)}
+.pop-t{font-size:18px;font-weight:700;margin-bottom:10px}
+@keyframes popup{from{transform:translateY(100%)}to{transform:none}}
+.ny-sum .row b{font-size:20px}#ny-diff{margin-top:4px;font-size:14px;font-weight:600}
