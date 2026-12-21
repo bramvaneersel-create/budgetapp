@@ -915,6 +915,25 @@ function resHtml() {
 }
 /* Budget verwijderd → de transacties van dit jaar die erop stonden gaan terug naar het importscherm (Controleren),
    zodat je ze opnieuw kunt indelen. Losse uitgaven (met de hand) gaan naar Overig. Regels naar dit budget vervallen. */
+// welke jaren hebben (nog) een budget met dit id
+const budYears = (id, kind) => { const ys = [], has = b => b && ((kind === 'dyme' ? b.dyme : b.pots) || []).some(x => x.id === id);
+  if (has({ dyme: S.dyme, pots: S.pots })) ys.push(+S.settings.year); for (const [y, b] of Object.entries(S.budgets || {})) if (has(b)) ys.push(+y); return ys.sort(); };
+// eerst laten zien wat er verdwijnt, dan pas verwijderen
+function delAsk(kind, id) {
+  const b = kind === 'dyme' ? S.dyme.find(x => x.id === id) : S.pots.find(x => x.id === id); if (!b) return;
+  const y = S.settings.year, tg = kind === 'dyme' ? id : 'pot:' + id, yOf = t => t.ky != null ? t.ky : +t.date.slice(0, 4);
+  const mine = S.tx.filter(t => txTarget(t) === tg && yOf(t) === y), bank = mine.filter(t => t.src === 'bank'), hand = mine.length - bank.length;
+  const other = {}; for (const t of S.tx) if (txTarget(t) === tg && yOf(t) !== y) other[yOf(t)] = (other[yOf(t)] || 0) + 1;
+  const oy = budYears(id, kind).filter(x => x !== y);
+  pop(`<div class="pop-t">${T('{} verwijderen?').replace('{}', `<span translate="no">${esc(b.name)}</span>`)}</div>
+    <div class="card tight del-sum">
+      <div class="kv"><span>${T('Transacties {} terug naar importscherm').replace('{}', y)}</span><b>${bank.length}</b></div>
+      ${hand ? `<div class="kv"><span>${T('Losse mutaties {} naar Overig').replace('{}', y)}</span><b>${hand}</b></div>` : ''}
+      ${Object.keys(other).length ? Object.entries(other).map(([yy, n]) => `<div class="kv"><span>${T('Transacties {}').replace('{}', yy)}</span><b class="pos">${n} ${T('blijven')}</b></div>`).join('') : ''}
+      ${oy.length ? `<div class="kv"><span>${T('Budget in {}').replace('{}', oy.join(', '))}</span><b class="pos">${T('blijft')}</b></div>` : ''}
+    </div>
+    <button class="btn danger" data-act="del-do" data-kind="${kind}" data-id="${id}">${T('Ja, verwijderen')}</button><button class="btn" data-act="pop-close">${T('Annuleer')}</button>`);
+}
 function requeueTarget(tg) {
   const y = S.settings.year, inYear = t => (t.ky != null ? t.ky : +t.date.slice(0, 4)) === y, back = [];
   if (S.pending && S.pending.y !== y && S.pending.items.length) {   // openstaande import van een ander jaar: niet mengen
@@ -928,9 +947,12 @@ function requeueTarget(tg) {
     const { bud, gid, pi, ...rest } = t;
     back.push({ ...rest, id: uid(), target: '', how: 'onzeker', why: 'budget verwijderd', grp: 'check', done: false, pred: '' });
   }
+  const usedElsewhere = budYears(tgId(tg), String(tg).startsWith('pot:') ? 'pot' : 'dyme').length > 0;   // ander jaar heeft dit budget nog: koppelingen laten staan
+  if (!usedElsewhere) {
   for (const [k, v] of Object.entries(S.rules || {})) if (v === tg) delete S.rules[k];
   for (const [k, v] of Object.entries(S.catMap || {})) if (v === tg) delete S.catMap[k];
   for (const [k, v] of Object.entries(S.autoRules || {})) if (v.target === tg) delete S.autoRules[k];
+  }
   for (const r of Object.values(S.splitRules || {})) { for (const x of r.rows || []) if (x.target === tg) x.target = ''; if (r.rest === tg) r.rest = ''; }
   if (back.length) S.pending = { y, items: [...back, ...((S.pending && S.pending.items) || [])], dup: S.pending ? S.pending.dup || 0 : 0, skipped: S.pending ? S.pending.skipped || 0 : 0 };
   return back.length;
@@ -1940,17 +1962,19 @@ const popClose = () => { const o = $('#pop-ov'); if (o) o.remove(); };
 const nyDraftSave = () => { const d = { ...ui.ny }; delete d.rows; S.nyDraft = { ...d, y: S.settings.year }; save(); };
 function nyApply() {
   const y = S.settings.year, ny = y + 1, R = nyRows(), nm = x => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const w1 = x => String(x || '').toLowerCase().split(/[^a-zà-ÿ0-9]+/).find(w => w.length >= 4) || '';   // 'Kleding' ~ 'Kleding en accessoires'
+  const sim = (a, b) => { const A = nm(a), B = nm(b); return !!A && !!B && (A.includes(B) || B.includes(A) || (w1(a) && w1(a) === w1(b))); };
   S.budgets = S.budgets || {};
   const tb = S.budgets[ny] || (S.budgets[ny] = { ...clone({ lines: S.lines, dyme: S.dyme, pots: S.pots }), extraInc: [], extraUit: [] });
   for (const r of R) {
     const lim = nyLim(r), v = nyNew(r), g = lim > 0 ? Math.max(v, lim) : v, noLim = !(lim > 0);
     if (r.kind === 'dyme') {
-      const src = S.dyme.find(x => x.id === r.id); let d = tb.dyme.find(x => x.id === r.id) || tb.dyme.find(x => nm(x.name) === nm(r.name));
+      const src = S.dyme.find(x => x.id === r.id); let d = tb.dyme.find(x => x.id === r.id) || tb.dyme.find(x => nm(x.name) === nm(r.name)) || tb.dyme.find(x => sim(x.name, r.name));
       if (!d) { d = src ? clone(src) : { id: uid(), name: r.name, cats: [] }; tb.dyme.push(d); }
       const pat = src && sum(src.doel) > 0 ? src.doel.map(x => (+x || 0) / sum(src.doel)) : Array(12).fill(1 / 12);   // je eigen verdeling over de maanden blijft
       d.doel = pat.map(x => r2(v * x)); d.grens = pat.map(x => r2(g * x)); if (noLim) d.noLim = true; else delete d.noLim;
     } else {
-      const src = S.pots.find(x => x.id === r.id); let p = tb.pots.find(x => x.id === r.id) || tb.pots.find(x => nm(x.name) === nm(r.name));
+      const src = S.pots.find(x => x.id === r.id); let p = tb.pots.find(x => x.id === r.id) || tb.pots.find(x => nm(x.name) === nm(r.name)) || tb.pots.find(x => sim(x.name, r.name));
       if (!p) { p = src ? clone(src) : { id: uid(), name: r.name, acct: 'lopend', vrij: true }; tb.pots.push(p); }
       p.doel = v; p.grens = g; if (noLim) p.noLim = true; else delete p.noLim;
     }
@@ -2361,8 +2385,8 @@ function budConvert(id) {
   else if (p) { S.pots = S.pots.filter(x => x !== p); const f = v => Array(12).fill(r2((+v || 0) / 12));
     S.dyme.push({ id, name: p.name, doel: f(p.doel), grens: f(+p.grens || +p.doel), cats: [], ...(p.noLim ? { noLim: true } : {}) }); }
   else return false;
-  const from = d ? id : 'pot:' + id, to = d ? 'pot:' + id : id;
-  for (const t of S.tx) if (txTarget(t) === from) { t.bud = to; txMove(t); }
+  const from = d ? id : 'pot:' + id, to = d ? 'pot:' + id : id, y = +S.settings.year, yOf = t => t.ky != null ? t.ky : +t.date.slice(0, 4);
+  for (const t of S.tx) if (txTarget(t) === from && yOf(t) === y) { t.bud = to; txMove(t); }   // alleen dit jaar: andere jaren houden hun eigen budget
   for (const [c, v] of Object.entries(S.catMap)) if (v === from) S.catMap[c] = to;
   for (const [k, v] of Object.entries(S.rules || {})) if (v === from) S.rules[k] = to;
   for (const L of Object.values(S.sigRules || {})) for (const r of L) if (r.target === from) r.target = to;
@@ -4529,7 +4553,10 @@ const ACT = {
     if (d) Object.assign(d, { name, doel, grens }); else S.dyme.push({ id: uid(), name, doel, grens, cats: [] });
     save(); closeSheet(); render(); toast('Opgeslagen');
   },
-  'del-dyme': el => { const id = el.dataset.id; S.dyme = S.dyme.filter(d => d.id !== id); afterDelete(requeueTarget(id)); },
+  'del-dyme': el => delAsk('dyme', el.dataset.id),
+  'del-do': el => { const { kind, id } = el.dataset; popClose();
+    if (kind === 'dyme') { S.dyme = S.dyme.filter(d => d.id !== id); afterDelete(requeueTarget(id)); }
+    else { if (S.moves.some(m => m.pot === id && !m.txId && (m.ky != null ? m.ky : +m.date.slice(0, 4)) === S.settings.year)) return toast('Er staan nog mutaties op deze post'); S.pots = S.pots.filter(p => p.id !== id); afterDelete(requeueTarget('pot:' + id)); } },
   'edit-pot': el => sheetPot(el.dataset.id),
   'save-pot': el => {
     const name = val('#p-name').trim(); if (!name) return toast('Vul een naam in');
@@ -4539,10 +4566,7 @@ const ACT = {
     if (p) Object.assign(p, data); else S.pots.splice(S.pots.length - 1, 0, { id: uid(), ...data });
     save(); closeSheet(); render(); toast('Opgeslagen');
   },
-  'del-pot': el => {
-    const id = el.dataset.id; if (S.moves.some(m => m.pot === id && !m.txId)) return toast('Er staan nog mutaties op deze post');
-    S.pots = S.pots.filter(p => p.id !== id); afterDelete(requeueTarget('pot:' + id));
-  },
+  'del-pot': el => delAsk('pot', el.dataset.id),
   'sheet-catmap': () => sheetCatmap(),
   'save-catmap': () => { $$('[data-map]').forEach(s => { if (s.value) S.catMap[s.dataset.map] = s.value; else delete S.catMap[s.dataset.map]; }); save(); closeSheet(); render(); toast('Koppelingen opgeslagen'); },
   'pick-dyme': () => $('#file-dyme').click(),
@@ -5184,16 +5208,25 @@ try {
     for (const a of S.assets || []) if (a.start[y] === 0 && Object.keys(a.start).some(k => +k < y)) delete a.start[y]; }
   syncAutoStart(); localStorage.setItem(KEY, JSON.stringify(S));
 } catch (e) {}
-// eenmalig herstel: Kleding-transacties van 2026 die per ongeluk van hun budget zijn gehaald, terug naar Kleding (op id, anders op een hash van datum|bedrag|naam)
-(() => { if (S.fixKl1) return; const K = [["r7wtnoioqnn", "1b9c221c"], ["roqtxvxmjke", "7f1a51e1"], ["wpvbdds7zez", "5d0e4320"], ["377z04jy8t7", "abd80151"], ["6b07zsxn8t5", "855435b1"], ["clipi39ot7h", "449395ad"], ["fvjeqijrnkb", "536e9274"], ["0tvtecl3nke", "8cd87a13"], ["2c0binyh3re", "e93ec277"], ["gkkbuwldt10", "46bed5fc"], ["l8dybivuou3", "b87bd637"], ["he2x3mfnou0", "fc4ff26f"], ["5lokl6vmou1", "c3aff87"], ["sbugg8e9otx", "a06fbd8d"], ["ryks7bf0otw", "89d86700"], ["u1fy12bbou5", "71ba4d18"], ["cf129y8eufl", "2d4984bf"], ["9jo92h06u24", "c9f519b8"], ["6ni56h9ohwg", "5142ccab"], ["3wijs2jzhwf", "1b434e6f"], ["lnzi522s1s1", "d68f2f21"], ["bh0oa1ye1s0", "6c517c51"], ["r61u1w7xme", "41f7d340"]];
+// eenmalig herstel: transacties van 2026 die per ongeluk van hun budget zijn gehaald (Kleding, Cadeau's), terug naar dat budget
+// (op id, anders op een hash van datum|bedrag|naam; er staan geen omschrijvingen of bedragen in de code)
+for (const [flag, pre, K] of [['fixKl1', 'kleding', [["r7wtnoioqnn", "1b9c221c"], ["roqtxvxmjke", "7f1a51e1"], ["wpvbdds7zez", "5d0e4320"], ["377z04jy8t7", "abd80151"], ["6b07zsxn8t5", "855435b1"], ["clipi39ot7h", "449395ad"], ["fvjeqijrnkb", "536e9274"], ["0tvtecl3nke", "8cd87a13"], ["2c0binyh3re", "e93ec277"], ["gkkbuwldt10", "46bed5fc"], ["l8dybivuou3", "b87bd637"], ["he2x3mfnou0", "fc4ff26f"], ["5lokl6vmou1", "c3aff87"], ["sbugg8e9otx", "a06fbd8d"], ["ryks7bf0otw", "89d86700"], ["u1fy12bbou5", "71ba4d18"], ["cf129y8eufl", "2d4984bf"], ["9jo92h06u24", "c9f519b8"], ["6ni56h9ohwg", "5142ccab"], ["3wijs2jzhwf", "1b434e6f"], ["lnzi522s1s1", "d68f2f21"], ["bh0oa1ye1s0", "6c517c51"], ["r61u1w7xme", "41f7d340"]]], ['fixCad1', 'cadeau', [["ity1qb43qno", "b238d130"], ["3xs07imnjke", "1dc7b9c"], ["55hu9sjgjkd", "c3ad2729"], ["cwjio28cjkd", "bd9245a2"], ["ih94qycjjkd", "10052e8e"], ["ggh3unmqxim", "abc3e142"], ["qmut52l782m", "132ff6f9"], ["5q9pk53z82m", "2613c8cd"], ["7i4b88wi82l", "64ae2501"], ["mca4m9rf82k", "efe92377"], ["1cmcwvlx82k", "bdf0ad5a"], ["rm754qc482k", "554f6ade"], ["15hl079l82k", "7c40c0eb"], ["w49i8n4s82j", "fe1596fb"], ["zf54a1ets7w", "ba3314ef"], ["h9plz0hos7v", "8e4eeed6"], ["yp87c8pcs7v", "91ae777c"], ["hjiuycdhs7v", "ea412144"], ["gcrager4s7u", "af4803be"], ["npf6qubes7t", "c9cc611c"], ["9dtbbel2s7t", "158f76bf"], ["quxpj1vgs7s", "edd52e2"], ["g4273yf2zf2", "a3e073d8"], ["t4egzfhnzf2", "9b3a4d89"], ["er1li50wzf1", "f8001b61"], ["bbik8e8fzf1", "b28776d"], ["ef45fneszey", "bd98ce06"], ["k5iqp4x78tg", "4faa7cb8"], ["qup6wxnh8te", "96c8b122"], ["9xy8uf7b8te", "1d4ed6d9"], ["tkyz8gdj8tc", "52f34aa4"], ["s2kj9fr18tc", "369511c3"], ["pxdqwcki8t0", "9946cdd5"], ["8jkh2m2rt7n", "fa78e328"], ["t7r8xoq9t7n", "70503ee9"], ["076wcyiot7n", "d9797732"], ["7ay46ol9t7m", "9c281185"], ["aeukezobt7m", "17c4ee80"], ["r6f6wj7ot14", "7f1fac4e"], ["bkfwaizut10", "e47d156a"], ["ly6glrt0t0s", "56862d80"], ["7vsg5hset0z", "bab8906d"], ["dwvftiujou5", "b8c542bd"], ["s3ubk0ybufk", "a697f4a5"], ["jnd244b8ufb", "afafb340"], ["bwoai15hu3t", "e5cd7839"], ["qd95fh85lgk", "337b84f8"], ["vggsthiymj4", "1508b3dc"], ["4s1sgmnfmj3", "776edef7"], ["xwvhfxijmj3", "51d5930d"], ["uomyw8mofo8", "34743dc1"], ["1oiqlhp5fo8", "ec528e10"], ["cr2r6x3kfo8", "220262ee"], ["98rpalok92f", "b153dba0"]]]]) (() => { if (S[flag]) return;
   const nm = x => String(x || '').toLowerCase(), y = 2026, bd = +S.settings.year === y ? { dyme: S.dyme, pots: S.pots } : (S.budgets || {})[y];
-  const d = bd && (bd.dyme || []).find(x => nm(x.name).startsWith('kleding')), p = !d && bd && (bd.pots || []).find(x => nm(x.name).startsWith('kleding'));
+  const d = bd && (bd.dyme || []).find(x => nm(x.name).startsWith(pre)), p = !d && bd && (bd.pots || []).find(x => nm(x.name).startsWith(pre));
   if (!d && !p) return; const to = d ? d.id : 'pot:' + p.id;
   const hs = s => { let x = 5381; for (const c of s) x = ((x * 33) ^ c.charCodeAt(0)) >>> 0; return x.toString(16); };
   const ids = new Set(K.map(k => k[0])), hh = new Set(K.map(k => k[1])); let n = 0;
   for (const t of S.tx) { if (!(ids.has(t.id) || hh.has(hs(`${t.date}|${t.amt}|${t.desc || ''}`)))) continue; if (txTarget(t) === to || t.bud === '__deel' || isDeelTg(t.bud)) continue;
     t.bud = to; delete t.vv; delete t.ovr; txMove(t); n++; }
-  S.fixKl1 = 1; save(); if (n) setTimeout(() => toast(`${n} Kleding-transacties teruggezet`), 1200); })();
+  S[flag] = 1; save(); if (n) setTimeout(() => toast(`${n} ${d ? d.name : p.name}-transacties teruggezet`), 1200); })();
+// zelfherstel: staat een transactie op 'pot:X' terwijl X in dát jaar een maandbudget is (of andersom), dan hoort hij bij dat budget van dat jaar
+(() => { const yb = {}, pc = {}, PP = y => pc[y] || (pc[y] = periods(y)), get = y => yb[y] || (yb[y] = +S.settings.year === y ? { dyme: S.dyme, pots: S.pots } : (S.budgets || {})[y] || { dyme: [], pots: [] });
+  let n = 0;
+  for (const t of S.tx) { const tg = txTarget(t); if (!tg || tg.startsWith('__') || tg.startsWith('line:') || tg.startsWith('deel:') || tg.startsWith('res:')) continue;
+    const y0 = +t.date.slice(0, 4), y = t.ky != null ? t.ky : (txK(t, PP(y0 - 1), y0 - 1) === 11 ? y0 - 1 : y0), b = get(y), isPot = tg.startsWith('pot:'), id = tgId(tg);   // begin januari kan nog bij december van vorig jaar horen
+    if (isPot && !(b.pots || []).some(p => p.id === id) && (b.dyme || []).some(d => d.id === id)) { t.bud = id; txMove(t); n++; }
+    else if (!isPot && !(b.dyme || []).some(d => d.id === id) && (b.pots || []).some(p => p.id === id)) { t.bud = 'pot:' + id; txMove(t); n++; } }
+  if (n) save(); })();
 // herstelde eigen delen (v137–139): id en budget terughalen via een eerder gekoppelde terugbetaling, anders via gelijke transacties
 (() => { const F = S.tx.filter(t => t.fixDeel); if (!F.length) return; const ids = new Set(S.tx.map(t => t.id));
   for (const own of F) { const d = S.tx.find(x => x.gid === own.gid && x.bud === '__deel');
