@@ -2882,6 +2882,14 @@ async function bankApi(path, body) {
 }
 const BANK_LIST = [['ING', 'NL'], ['ASN Bank', 'NL'], ['Trade Republic', 'DE'], ['ABN AMRO', 'NL'], ['Rabobank', 'NL'], ['bunq', 'NL'], ['SNS', 'NL'], ['Revolut', 'LT']];
 let BK = { accounts: null, err: '' };
+// alleen de banken van jouw eigen rekeningen in de app (betaalrekening, hoofdrekening, andere rekeningen)
+function myBanks() {
+  const fw = x => normTxt(x).split(' ')[0], out = [], seen = new Set();
+  for (const nm of [S.settings.dailyBank, mainAcc(), ...extAccs().map(a => a.name), ...(BK.accounts || []).map(a => a.bank)]) { if (!nm) continue;
+    const hit = BANK_LIST.find(([n]) => fw(n) === fw(nm) || normTxt(nm).includes(normTxt(n)));
+    if (hit && !seen.has(hit[0])) { seen.add(hit[0]); out.push(hit); } }
+  return out;
+}
 async function sheetBank(reload) {
   const c = bankCfg(), map = S.settings.bankMap || {};
   if (c.url && (reload || !BK.accounts)) { try { BK.accounts = (await bankApi('/accounts')).accounts || []; BK.err = ''; } catch (e) { BK.accounts = []; BK.err = e.message; } }
@@ -2894,7 +2902,7 @@ async function sheetBank(reload) {
   openSheet(T('Bankkoppeling'), `
     ${ok ? `<div class="bk-ok"><span class="pos">✓ ${T('Verbonden')}</span><button class="btn-link" data-act="bank-edit">${T('Wijzigen')}</button></div>` : form}
     ${BK.err ? `<p class="intro wrn">${esc(BK.err)}</p>` : ''}
-    ${ok ? `<h2>${T('Bank koppelen of vernieuwen')}</h2><div class="bk-banks">${BANK_LIST.map(([n, cc]) => { const on = BK.accounts.some(a => normTxt(a.bank).split(' ')[0] === normTxt(n).split(' ')[0]);
+    ${ok ? `<h2>${T('Bank koppelen of vernieuwen')}</h2><div class="bk-banks">${myBanks().map(([n, cc]) => { const on = BK.accounts.some(a => normTxt(a.bank).split(' ')[0] === normTxt(n).split(' ')[0]);
         return `<button class="btn${on ? ' bk-on' : ''}" data-act="bank-link" data-bank="${n}|${cc}">${on ? '✓ ' : ''}${n}</button>`; }).join('')}</div>
       <h2>${T('Rekeningen')}</h2><div class="card tight">${BK.accounts.length ? BK.accounts.map(a => {
       const r = map[a.uid] != null ? map[a.uid] : /ing/i.test(a.bank) ? 'tx' : '';
@@ -2904,10 +2912,18 @@ async function sheetBank(reload) {
 // terug van de bank (?code=…&state=jb…): sessie maken
 async function bankReturn() {
   const q = new URLSearchParams(location.search), code = q.get('code'), st = q.get('state') || '';
-  if (!code || !st.startsWith('jb')) return;
+  if (!code || !st.startsWith('jb.')) return;
   history.replaceState(null, '', location.pathname);
-  try { const r = await bankApi('/session', { code }); toast(T('{} gekoppeld').replace('{}', r.bank) + ` · ${r.accounts.length} ${T('rekening(en)')}`); BK.accounts = null; sheetBank(true); }
-  catch (e) { toast(T('Koppelen mislukt') + ': ' + e.message); }
+  // na het inloggen opent iOS dit vaak in Safari i.p.v. in de app: het servertje maakt de koppeling, de app ziet hem daarna vanzelf
+  let host = ''; try { host = atob(st.split('.')[2]); } catch (e) {}
+  const show = (ok, msg) => { const d = document.createElement('div'); d.className = 'bk-done';
+    d.innerHTML = `<div><div class="bk-big ${ok ? 'pos' : 'neg'}">${ok ? '✓' : '!'}</div><b>${esc(msg)}</b><p>${ok ? T('Ga terug naar de app op je beginscherm.') : T('Probeer het opnieuw vanuit de app.')}</p></div>`;
+    document.body.appendChild(d); };
+  if (!/^https:\/\/[a-z0-9.-]+\.workers\.dev$/.test(host)) return show(false, T('Koppelen mislukt'));
+  try { const r = await fetch(host + '/callback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, state: st }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.status);
+    BK.accounts = null; show(true, T('{} gekoppeld').replace('{}', j.bank)); }
+  catch (e) { show(false, T('Koppelen mislukt') + ': ' + e.message); }
 }
 async function bankFetch() {
   const map = S.settings.bankMap || {}; let acc;
@@ -4857,7 +4873,7 @@ document.addEventListener('change', e => {
 
 let toastT;
 function toast(msg) { const t = $('#toast'); t.textContent = T(msg); t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600); }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); if (document.querySelector('#sheet-root .sheet[data-kind="bank"]')) sheetBank(true); } });
 
 /* ───────────── Setup wizard (nieuw profiel) ─────────────
    Loopt één keer bij een nieuw profiel. Verzamelt rekeningen, inkomsten, uitgaven, beleggingen/leningen,
