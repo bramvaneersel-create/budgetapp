@@ -1,6 +1,6 @@
 {
-  "name": "Jaarbudget",
-  "short_name": "Jaarbudget",
+  "name": "Track One",
+  "short_name": "Track One",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

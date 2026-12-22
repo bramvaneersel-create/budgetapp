@@ -1365,7 +1365,7 @@ function mvListHtml(m) {
 
 function renderInstel(m) {
   const st = S.settings, P = m.P;
-  let h = header('Instellingen', 'Jaarbudget');
+  let h = header('Instellingen', 'Track One');
   { const nm = PROF.name || st.userName || '', since = st.created ? fromIso(st.created) : null;
     h += `<button class="card me-card" data-act="sheet-me"><span class="me-av">${esc((nm || '?').slice(0, 1).toUpperCase())}</span><span class="me-txt"><b translate="no">${esc(nm || T('Jouw naam'))}</b>
       ${since ? `<small>${T('Sinds')} ${MONF[since.getMonth()].toLowerCase()} ${since.getFullYear()}</small>` : ''}<small>${T('Betaalrekening')}: <span translate="no">${esc(st.dailyBank || '—')}</span></small></span><span class="chev">›</span></button>`; }
@@ -2912,13 +2912,14 @@ async function sheetBank(reload) {
 // terug van de bank (?code=…&state=jb…): sessie maken
 async function bankReturn() {
   const q = new URLSearchParams(location.search), code = q.get('code'), st = q.get('state') || '';
-  if (!code || !st.startsWith('jb.')) return;
+  if (!code || !st.startsWith('jb')) return;
   history.replaceState(null, '', location.pathname);
   // na het inloggen opent iOS dit vaak in Safari i.p.v. in de app: het servertje maakt de koppeling, de app ziet hem daarna vanzelf
   let host = ''; try { host = atob(st.split('.')[2]); } catch (e) {}
   const show = (ok, msg) => { const d = document.createElement('div'); d.className = 'bk-done';
     d.innerHTML = `<div><div class="bk-big ${ok ? 'pos' : 'neg'}">${ok ? '✓' : '!'}</div><b>${esc(msg)}</b><p>${ok ? T('Ga terug naar de app op je beginscherm.') : T('Probeer het opnieuw vanuit de app.')}</p></div>`;
     document.body.appendChild(d); };
+  if (!st.startsWith('jb.')) return show(false, T('Servertje is nog de oude versie: plak de nieuwe worker.js in Cloudflare'));
   if (!/^https:\/\/[a-z0-9.-]+\.workers\.dev$/.test(host)) return show(false, T('Koppelen mislukt'));
   try { const r = await fetch(host + '/callback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, state: st }) });
     const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.status);
