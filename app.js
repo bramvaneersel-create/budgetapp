@@ -880,6 +880,7 @@ function actionsHtml(withImport) {
     <button class="act" data-act="sheet-opname"><span class="ic">${ICON.out}</span><b>Geld reserveren<small>van een rekening, wordt gekoppeld bij import</small></b></button>
     <button class="act" data-act="sheet-uitgave"><span class="ic">${ICON.tag}</span><b>Losse mutatie<small>uitgave of inkomst, van elke rekening</small></b></button>
     ${withImport ? '' : `<button class="act wide" data-act="sheet-koop"><span class="ic">${ICON.up}</span><b>Beleggingen beheren<small>aandelen of andere beleggingen kopen of verkopen</small></b></button>`}
+    ${withImport && bankCfg().url ? `<button class="act wide" data-act="bank-fetch"><span class="ic">${ICON.imp}</span><b>${T('Ophalen bij bank')}<small>${T('transacties en saldi')}</small></b></button>` : ''}
     ${withImport ? `<button class="act wide" data-act="pick-dyme"><span class="ic">${ICON.imp}</span><b>Bankexport inlezen<small>${S.lastImport ? 'Laatst: ' + dLong(fromIso(S.lastImport)) + ' · ' + S.tx.length + ' transacties' : 'Nog niets ingelezen'}</small></b></button>` : ''}
   </div>`;
 }
@@ -1060,7 +1061,7 @@ function jaarBudgetsHtml(m, compact) {
   const so = S.settings.sort || 'groot';
   if (so === 'naam') items.sort((a, b) => a.name.localeCompare(b.name, LOC, { sensitivity: 'base' }));
   else if (so === 'groot') items.sort((a, b) => b.doel - a.doel);
-  if (!compact) h += `<div class="sort-row"><button class="scale-btn${S.settings.barScale ? ' on' : ''}" data-act="bar-scale" aria-label="${T('Op schaal')}"><i></i><i></i></button><button class="sort-btn" data-act="sheet-sort"><span>Sorteren</span><b>${(SORT_OPTS.find(x => x[0] === so) || SORT_OPTS[0])[1]}</b><i>▾</i></button></div>`;
+  if (!compact) h += `<div class="sort-row"><button class="scale-btn${S.settings.barScale ? ' on' : ''}" data-act="bar-scale" aria-label="${T('Op schaal')}"><span class="sb-ic"><i></i><i></i></span></button><button class="sort-btn" data-act="sheet-sort"><span>Sorteren</span><b>${(SORT_OPTS.find(x => x[0] === so) || SORT_OPTS[0])[1]}</b><i>▾</i></button></div>`;
   h += `<div class="card tight">` + items.map(i => i.html).join('') + `</div>`;
   // posten zonder budget (gezamenlijke rekening, investeringen, Overig) bij elkaar; tik = wat erop geboekt is
   const subs = subAccounts(m), sp = spaarPosts().filter(p => !subs.some(x => x.post === p.id)), others = sp.filter(p => p.sys !== 'kas'), kas = sp.find(p => p.sys === 'kas');
@@ -1162,8 +1163,12 @@ function renderBudget(m) {
     const st = status(m.vrijExp, m.pl.jaarDoel, m.pl.jaarGrens);
     h += `<div class="card"><div class="row"><div class="lbl">Prognose vrije ruimte ${m.y}</div><span class="chip ${st}">${STATUS_TXT[st]}</span></div>
       <div class="big" style="margin:6px 0 8px">${eur(m.vrijExp)}</div>
-      ${bar(m.vrijExp, m.pl.jaarDoel, m.pl.jaarGrens, null, st)}
-      <div class="meta" style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-top:8px"><span>doel ${eur(m.pl.jaarDoel)} · grens ${eur(m.pl.jaarGrens)}</span><span>${eurS(m.pl.jaarDoel - m.vrijExp)}</span></div></div>`;
+      ${(() => {   // gestreepte band: de bandbreedte van de prognose; breed aan het begin van het jaar, smaller naarmate het jaar vordert
+        const done = Math.max(0, Math.min(1, ((m.cur < 0 ? 0 : Math.min(m.cur, 12)) + (m.cur >= 0 && m.cur <= 11 ? m.frac : 0)) / 12)), u = 0.03 + 0.27 * (1 - done);
+        const lo = m.vrijExp * (1 - u), hi = m.vrijExp * (1 + u), mx = Math.max(m.pl.jaarGrens || m.pl.jaarDoel || 1, m.vrijExp, hi) * 1.08;
+        const band = `<div class="pbar-band" style="left:${(Math.max(0, lo) / mx * 100).toFixed(1)}%;width:${((hi - Math.max(0, lo)) / mx * 100).toFixed(1)}%"></div>`;
+        return bar(m.vrijExp, m.pl.jaarDoel, m.pl.jaarGrens, null, st, mx).replace(/^(\s*<div class="bar[^"]*"[^>]*>)/, '$1' + band);
+      })()}</div>`;
     if (m.nAvg) {
       const bud = sum(m.pl.budgetM) / 12, bdy = sum(m.pl.dd) / 12, bpot = m.pl.potDoel / 12;
       const kvA = (n, a, b) => `<div class="kv"><span>${n}</span><b class="${a > b + 0.5 ? 'neg' : ''}">${eur(a)} <small class="sub">/ ${eur(b)}</small></b></div>`;
@@ -1384,6 +1389,7 @@ function renderInstel(m) {
     <button class="list-btn" data-act="new-year"><span>Nieuw boekjaar starten</span><span class="r">${st.year + 1}</span></button></div>`;
   h += `<h2>Transacties</h2><div class="card tight">
     <button class="list-btn" data-act="pick-dyme"><span>Bankexport inlezen</span><span class="r">${S.tx.length}</span></button>
+    <button class="list-btn" data-act="sheet-bank"><span>${T('Bankkoppeling')}</span><span class="r">${bankCfg().url ? T('aan') : T('uit')}</span></button>
     ${S.pending && S.pending.items.length ? `<button class="list-btn" data-act="bank-resume"><span>Import afmaken</span><span class="r">${pendN()}</span></button>` : ''}
     <button class="list-btn" data-act="sheet-kruis"><span>Kruisposten (eigen rekeningen)</span><span class="r">${(S.kruis || []).length}</span></button>
     <button class="list-btn" data-act="sheet-rules"><span>Regels voor indelen</span><span class="r">${Object.keys(S.rules || {}).length}</span></button>
@@ -2863,6 +2869,74 @@ function classify(t, ctx) {
 }
 const isBankHdr = hdr => { const h = hdr.map(x => normTxt(x)); return (h.includes('af bij') || h.includes('debit/credit')) && h.some(x => /naam \/ omschrijving|name \/ description/.test(x)); };
 let BIMP = null;
+/* ───────────── bankkoppeling via je eigen servertje (Cloudflare Worker + Enable Banking) ─────────────
+   Adres en wachtwoord staan alleen op dit toestel (niet in de back-up). Per rekening kies je: transacties inlezen,
+   of alleen het saldo bijhouden voor een rekening in de app. Transacties lopen door dezelfde import als een CSV. */
+const BK_KEY = 'jaarbudget.bank';
+const bankCfg = () => { try { return JSON.parse(localStorage.getItem(BK_KEY) || 'null') || {}; } catch (e) { return {}; } };
+const bankCfgSet = c => { try { localStorage.setItem(BK_KEY, JSON.stringify(c)); } catch (e) {} };
+async function bankApi(path, body) {
+  const c = bankCfg(); if (!c.url || !c.token) throw new Error(T('Geen bankkoppeling ingesteld'));
+  const r = await fetch(c.url.replace(/\/+$/, '') + path, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + c.token, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || ('Fout ' + r.status)); return j;
+}
+const BANK_LIST = [['ING', 'NL'], ['ASN Bank', 'NL'], ['Trade Republic', 'DE'], ['ABN AMRO', 'NL'], ['Rabobank', 'NL'], ['bunq', 'NL'], ['SNS', 'NL'], ['Revolut', 'LT']];
+let BK = { accounts: null, err: '' };
+async function sheetBank(reload) {
+  const c = bankCfg(), map = S.settings.bankMap || {};
+  if (c.url && (reload || !BK.accounts)) { try { BK.accounts = (await bankApi('/accounts')).accounts || []; BK.err = ''; } catch (e) { BK.accounts = []; BK.err = e.message; } }
+  const roles = [['tx', T('Transacties inlezen')], ['', T('Saldo') + ' ' + mainAcc()], ...extAccs().map(a => [a.id, T('Saldo') + ' ' + a.name]), ['none', T('Niet gebruiken')]];
+  const soon = a => a.valid_until && (new Date(a.valid_until) - Date.now()) / 864e5 < 14;
+  openSheet(T('Bankkoppeling'), `
+    <div class="card tight"><label class="fld"><span>${T('Adres servertje')}</span><input id="bk-url" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://….workers.dev" value="${esc(c.url || '')}"></label>
+      <label class="fld"><span>${T('Wachtwoord')}</span><input id="bk-tok" type="password" autocomplete="off" value="${esc(c.token || '')}"></label>
+      <button class="btn" data-act="bank-save">${T('Opslaan en testen')}</button></div>
+    ${BK.err ? `<p class="hint wrn">${esc(BK.err)}</p>` : ''}
+    ${c.url && BK.accounts ? `<h2>${T('Rekeningen')}</h2><div class="card tight">${BK.accounts.length ? BK.accounts.map(a => {
+      const r = map[a.uid] != null ? map[a.uid] : /ing/i.test(a.bank) ? 'tx' : '';
+      return `<div class="bk-acc"><div><b translate="no">${esc(a.bank)}${a.name ? ' · ' + esc(a.name) : ''}</b><small translate="no">${esc(a.iban || '')}${a.valid_until ? ` · <span class="${soon(a) ? 'neg' : ''}">${T('tot')} ${dShort(new Date(a.valid_until))}</span>` : ''}</small></div>
+        <select class="bk-role" data-uid="${esc(a.uid)}">${roles.map(([v, n]) => `<option value="${v}"${r === v ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div>`; }).join('') : `<div class="empty">${T('Nog geen bank gekoppeld')}</div>`}</div>
+      <div class="card tight"><label class="fld"><span>${T('Bank koppelen of vernieuwen')}</span><select id="bk-bank">${BANK_LIST.map(([n, cc]) => `<option value="${n}|${cc}">${n}</option>`).join('')}</select></label>
+      <button class="btn primary" data-act="bank-link">${T('Inloggen bij bank')}</button></div>` : ''}`, { kind: 'bank' });
+}
+// terug van de bank (?code=…&state=jb…): sessie maken
+async function bankReturn() {
+  const q = new URLSearchParams(location.search), code = q.get('code'), st = q.get('state') || '';
+  if (!code || !st.startsWith('jb')) return;
+  history.replaceState(null, '', location.pathname);
+  try { const r = await bankApi('/session', { code }); toast(T('{} gekoppeld').replace('{}', r.bank) + ` · ${r.accounts.length} ${T('rekening(en)')}`); BK.accounts = null; }
+  catch (e) { toast(T('Koppelen mislukt') + ': ' + e.message); }
+}
+async function bankFetch() {
+  const map = S.settings.bankMap || {}; let acc;
+  try { acc = (await bankApi('/accounts')).accounts || []; } catch (e) { return toast(e.message); }
+  if (!acc.length) return toast(T('Nog geen bank gekoppeld'));
+  toast(T('Ophalen…'));
+  const role = a => map[a.uid] != null ? map[a.uid] : /ing/i.test(a.bank) ? 'tx' : '';
+  // saldi
+  let nSaldo = 0; const d = iso(today());
+  for (const a of acc) { const r = role(a); if (r === 'tx' || r === 'none') continue;
+    try { const B = (await bankApi('/balances?uid=' + encodeURIComponent(a.uid))).balances || [];
+      const b = ['ITAV', 'CLAV', 'XPCD', 'CLBD', 'ITBD'].map(t => B.find(x => x.balance_type === t)).find(Boolean) || B[0]; if (!b) continue;
+      const v = r2(parseFloat(b.balance_amount.amount));
+      if (r === '') { if (String(S.settings.year) !== d.slice(0, 4)) continue; const e = S.moves.find(x => x.kind === 'kas' && x.saldo != null && x.date === d);
+        if (e) Object.assign(e, { saldo: v }); else S.moves.push({ id: uid(), kind: 'kas', date: d, amt: 0, saldo: v, note: 'bank' }); recomputeKas(); }
+      else { const A = S.assets.find(x => x.id === r); if (!A) continue; A.vals = (A.vals || []).filter(x => x.date !== d); A.vals.push({ id: uid(), date: d, amt: v }); }
+      nSaldo++; } catch (e) { toast(a.bank + ': ' + e.message); } }
+  if (nSaldo) { save(); render(); }
+  // transacties: vanaf de dag na de laatste bankmutatie (anders begin van het jaar)
+  const last = S.tx.filter(t => t.src === 'bank').map(t => t.date).sort().pop(), from = last ? iso(D(+last.slice(0, 4), +last.slice(5, 7) - 1, +last.slice(8, 10) + 1)) : `${S.settings.year}-01-01`;
+  const rows = [['Date', 'Name / Description', 'Account', 'Counterparty', 'Code', 'Debit/credit', 'Amount (EUR)', 'Transaction type', 'Notifications']];
+  for (const a of acc) { if (role(a) !== 'tx') continue;
+    try { const L = (await bankApi(`/transactions?uid=${encodeURIComponent(a.uid)}&from=${from}`)).transactions || [];
+      for (const t of L) { if (t.status && t.status !== 'BOOK') continue;
+        const out = t.credit_debit_indicator === 'DBIT', cp = out ? t.creditor : t.debtor, cpa = out ? t.creditor_account : t.debtor_account;
+        const memo = [].concat(t.remittance_information || []).join(' ');
+        rows.push([(t.booking_date || t.value_date || t.transaction_date || '').replace(/-/g, ''), (cp && cp.name) || memo.slice(0, 60) || T('Onbekend'), a.iban || '', (cpa && cpa.iban) || '', '', out ? 'Debit' : 'Credit',
+          String(Math.abs(parseFloat(t.transaction_amount.amount))).replace('.', ','), (t.bank_transaction_code && t.bank_transaction_code.description) || '', memo]); } }
+    catch (e) { toast(a.bank + ': ' + e.message); } }
+  if (rows.length > 1) onBankRows(rows); else toast(nSaldo ? T('Saldi bijgewerkt · geen nieuwe transacties') : T('Geen nieuwe transacties'));
+}
 function onBankRows(rows) {
   const h = rows[0].map(x => normTxt(x)), col = re => h.findIndex(x => re.test(x));
   const C = { date: col(/^datum|^date/), name: col(/naam|name/), acc: col(/^rekening$|^account$/), iban: col(/tegenrekening|counterparty/), code: col(/^code$/),
@@ -4589,6 +4663,12 @@ const ACT = {
   'sheet-catmap': () => sheetCatmap(),
   'save-catmap': () => { $$('[data-map]').forEach(s => { if (s.value) S.catMap[s.dataset.map] = s.value; else delete S.catMap[s.dataset.map]; }); save(); closeSheet(); render(); toast('Koppelingen opgeslagen'); },
   'pick-dyme': () => $('#file-dyme').click(),
+  'sheet-bank': () => sheetBank(true),
+  'bank-save': async () => { bankCfgSet({ url: val('#bk-url').trim(), token: val('#bk-tok').trim() }); BK.accounts = null;
+    try { await bankApi('/ping'); toast(T('Verbinding werkt')); } catch (e) { toast(e.message); } sheetBank(true); },
+  'bank-link': async () => { const [name, country] = val('#bk-bank').split('|');
+    try { const r = await bankApi('/auth', { name, country, redirect: location.origin + location.pathname }); location.href = r.url; } catch (e) { toast(e.message); } },
+  'bank-fetch': () => bankFetch(),
   'pick-budget': () => $('#file-budget').click(),
   'pick-backup': () => $('#file-backup').click(),
   'imp-next': () => sheetDymeCats(),
@@ -4760,6 +4840,7 @@ document.addEventListener('change', e => {
   if (t.dataset.simpick) { BIMP.sim.pick[t.dataset.simpick] = t.checked; const n = Object.values(BIMP.sim.pick).filter(Boolean).length, b = $('[data-act=bank-sim-do]'); if (b) b.textContent = T(n ? `Ook doorsturen (${n})` : 'Verder'); return; }
   if (t.dataset.impsign) { IMP.sign = t.value; sheetDymeMap(); return; }
   if (t.id === 'file-dyme' && t.files[0]) { onDymeFile(t.files[0]); t.value = ''; }
+  if (t.classList && t.classList.contains('bk-role')) { (S.settings.bankMap = S.settings.bankMap || {})[t.dataset.uid] = t.value; save(); toast(T('Opgeslagen')); }
   if (t.id === 'file-budget' && t.files[0]) { onBudgetFile(t.files[0]); t.value = ''; }
   if (t.id === 'file-backup' && t.files[0]) {
     t.files[0].text().then(txt => {
@@ -5257,6 +5338,7 @@ for (const [flag, pre, K] of [['fixKl1', 'kleding', [["r7wtnoioqnn", "1b9c221c"]
     if (bud !== undefined && validTarget(bud)) own.bud = bud; delete own.fixDeel; txMove(own); deelAbsorb(own); }
   save(); })();
 ui.anim = ui.tab; render(); ui.anim = null;
+bankReturn();
 setTimeout(animBars, 50);
 if (PROF.wiz && !S.settings.wizDone) { const st = $('.splash-text'); if (st) st.textContent = ''; wizStart(); }   // na het startscherm
 // Opstartanimatie: ring loopt rond, daarna "Welcome back." en de app verschijnt. Tik om over te slaan.
