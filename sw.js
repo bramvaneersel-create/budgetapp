@@ -1,6 +1,6 @@
 /* Service worker: bewaart de app-bestanden op het toestel zodat de app volledig offline werkt.
    Er worden nooit gegevens verstuurd; alleen de eigen app-bestanden worden uit de cache geladen. */
-const VERSION = 'jaarbudget-v187';
+const VERSION = 'jaarbudget-v189';
 const FILES = ['./', './index.html', './boot.js', './i18n.js', './banks.js', './app.js', './app.css', './manifest.webmanifest', './icon-ring-180.png', './icon-ring-512.png'];
 
 self.addEventListener('install', e => {

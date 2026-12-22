@@ -2887,24 +2887,26 @@ async function sheetBank(reload) {
   if (c.url && (reload || !BK.accounts)) { try { BK.accounts = (await bankApi('/accounts')).accounts || []; BK.err = ''; } catch (e) { BK.accounts = []; BK.err = e.message; } }
   const roles = [['tx', T('Transacties inlezen')], ['', T('Saldo') + ' ' + mainAcc()], ...extAccs().map(a => [a.id, T('Saldo') + ' ' + a.name]), ['none', T('Niet gebruiken')]];
   const soon = a => a.valid_until && (new Date(a.valid_until) - Date.now()) / 864e5 < 14;
-  openSheet(T('Bankkoppeling'), `
-    <div class="card tight"><label class="fld"><span>${T('Adres servertje')}</span><input id="bk-url" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://….workers.dev" value="${esc(c.url || '')}"></label>
+  const ok = c.url && BK.accounts && !BK.err && !BK.edit;
+  const form = `<div class="card tight"><label class="fld"><span>${T('Adres servertje')}</span><input id="bk-url" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://….workers.dev" value="${esc(c.url || '')}"></label>
       <label class="fld"><span>${T('Wachtwoord')}</span><input id="bk-tok" type="password" autocomplete="off" value="${esc(c.token || '')}"></label>
-      <button class="btn" data-act="bank-save">${T('Opslaan en testen')}</button></div>
-    ${BK.err ? `<p class="hint wrn">${esc(BK.err)}</p>` : ''}
-    ${c.url && BK.accounts ? `<h2>${T('Rekeningen')}</h2><div class="card tight">${BK.accounts.length ? BK.accounts.map(a => {
+      <button class="btn" data-act="bank-save">${T('Opslaan en testen')}</button></div>`;
+  openSheet(T('Bankkoppeling'), `
+    ${ok ? `<div class="bk-ok"><span class="pos">✓ ${T('Verbonden')}</span><button class="btn-link" data-act="bank-edit">${T('Wijzigen')}</button></div>` : form}
+    ${BK.err ? `<p class="intro wrn">${esc(BK.err)}</p>` : ''}
+    ${ok ? `<h2>${T('Bank koppelen of vernieuwen')}</h2><div class="bk-banks">${BANK_LIST.map(([n, cc]) => { const on = BK.accounts.some(a => normTxt(a.bank).split(' ')[0] === normTxt(n).split(' ')[0]);
+        return `<button class="btn${on ? ' bk-on' : ''}" data-act="bank-link" data-bank="${n}|${cc}">${on ? '✓ ' : ''}${n}</button>`; }).join('')}</div>
+      <h2>${T('Rekeningen')}</h2><div class="card tight">${BK.accounts.length ? BK.accounts.map(a => {
       const r = map[a.uid] != null ? map[a.uid] : /ing/i.test(a.bank) ? 'tx' : '';
       return `<div class="bk-acc"><div><b translate="no">${esc(a.bank)}${a.name ? ' · ' + esc(a.name) : ''}</b><small translate="no">${esc(a.iban || '')}${a.valid_until ? ` · <span class="${soon(a) ? 'neg' : ''}">${T('tot')} ${dShort(new Date(a.valid_until))}</span>` : ''}</small></div>
-        <select class="bk-role" data-uid="${esc(a.uid)}">${roles.map(([v, n]) => `<option value="${v}"${r === v ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div>`; }).join('') : `<div class="empty">${T('Nog geen bank gekoppeld')}</div>`}</div>
-      <div class="card tight"><label class="fld"><span>${T('Bank koppelen of vernieuwen')}</span><select id="bk-bank">${BANK_LIST.map(([n, cc]) => `<option value="${n}|${cc}">${n}</option>`).join('')}</select></label>
-      <button class="btn primary" data-act="bank-link">${T('Inloggen bij bank')}</button></div>` : ''}`, { kind: 'bank' });
+        <select class="bk-role" data-uid="${esc(a.uid)}">${roles.map(([v, n]) => `<option value="${v}"${r === v ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div>`; }).join('') : `<div class="empty">${T('Nog geen bank gekoppeld')}</div>`}</div>` : ''}`, { kind: 'bank' });
 }
 // terug van de bank (?code=…&state=jb…): sessie maken
 async function bankReturn() {
   const q = new URLSearchParams(location.search), code = q.get('code'), st = q.get('state') || '';
   if (!code || !st.startsWith('jb')) return;
   history.replaceState(null, '', location.pathname);
-  try { const r = await bankApi('/session', { code }); toast(T('{} gekoppeld').replace('{}', r.bank) + ` · ${r.accounts.length} ${T('rekening(en)')}`); BK.accounts = null; }
+  try { const r = await bankApi('/session', { code }); toast(T('{} gekoppeld').replace('{}', r.bank) + ` · ${r.accounts.length} ${T('rekening(en)')}`); BK.accounts = null; sheetBank(true); }
   catch (e) { toast(T('Koppelen mislukt') + ': ' + e.message); }
 }
 async function bankFetch() {
@@ -4664,9 +4666,10 @@ const ACT = {
   'save-catmap': () => { $$('[data-map]').forEach(s => { if (s.value) S.catMap[s.dataset.map] = s.value; else delete S.catMap[s.dataset.map]; }); save(); closeSheet(); render(); toast('Koppelingen opgeslagen'); },
   'pick-dyme': () => $('#file-dyme').click(),
   'sheet-bank': () => sheetBank(true),
-  'bank-save': async () => { bankCfgSet({ url: val('#bk-url').trim(), token: val('#bk-tok').trim() }); BK.accounts = null;
+  'bank-save': async () => { bankCfgSet({ url: val('#bk-url').trim(), token: val('#bk-tok').trim() }); BK.accounts = null; BK.edit = false;
     try { await bankApi('/ping'); toast(T('Verbinding werkt')); } catch (e) { toast(e.message); } sheetBank(true); },
-  'bank-link': async () => { const [name, country] = val('#bk-bank').split('|');
+  'bank-edit': () => { BK.edit = true; sheetBank(); },
+  'bank-link': async el => { const [name, country] = el.dataset.bank.split('|');
     try { const r = await bankApi('/auth', { name, country, redirect: location.origin + location.pathname }); location.href = r.url; } catch (e) { toast(e.message); } },
   'bank-fetch': () => bankFetch(),
   'pick-budget': () => $('#file-budget').click(),
