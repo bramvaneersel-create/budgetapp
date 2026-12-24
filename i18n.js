@@ -193,6 +193,8 @@ window.I18N_EN = [
   ['Bekijken', 'View'],
   ['Maak eerst de import van je betaalrekening af', 'First finish importing your current account'],
   ['nieuwe transactie', 'new transaction'],
+  ['Blijft op {}', 'Stays on {}'],
+  ['Blijft op de eigen post', 'Stays on its own budget'],
   ['nog over van', 'left of'], ['verwacht op je tempo', 'expected at your pace'], ['rest van doel', 'rest of goal'], ['verwacht in december', 'expected in December'], ['Aanvullen lopende rekening', 'Top up current account'], ['verwacht tekort op je lopende rekening (maandbudgetten en uitgaven)', 'expected shortfall on your current account (monthly budgets and spending)'], ['Niets meer verwacht', 'Nothing more expected'], ['Totaal', 'Total'], ['Naar rekening', 'To account'], ['Gepland in te leggen', 'Planned to deposit'], ['per', 'as of'], ['Resultaat', 'Result'], ['Mutaties', 'Transactions'], ['Waarde ingevoerd', 'Value entered'], ['doel bereikt', 'goal reached'], ['nog', 'still'], ['Rekening openen', 'Open account'], ['Belegging openen', 'Open investment'],
   ['Spaarpot', 'Savings pot'], ['Geen spaarpot', 'No savings pot'], ['Geen (vrij te besteden)', 'None (free to spend)'], ['Spaarpot toevoegen', 'Add savings pot'], ['Op rekening', 'On account'],
   ['Laatste stand overnemen: {} ({} {})', 'Use last balance: {} ({} {})'], ['Laatste stand overnemen', 'Use last balance'], ['Het laatst ingevoerde saldo van vóór {}.', 'The last balance entered before {}.'], ['Er is nog geen saldo van vóór {} ingevoerd.', 'No balance entered before {} yet.'], ['Waarde uit hypotheek', 'Value from mortgage'],

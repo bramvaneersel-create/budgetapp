@@ -4484,7 +4484,7 @@ const ACT = {
   'koop-mode': el => { ui.koopSell = el.dataset.v === '1'; const keep = { a: val('#k-asset'), v: val('#k-amt'), d: val('#k-date'), n: val('#k-note') }; sheetKoop(ui.koopId, true);
     $('#k-asset').value = keep.a; $('#k-amt').value = keep.v; $('#k-date').value = keep.d; $('#k-note').value = keep.n; },
   'lq-vv': () => { const to = val('#lq-to'); if (to) lqApply(to, {}); },
-  'lq-ovr': () => lqApply('__uit', { ovr: 1 }),
+  'lq-ovr': () => { const it = ui.lq.shift(); toast(T('Blijft op {}').replace('{}', it.name)); limitNext(); },   // overschrijding: gewoon op de eigen post laten
   'lq-skip': () => { ui.lq.shift(); limitNext(); },
   'sheet-ovr': () => sheetOvr(),
   'sheet-overig': () => sheetOverig(),
@@ -4493,7 +4493,7 @@ const ACT = {
       <label class="fld"><span>${T('Naar budget')}</span><select id="vv-to">${opts.map(([v, n]) => `<option value="${v}">${esc(n)}</option>`).join('')}</select></label>
       <button class="btn primary" data-act="vv-do" data-kind="${kind}" data-id="${id}" data-k="${k}" data-amt="${amt}">${T('Vervangpost aanmaken')}</button>
       <button class="btn danger" data-act="vv-do" data-ovr="1" data-kind="${kind}" data-id="${id}" data-k="${k}" data-amt="${amt}">${T('Overschrijding registreren')}</button><button class="btn" data-act="pop-close">${T('Annuleer')}</button>`); },
-  'vv-do': el => { const { kind, id, k, amt } = el.dataset, ovr = !!el.dataset.ovr, to = ovr ? '__uit' : val('#vv-to'); if (!to) return;
+  'vv-do': el => { const { kind, id, k, amt } = el.dataset, ovr = !!el.dataset.ovr, to = val('#vv-to'); if (ovr) { popClose(); return toast(T('Blijft op de eigen post')); } if (!to) return;
     const done = vvMove(kind, id, k === '' ? null : +k, +amt, to, ovr ? { ovr: 1 } : {}); popClose(); save(); render(); reopenDetail(); toast(T('{} verplaatst naar {}').replace('{}', eur2(done)).replace('{}', targetName(to))); },
   'ny-open': () => { const d = S.nyDraft && S.nyDraft.y === S.settings.year ? S.nyDraft : null; ui.ny = d ? { ...d } : { base: 'act', pct: {}, add: [], akind: 'dyme', lim: 'same', limv: {} }; delete ui.ny.rows; sheetNewYear(1); },
   'pop-close': (el, e) => { if (!e || e.target === el) popClose(); },
@@ -5412,6 +5412,15 @@ ui.anim = ui.tab; render(); ui.anim = null;
   if (st.accBank == null) { st.accBank = bankOf(mainAcc()); ch = true; }
   for (const a of extAccs()) if (a.bank == null) { a.bank = bankOf(a.name); ch = true; }
   if (ch) save(); }
+// eenmalig: eerder geregistreerde overschrijdingen terug naar hun eigen post (samengevoegd met het oorspronkelijke deel)
+{ const L = S.tx.filter(t => t.ovr || (t.vv && tgId(t.bud || '') === t.vv)); for (const t of L) {   // ook een 'vervangpost' naar zijn eigen post
+    const orig = S.dyme.some(d => d.id === t.vv) || Object.values(S.budgets || {}).some(B => (B.dyme || []).some(d => d.id === t.vv)) ? t.vv : 'pot:' + t.vv;
+    const sib = t.gid && S.tx.find(x => x.gid === t.gid && x !== t && !x.ovr && !x.vv);
+    if (sib) { sib.amt = r2(sib.amt + t.amt); S.tx = S.tx.filter(x => x !== t); S.moves = S.moves.filter(m => m.txId !== t.id);
+      if (!S.tx.some(x => x.gid === sib.gid && x !== sib)) { for (const f of ['gid', 'pi', 'gt']) delete sib[f]; }
+      txMove(sib); }
+    else { t.bud = orig; delete t.vv; delete t.ovr; txMove(t); } }
+  if (L.length) save(); }
 bankReturn(); setTimeout(bankAuto, 2500);
 setTimeout(animBars, 50);
 if (PROF.wiz && !S.settings.wizDone) { const st = $('.splash-text'); if (st) st.textContent = ''; wizStart(); }   // na het startscherm
