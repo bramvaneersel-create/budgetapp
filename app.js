@@ -279,7 +279,9 @@ function payday(y, m) {
 function periods(y) {
   const P = [];
   for (let m = 0; m < 12; m++) {
-    const s = payday(y, m), e = addDays(m === 11 ? payday(y + 1, 0) : payday(y, m + 1), -1);
+    // nieuw jaar begint bij het salaris in januari (standaard) of al bij het salaris in december van het jaar ervoor
+    const pd = mm => mm < 0 ? payday(y - 1, 11) : mm > 11 ? payday(y + 1, mm - 12) : payday(y, mm), off = S.settings.yearStart === 'dec' ? -1 : 0;
+    const s = pd(m + off), e = addDays(pd(m + 1 + off), -1);
     P.push({ k: m, start: s, end: e, days: dayDiff(s, e) + 1 });
   }
   return P;
@@ -998,7 +1000,7 @@ function renderDash(m) {
       <div class="np-date">${T('Laatste maand')}</div><div class="sub">${T('tot en met')} ${dLong(end)}</div></div>
       <div class="np-days"><b>${d}</b><span>${d === 1 ? 'dag' : 'dagen'}</span></div></div>${toNext}</div>`;
   } else {
-    const nxt = m.inYear ? addDays(m.P[m.cur].end, 1) : m.cur < 0 ? m.P[0].start : payday(m.y + 1, 0), d = dayDiff(m.T, nxt);
+    const nxt = m.inYear ? addDays(m.P[m.cur].end, 1) : m.cur < 0 ? m.P[0].start : periods(m.y + 1)[0].start, d = dayDiff(m.T, nxt);
     h += `<div class="card next-period"><div><div class="lbl">${m.cur < 0 ? `Boekjaar ${m.y} begint` : 'Nieuwe periode'}</div>
       <div class="np-date">${dLong(nxt)}</div><div class="sub">${m.cur < 0 ? 'Eerste salaris' : 'Volgend salaris'}</div></div>
       <div class="np-days"><b>${d}</b><span>${d === 1 ? 'dag' : 'dagen'}</span></div></div>`;
@@ -1123,7 +1125,7 @@ function renderBudget(m) {
     const pre = m.cur < 0, startS = pre ? m.start : m.periodStart[k], opn = pre ? 0 : m.opn[k], uit = pre ? 0 : m.spaarUitg[k];
     const ruimte = m.pl.vrij[k] - m.pl.dd[k], jb = m.lopUitg[k], besch = ruimte - jb - opn;
     const perPot = S.pots.filter(x => x.acct === 'spaar' && !x.sys).map(x => [x.name, sum(S.moves.filter(mv => mv.kind === 'uitgave' && mv.pot === x.id && fromIso(mv.date) >= p.start && fromIso(mv.date) <= p.end).map(mv => mv.amt))]).filter(x => x[1]);
-    const nk = pre ? 0 : k + 1, nDate = nk < 12 ? m.P[nk].start : payday(m.y + 1, 0), dep = nk < 12 ? m.pl.sparen[nk] : m.pl.sparen[0];
+    const nk = pre ? 0 : k + 1, nDate = nk < 12 ? m.P[nk].start : periods(m.y + 1)[0].start, dep = nk < 12 ? m.pl.sparen[nk] : m.pl.sparen[0];
     const saldoNu = startS - opn - uit + (pre ? 0 : m.kas[k] || 0), naStorting = saldoNu + dep;
     // Maandbudgetten deze periode: wat er nog over is (groen) of te veel is uitgegeven (rood)
     const mb = S.dyme.map(d => { const sp = m.sp[k]?.[d.id] || 0, dl = +d.doel[k] || 0, gr = +d.grens[k] || dl; return { d, sp, dl, gr }; });
@@ -1416,6 +1418,8 @@ function renderInstel(m) {
   h += `<h2>Salaris</h2>
     <label class="fld"><span>Salaris op dag</span><input type="number" inputmode="numeric" min="1" max="28" data-set="payday" value="${st.payday}"></label>
     <p class="hint">Valt de salarisdag in het weekend of op een feestdag, dan geldt de werkdag ervoor.</p>
+    <label class="fld"><span>${T('Nieuw jaar begint')}</span><select data-set="yearStart"><option value="jan"${st.yearStart !== 'dec' ? ' selected' : ''}>${T('Bij het salaris in januari')}</option><option value="dec"${st.yearStart === 'dec' ? ' selected' : ''}>${T('Bij het salaris in december')}</option></select></label>
+    <p class="hint">${T('Krijg je eind december al het salaris voor januari, kies dan december: je nieuwe jaar begint dan op die salarisdag.')}</p>
     <div class="card tight"><div class="list-btn plain grp"><span>Salarisdagen ${m.y}</span><span class="r"></span></div>
       <div class="paydays">${P.map(p => `<span class="${p.start.getDate() !== +st.payday ? 'moved' : ''}">${dLong(p.start)}</span>`).join('')}</div></div>`;
   h += `<h2>Slimme functies</h2><div class="card tight"><button class="list-btn" data-act="sheet-smart"><span>Nieuw jaar en prognose</span><span class="r"></span></button></div>`;
@@ -5003,7 +5007,7 @@ document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.set) {
     const k = t.dataset.set; let v;
-    if (k === 'invLine') v = t.value;
+    if (k === 'invLine' || k === 'yearStart') v = t.value;
     else if (YEAR_KEYS.includes(k)) { v = parseNum(t.value); if (isNaN(v)) v = 0; }
     else { v = parseInt(t.value, 10); if (isNaN(v)) return; if (k === 'payday') v = Math.min(28, Math.max(1, v)); }
     S.settings[k] = v; save(); render(); return;
