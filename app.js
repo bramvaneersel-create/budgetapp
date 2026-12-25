@@ -1210,11 +1210,11 @@ function renderBudget(m) {
     if (wd) return `<small class="paid diff">gepland ${eur(plan)} · ${eur(wd)} weer opgenomen</small>`;
     if (a == null) return ''; const ok = Math.abs(a - plan) <= Math.max(1, plan * 0.01);
     return ok ? CHK : `<small class="paid diff">${l.type === 'inkomen' ? 'ontvangen' : 'betaald'} ${eur(a)} · gepland ${eur(plan)}</small>`; };
-  // twee maanden op rij een ander bedrag dan gepland: groen 'reload'-icoon om het plan aan te passen naar het laatste bedrag
+  // twee maanden op rij hetzelfde bedrag betaald dat afwijkt van het plan: groen 'reload'-icoon om het plan aan te passen ('Nee' = niet meer vragen voor dit bedrag)
   const near = (a, b) => Math.abs(a - b) <= Math.max(1, Math.abs(b) * 0.01);
   const drift = l => { if (l.rest || m.cur < 1 || m.cur > 11) return null; const A = LA.act[l.id] || [], ks = [m.cur, m.cur - 1, m.cur - 2].filter(k => k >= 0 && A[k] != null && A[k] !== 0).slice(0, 2);
     if (ks.length < 2 || ks[0] - ks[1] !== 1) return null; const nyL = ks[0] >= 11 ? driftNextLine(l) : null; if (ks[0] >= 11 && !nyL) return null; const [a1, a0] = [A[ks[0]], A[ks[1]]], p1 = +l.m[ks[0]] || 0, p0 = +l.m[ks[1]] || 0;
-    if (near(a1, p1) || near(a0, p0)) return null; const nxt = nyL ? +nyL.m[0] || 0 : +l.m[ks[0] + 1] || 0; if (near(nxt, a1)) return null; return { from: nxt, to: r2(a1), k: ks[0] }; };
+    if (near(a1, p1) || near(a0, p0) || !near(a1, a0)) return null; const no = (S.settings.driftNo || {})[l.id]; if (no != null && near(a1, +no)) return null; const nxt = nyL ? +nyL.m[0] || 0 : +l.m[ks[0] + 1] || 0; if (near(nxt, a1)) return null; return { from: nxt, to: r2(a1), k: ks[0] }; };
   const driftBtn = l => { const d = drift(l); return d ? `<span class="drift-btn" data-act="drift-ask" data-id="${l.id}" data-from="${d.from}" data-to="${d.to}" data-k="${d.k}" role="button" aria-label="${T('Bedrag aanpassen')}">${DRIFT_SVG}</span>` : ''; };
   const rows0 = (t, sign, f = () => true) => `<div data-reorder="lines">` + S.lines.filter(l => l.type === t && f(l)).map(l => `<button class="list-btn sub-row" data-act="line-detail" data-kind="line" data-id="${l.id}" data-k="${pm}"><span>${esc(l.name)}${l.rest ? '<span class="tag">rest</span>' : ''}${paid(l)}</span><span class="r${amtOf(l) < 0 ? ' neg' : ''}">${driftBtn(l)}${sign}${eur(amtOf(l))}</span></button>`).join('') + `</div>`;
   // posten in een groep (bijv. Netflix onder Streamingdiensten) komen onder een eigen kopje binnen hun soort
@@ -4843,7 +4843,8 @@ const ACT = {
   'drift-ask': el => { const l = S.lines.find(x => x.id === el.dataset.id); if (!l) return; const from = +el.dataset.from, to = +el.dataset.to, k = +el.dataset.k;
     pop(`<b style="display:block;font-size:17px;margin-bottom:6px" translate="no">${esc(l.name)}</b><p style="margin:0 0 14px">${T('Bedrag aanpassen van {a} naar {b}?').replace('{a}', eur2(from)).replace('{b}', eur2(to))}</p>
       <p class="sub" style="margin:-6px 0 14px">${k >= 11 ? T('Geldt voor heel {}.').replace('{}', +S.settings.year + 1) : T('Geldt vanaf {} t/m december.').replace('{}', MONF[k + 1])}</p>
-      <button class="btn primary" data-act="drift-do" data-id="${l.id}" data-to="${to}" data-k="${k}">${T('Aanpassen')}</button><button class="btn" data-act="pop-close">${T('Nee')}</button>`); },
+      <button class="btn primary" data-act="drift-do" data-id="${l.id}" data-to="${to}" data-k="${k}">${T('Aanpassen')}</button><button class="btn" data-act="drift-no" data-id="${l.id}" data-to="${to}">${T('Nee')}</button>`); },
+  'drift-no': el => { (S.settings.driftNo = S.settings.driftNo || {})[el.dataset.id] = +el.dataset.to; save(); popClose(); render(); },
   'drift-do': el => { const l = S.lines.find(x => x.id === el.dataset.id); if (!l) return; const to = +el.dataset.to, k = +el.dataset.k; if (k >= 11) { const n = driftNextLine(l); if (n) n.m = n.m.map(() => to); } else for (let i = k + 1; i < 12; i++) l.m[i] = to; save(); popClose(); render(); toast(T('Aangepast')); },
   'donut-flip': () => { ui.wealthNeg = !ui.wealthNeg; ui.wiggle = true; render(); setTimeout(() => { ui.wiggle = false; const w = $('.donut-wrap.wiggle'); if (w) w.classList.remove('wiggle'); }, 800); },
   'db-unit': () => { const i = $('#db-years'); if (!i) return; const u = i.dataset.unit || 'j';
