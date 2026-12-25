@@ -773,9 +773,9 @@ function chartDetail(m) {
   const rows = S.dyme.map(d => { const a = m.sp[k][d.id] || 0, v = kd === 'forecast' ? m.lineF[d.id].f(k) : a; return { n: d.name, v, d: +d.doel[k] || 0, g: +d.grens[k] || 0, st: status(v, +d.doel[k], +d.grens[k]) }; }).sort((a, b) => b.v - a.v);
   const tot = kd === 'current' ? m.dyAct[k] : m.dyExp[k], mx = Math.max(1, ...rows.map(r => Math.max(r.v, r.g || r.d)));
   return `<div class="chart-detail"><div class="row"><b>${MONF[k]} <span class="sub">· ${dShort(p.start)} – ${dShort(p.end)}</span></b><b>${eur(tot)}</b></div>
-    <details class="fold"><summary>${T('Per budget')}</summary>
-      <div class="mbars">${rows.map(r => `<div class="mb"><span translate="no">${esc(r.n)}</span><b class="${r.st === 'over' ? 'neg' : r.st === 'warn' ? 'wrn' : ''}">${eur(r.v)}</b>
-        <i class="mb-t"><i class="mb-f ${r.st}" style="width:${(Math.min(r.v, mx) / mx * 100).toFixed(1)}%"></i>${r.d ? `<i class="mb-d" style="left:${(r.d / mx * 100).toFixed(1)}%"></i>` : ''}</i></div>`).join('')}</div></details></div>`;
+    <div class="fold${ui.fold && ui.fold['Per budget'] ? ' open' : ''}" data-fold='Per budget'><button class="fold-h" data-act="fold">${T('Per budget')}</button><div class="fold-b">
+      <div class="bud-bars">${rows.map(r => `<div class="mb"><div class="mb-h"><span translate="no">${esc(r.n)}</span><b class="${r.st === 'over' ? 'neg' : r.st === 'warn' ? 'wrn' : ''}">${eur(r.v)}</b></div>
+        <i class="mb-t"><i class="mb-f ${r.st}" style="width:${(Math.min(r.v, mx) / mx * 100).toFixed(1)}%"></i>${r.d ? `<i class="mb-d" style="left:${(r.d / mx * 100).toFixed(1)}%"></i>` : ''}</i></div>`).join('')}</div></div></div></div>`;
 }
 
 /* Verloop-grafiek. Een reeks heeft 13 punten (begin + einde van elke periode): 'path' is werkelijk tot nu en
@@ -972,7 +972,8 @@ const pendingHtml0 = () => S.pending && S.pending.items.length && !BIMP ? `<div 
 function greet() {
   const hr = new Date().getHours(), nm = PROF.name || S.settings.userName || '';
   const g = hr < 12 ? L('Goedemorgen', 'Good morning') : hr < 18 ? L('Goedemiddag', 'Good afternoon') : L('Goedenavond', 'Good evening');
-  return `<header class="top greet"><h1>${g}${nm ? `, <span translate="no">${esc(nm)}</span>` : ''}</h1></header>` +
+  const dt = new Date().toLocaleDateString(L('nl-NL', 'en-GB'), { weekday: 'long', day: 'numeric', month: 'long' });
+  return `<header class="top greet"><div class="g-date">${dt}</div><h1>${g}${nm ? `, <span translate="no">${esc(nm)}</span>` : ''}</h1></header>` +
     (S.demo ? `<div class="banner"><span>Je bekijkt demogegevens.</span><button data-act="wipe">Wissen</button></div>` : '');
 }
 function renderDash(m) {
@@ -1151,7 +1152,7 @@ function renderBudget(m) {
       return { n: a.name, now: A.now, dep: dp }; });
     const nowTot = (main ? saldoNu : 0) + sum(xRows.map(x => x.now)), depTot = (main ? dep : 0) + sum(xRows.map(x => x.dep)), afterTot = nowTot + depTot + (main ? budSaldo - ovK : 0);
     const title = [...(main ? [mainAcc()] : []), ...X.map(a => a.name)].join(' + ');
-    h += `<div class="card"><div class="row"><div class="lbl" translate="no">${esc(title)}</div><button class="info-btn" data-act="per-opts" aria-label="${T('Rekeningen kiezen')}">i</button></div>
+    ui.accCardHtml = `<div class="card" style="margin-top:18px"><div class="row"><div class="lbl" translate="no">${esc(title)}</div><button class="info-btn" data-act="per-opts" aria-label="${T('Rekeningen kiezen')}">i</button></div>
       <div class="sub" style="margin-bottom:6px">${T('Deze periode')} · ${pre ? dShort(D(m.y, 0, 1)) : dShort(p.start)} – ${dShort(p.end)}</div>
       ${main ? `<div class="kv"><span>${T('Startsaldo')} ${X.length ? `<span translate="no">${esc(mainAcc())}</span> ` : ''}<small class="sub">${pre ? `(${dShort(D(m.y, 0, 1))}, ${T('vóór storting')})` : `(${dShort(p.start)}, ${T('na storting')})`}</small></span><b>${eur(startS)}</b></div>
       ${opn ? `<div class="kv"><span>${T('Opgenomen')}</span><b class="neg">−${eur(opn)}</b></div>` : ''}
@@ -1269,7 +1270,7 @@ function renderBudget(m) {
     <div class="card tight">${accGrp(T('Naar spaarrekening'), S.lines.filter(l => l.type === 'sparen'), pt.sparen[pm])}${accGrp(T('Beleggen'), S.lines.filter(isInv))}</div></div>
     <p class="hint">Tik op een post voor de transacties en om de bedragen aan te passen.</p>
     <button class="btn" data-act="edit-line" data-id="">Post toevoegen</button>
-    <button class="btn" data-act="month-tx" data-k="${pm}">Alle mutaties ${MONF[pm]} bekijken</button>`;
+    <button class="btn" data-act="month-tx" data-k="${pm}">Alle mutaties ${MONF[pm]} bekijken</button>${ui.accCardHtml || ''}`;
   return h;
 }
 
@@ -1423,6 +1424,7 @@ function renderInstel(m) {
   h += `<h2>${T('Profielen')}</h2><div class="card tight">${PROFILES.map(p => `<button class="list-btn" data-act="prof-open" data-id="${p.id}"><span translate="no">${esc(p.name || (p.id === 'main' ? T('Hoofdprofiel') : T('Nieuw profiel')))}${p.id === 'main' ? `<small class="paid">${T('je bestaande gegevens')}</small>` : ''}</span><span class="r">${p.id === PROF.id ? '✓' : ''}</span></button>`).join('')}
     <button class="list-btn add-row" data-act="prof-new"><span>+ ${T('Nieuw profiel')}<small class="paid">${T('start de setup wizard, je huidige profiel blijft bewaard')}</small></span><span class="r"></span></button></div>`;
   h += `<div class="card tight" style="margin-top:12px"><button class="list-btn" data-act="sheet-lang"><span>Taal kiezen</span><span class="r" translate="no">${st.lang === 'en' ? 'English' : 'Nederlands'}</span></button></div>`;
+  h += `<div class="card tight" style="margin-top:12px"><button class="list-btn" data-act="tour-start" id="tour-btn"><span>${T('Rondleiding')}<small class="paid">${T('uitleg van de app, stap voor stap')}</small></span><span class="r"></span></button></div>`;
   return h;
 }
 
@@ -1757,12 +1759,12 @@ function progCard(m) {
     <div class="row"><div class="lbl" translate="no">${one ? `${T('Prognose')} ${esc(F[0].name)} ${T('eind')} ${y}` : `${T('Prognose eind')} ${y} · ${F.length} ${T('rekeningen')}`}</div><button class="info-btn" data-act="prog-opts" aria-label="Opties">i</button></div>
     <div class="big" style="margin:6px 0 2px">${eur(tot('end'))}</div>
     <div class="sub">${main && m.band > 1 ? `${T('Waarschijnlijk tussen')} ${eur(tot('end') - m.band)} ${T('en')} ${eur(tot('end') + m.band)}` : T('Op basis van je budget')}</div>
-    <details class="fold"><summary>${T('Berekening')}</summary>
+    <div class="fold${ui.fold && ui.fold['Berekening'] ? ' open' : ''}" data-fold='Berekening'><button class="fold-h" data-act="fold">${T('Berekening')}</button><div class="fold-b">
     <div class="kv"><span>${T('Huidige stand')}</span><b>${eur(tot('now'))}</b></div>
     <div class="kv"><span>${T('Nog in te leggen')}</span><b class="pos">+${eur(tot('nogIn'))}</b></div>
     ${main ? `<div class="kv" data-act="uit-breakdown"><span>${T('Nog verwacht uit te geven')} <span class="chev" style="color:var(--faint)">›</span><small class="paid">${T('op basis van je budgetten en uitgaven dit jaar')}</small></span><b class="neg">−${eur(tot('nogUit'))}</b></div>` : ''}
     <div class="kv"><span>${F.some(f => f.beleg) ? T('Verwacht rente en rendement') : T('Verwachte rente')}</span><b>${pm2(tot('ret'))}</b></div>
-    <div class="kv total"><span>${T('Verwachte stand eind')} ${y}</span><b>${eur(tot('end'))}</b></div></details></div>`;
+    <div class="kv total"><span>${T('Verwachte stand eind')} ${y}</span><b>${eur(tot('end'))}</b></div></div></div></div>`;
 }
 function growCard(m) {
   const F = ['', ...S.assets.filter(a => m.assets.some(x => x.id === a.id && x.used)).map(a => a.id)].map(a => accForecast(m, a)).filter(Boolean);
@@ -4779,6 +4781,10 @@ const ACT = {
   'pick-dyme': () => $('#file-dyme').click(),
   'sheet-bank': () => sheetBank(true),
   'sheet-payacc': () => sheetPayAcc(),
+  'tour-start': () => tourStart(),
+  'tour-yes': () => { closeSheet(); tourStart(); },
+  'tour-no': () => { S.settings.tourDone = true; save(); closeSheet(); },
+  fold: el => { const f = el.parentElement, k = f.dataset.fold; f.classList.toggle('open'); (ui.fold = ui.fold || {})[k] = f.classList.contains('open'); },
   'dep-open': el => sheetDepInfo(el.dataset.id),
   'dep-edit': el => sheetDep(el.dataset.id),
   'dep-save': el => { const id = el.dataset.id, n = v => parseFloat(String(v).replace(/\./g, '').replace(',', '.')) || 0;
@@ -5471,6 +5477,84 @@ ui.anim = ui.tab; render(); ui.anim = null;
   if (st.accBank == null) { st.accBank = bankOf(mainAcc()); ch = true; }
   for (const a of extAccs()) if (a.bank == null) { a.bank = bankOf(a.name); ch = true; }
   if (ch) save(); }
+/* ───────────── Rondleiding: donkere waas, het besproken deel licht op, tik om door te gaan.
+   Bij 'act'-stappen moet de gebruiker zelf op het opgelichte deel tikken. ───────────── */
+const TOUR = { i: -1, el: null, busy: false };
+const tvCard = txt => [...document.querySelectorAll('#main .card, #main h2, #main .section-head')].find(c => c.textContent.includes(txt));
+const tvSel = sel => () => document.querySelector(sel);
+const TOUR_STEPS = () => [
+  { t: () => (document.querySelector('#main .np-days') || document.querySelector('#main .next-period'))?.closest('.card'), x: L('Hier zie je hoeveel dagen het nog duurt tot je volgende salaris. Je budget loopt per periode: van salaris tot salaris.', 'This shows how many days until your next salary. Your budget runs per period: from payday to payday.') },
+  { t: () => tvCard(L('Deze periode · maandbudgetten', 'This period · monthly budgets')) || tvCard('maandbudgetten'), x: L('Wat je deze periode hebt uitgegeven aan je maandbudgetten, met je doel en je grens.', 'What you spent on your monthly budgets this period, with your goal and limit.') },
+  { t: () => tvCard(L('Prognose eind', 'Forecast end')), x: L('Waar je rekeningen eind dit jaar naar verwachting staan, op basis van je budget en je uitgaven tot nu.', 'Where your accounts are expected to end this year, based on your budget and spending so far.') },
+  { t: () => tvCard(L('Uitgaven maandbudgetten per maand', 'Monthly budget spending per month')), x: L('Je uitgaven per maand. Tik op een maand voor de details per budget.', 'Your spending per month. Tap a month for details per budget.') },
+  { act: 1, t: tvSel('#tabbar [data-tab="budget"]'), x: L('Tik op Budgetten.', 'Tap Budgets.'), pre: () => { ui.budMode = 'periode'; } },
+  { t: tvSel('#main .seg'), x: L('Budgetten heeft twee weergaven: deze periode en dit jaar.', 'Budgets has two views: this period and this year.') },
+  { t: tvSel('#main .seg'), x: L('Deze periode gaat over nu: per maandbudget wat je deze maand nog kunt uitgeven. Dat begint elke periode opnieuw.', 'This period is about now: what you can still spend per monthly budget. It starts fresh every period.') },
+  { t: tvSel('#main .seg'), x: L('Dit jaar kijkt verder: jaarbudgetten zoals vakantie, en of je over het hele jaar binnen je doel blijft.', 'This year looks further: yearly budgets such as holidays, and whether you stay on target over the whole year.') },
+  { t: () => tvCard(L('Maandbudgetten ·', 'Monthly budgets ·')), x: L('Je maandbudgetten, met wat je nog per dag kunt uitgeven.', 'Your monthly budgets, with what you can still spend per day.') },
+  { t: tvSel('#main .section-head.in'), x: L('Het maandplan heeft drie soorten posten. Inkomsten: wat er binnenkomt, zoals je salaris.', 'The month plan has three kinds of items. Income: what comes in, such as your salary.') },
+  { t: tvSel('#main .section-head.out'), x: L('Uitgaven: vaste lasten, overboekingen en je budgetten.', 'Expenses: fixed costs, transfers and your budgets.') },
+  { t: tvSel('#main .section-head.sav'), x: L('Sparen en investeren: wat naar je spaarrekening en beleggingen gaat. Via het inlezen van je bank worden alle transacties automatisch aan deze posten gekoppeld.', 'Saving and investing: what goes to savings and investments. When your bank transactions come in, they are linked to these items automatically.') },
+  { act: 1, t: tvSel('#main .sub-row[data-act="line-detail"]'), x: L('Tik op een post.', 'Tap an item.') },
+  { t: tvSel('#sheet-root .sheet'), x: L('Hier pas je per maand het bedrag van deze post aan en zie je de transacties.', 'Here you change the amount per month and see the transactions.'), wait: 1 },
+  { act: 1, t: tvSel('#sheet-root .sheet-head [data-act="close-sheet"]'), x: L('Sluit dit scherm.', 'Close this screen.') },
+  { act: 1, t: tvSel('#main .seg [data-mode="jaar"]'), x: L('Tik op Dit jaar.', 'Tap This year.') },
+  { t: () => tvCard(L('Prognose vrije ruimte', 'Forecast free space')), x: L('Je vrije ruimte dit jaar: wat je naar verwachting uitgeeft buiten je vaste lasten, met de bandbreedte van de prognose.', 'Your free space this year: what you expect to spend beyond fixed costs, with the forecast range.') },
+  { t: () => tvCard(L('Jaar verstreken', 'Year elapsed')), x: L('Je jaarbudgetten, zoals vakantie en cadeaus. Het streepje laat zien hoe ver het jaar is.', 'Your yearly budgets, such as holidays and gifts. The marker shows how far the year is.') },
+  { t: () => [...document.querySelectorAll('#main h2')].find(h => /Inkomsten|Income/.test(h.textContent))?.nextElementSibling, x: L('Je inkomsten, uitgaven en sparen over het hele jaar. Met Meer inzichten zie je de details.', 'Your income, spending and savings over the year. More insights shows the details.') },
+  { t: () => document.querySelector('#main #mv-list') || document.querySelector('#main .card:last-of-type'), x: L('Onderaan alle mutaties van dit jaar, zoals stortingen en opnames.', 'At the bottom, all movements this year, such as deposits and withdrawals.') },
+  { act: 1, t: tvSel('#tabbar [data-tab="spaar"]'), x: L('Tik op Vermogen.', 'Tap Wealth.') },
+  { t: () => document.querySelector('#main .card'), x: L('Je totale vermogen: rekeningen, beleggingen en je woning.', 'Your total wealth: accounts, investments and your home.') },
+  { t: () => [...document.querySelectorAll('#main h2')].find(h => /Hypotheek|Mortgage|Deposito/.test(h.textContent))?.nextElementSibling || [...document.querySelectorAll('#main .card')].pop(), x: L('Onderaan staan je hypotheek, leningen en deposito’s.', 'At the bottom: your mortgage, loans and deposits.') },
+  { act: 1, t: tvSel('#tabbar [data-tab="instel"]'), x: L('Tik op Instellingen.', 'Tap Settings.') },
+  { t: () => document.querySelector('#main [data-act="pick-dyme"]'), x: L('Hier pas je alles nog aan. Lukt het automatisch inlezen niet, dan lees je hier je bankexport in.', 'Change anything here. If automatic import fails, read in your bank export here.') },
+  { t: tvSel('#main #tour-btn'), x: L('Hier start je deze rondleiding opnieuw.', 'Restart this tour here.') },
+  { end: 1, x: L('Klaar. Veel succes!', 'Done. Good luck!') },
+];
+function tourStart() {
+  closeSheet && closeSheet(); TOUR.steps = TOUR_STEPS(); TOUR.i = -1;
+  const t = document.querySelector('[data-tab="dash"]'); if (t) t.click();
+  if (!TOUR.el) { const el = document.createElement('div'); el.id = 'tour'; el.innerHTML = `<div class="tour-hole"></div><div class="tour-bub"><p></p></div><div class="wiz-tap tour-tap"><span>${L('Tik om door te gaan', 'Tap to continue')}</span><i></i><i></i><i></i></div>`;
+    document.body.appendChild(el); TOUR.el = el; el.addEventListener('click', tourTap, true);
+    window.addEventListener('resize', tourPlace); document.addEventListener('scroll', tourPlace, true); }
+  TOUR.el.hidden = false; setTimeout(tourNext, 250);
+  const loop = () => { if (!TOUR.el.hidden) { tourPlace(); requestAnimationFrame(loop); } }; requestAnimationFrame(loop);
+}
+function tourEnd() { if (TOUR.el) TOUR.el.hidden = true; TOUR.i = -1; S.settings.tourDone = true; save(); }
+function tourTarget() { const st = TOUR.steps[TOUR.i]; if (!st || st.end) return null; try { return st.t(); } catch (e) { return null; } }
+function tourNext() {
+  TOUR.i++; const st = TOUR.steps[TOUR.i]; if (!st) return tourEnd();
+  if (st.pre) st.pre();
+  const el = tourTarget();
+  if (!st.end && !el) return tourNext();   // onderdeel bestaat niet bij deze gebruiker: overslaan
+  TOUR.el.classList.toggle('t-act', !!st.act); TOUR.el.classList.toggle('t-end', !!st.end);
+  TOUR.el.querySelector('.tour-bub p').textContent = st.x;
+  if (el && !el.closest('#sheet-root') && !el.closest('#tabbar')) { const r = el.getBoundingClientRect(), vh = innerHeight;
+    if (r.top < 90 || r.bottom > vh - 200) el.scrollIntoView({ block: r.height > vh * .55 ? 'start' : 'center', behavior: 'smooth' }); }
+  TOUR.busy = true; tourPlace(); setTimeout(() => { TOUR.busy = false; }, 350);
+}
+function tourPlace() {
+  if (!TOUR.el || TOUR.el.hidden) return; const el = tourTarget(), hole = TOUR.el.querySelector('.tour-hole'), bub = TOUR.el.querySelector('.tour-bub');
+  if (!el) { hole.style.cssText = `left:50%;top:45%;width:0;height:0`; bub.style.cssText = `top:42%`; return; }
+  const r = el.getBoundingClientRect(), p = 6, vh = innerHeight, top = Math.max(8, r.top - p), bot = Math.min(vh - 8, r.bottom + p);
+  hole.style.cssText = `left:${r.left - p}px;top:${top}px;width:${r.width + 2 * p}px;height:${Math.max(0, bot - top)}px`;
+  const below = vh - bot > 170 || top < 170; bub.style.cssText = below ? `top:${Math.min(vh - 150, bot + 14)}px` : `bottom:${vh - top + 14}px`;
+}
+function tourTap(e) {
+  e.stopPropagation(); e.preventDefault(); if (TOUR.busy) return;
+  const st = TOUR.steps[TOUR.i]; if (!st) return tourEnd();
+  if (st.end) return tourEnd();
+  if (st.act) { const el = tourTarget(); if (!el) return tourNext(); const r = el.getBoundingClientRect();
+    if (e.clientX < r.left - 8 || e.clientX > r.right + 8 || e.clientY < r.top - 8 || e.clientY > r.bottom + 8) { TOUR.el.classList.remove('nudge'); void TOUR.el.offsetWidth; TOUR.el.classList.add('nudge'); return; }
+    TOUR.el.style.pointerEvents = 'none'; el.click(); TOUR.el.style.pointerEvents = '';
+    TOUR.busy = true; setTimeout(() => { TOUR.busy = false; tourNext(); }, 450); return; }
+  tourNext();
+}
+function tourAsk() {
+  if (S.settings.tourDone || document.getElementById('wiz') || $('#sheet-root .sheet') || ui.tab !== 'dash' || !(S.lines.length || S.dyme.length)) return;
+  openSheet(T('Rondleiding?'), `<p class="intro">${T('Wil je een korte rondleiding door de app? Je kunt hem later altijd opnieuw starten via Instellingen.')}</p>
+    <button class="btn primary" data-act="tour-yes">${T('Ja, laat zien')}</button><button class="btn" data-act="tour-no">${T('Nee, bedankt')}</button>`, { kind: 'tour' });
+}
 // eenmalig: eerder geregistreerde overschrijdingen terug naar hun eigen post (samengevoegd met het oorspronkelijke deel)
 { const L = S.tx.filter(t => t.ovr || (t.vv && tgId(t.bud || '') === t.vv)); for (const t of L) {   // ook een 'vervangpost' naar zijn eigen post
     const orig = S.dyme.some(d => d.id === t.vv) || Object.values(S.budgets || {}).some(B => (B.dyme || []).some(d => d.id === t.vv)) ? t.vv : 'pot:' + t.vv;
@@ -5480,7 +5564,7 @@ ui.anim = ui.tab; render(); ui.anim = null;
       txMove(sib); }
     else { t.bud = orig; delete t.vv; delete t.ovr; txMove(t); } }
   if (L.length) save(); }
-bankReturn(); setTimeout(bankAuto, 2500);
+bankReturn(); setTimeout(bankAuto, 2500); setTimeout(tourAsk, 2200);
 setTimeout(animBars, 50);
 if (PROF.wiz && !S.settings.wizDone) { const st = $('.splash-text'); if (st) st.textContent = ''; wizStart(); }   // na het startscherm
 // Opstartanimatie: ring loopt rond, daarna "Welcome back." en de app verschijnt. Tik om over te slaan.
