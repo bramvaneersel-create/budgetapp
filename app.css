@@ -846,3 +846,22 @@ html.wiz-boot .splash .seg:not(.bg){stroke:#5BC08F!important;animation-name:seg-
 .bk-bar small{opacity:.6;font-size:12px}
 .btn.bk-link{margin-bottom:12px}
 .bk-tick{font-size:14px;margin-left:4px}
+.top.greet{padding:28px 0 22px}
+.top.greet h1{font-size:30px;line-height:1.15}
+details.fold{margin-top:12px}
+details.fold>summary{list-style:none;cursor:pointer;font-size:14px;color:var(--faint);padding:6px 0;display:flex;align-items:center;gap:6px}
+details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary::after{content:'›';display:inline-block;transition:transform .2s}
+details.fold[open]>summary::after{transform:rotate(90deg)}
+.mbars{display:flex;flex-direction:column;gap:10px;margin-top:6px}
+.mb{display:grid;grid-template-columns:1fr auto;gap:4px 8px;font-size:14px}
+.mb span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mb .mb-t{grid-column:1/-1;position:relative;height:6px;border-radius:3px;background:var(--track,rgba(127,127,127,.15))}
+.mb .mb-f{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--ok)}
+.mb .mb-f.warn{background:var(--wrn,#D9822B)}
+.mb .mb-f.over{background:var(--over)}
+.mb .mb-d{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--fg,currentColor);opacity:.5}
+.pflow{display:block;margin:12px 0 2px;overflow:visible}
+.pflow .pf-v{font-size:11px;fill:currentColor;font-weight:600}
+.pflow .pf-l{font-size:11px;fill:var(--faint)}
+.chart-detail .meta,.card .meta{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
