@@ -931,9 +931,28 @@ html.wiz-boot .splash .seg:not(.bg){stroke:#5BC08F!important;animation-name:seg-
 .tour-tap{z-index:61}
 #tour.nudge .tour-bub{animation:tourNudge .35s}
 @keyframes tourNudge{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
-.tour-bub{position:fixed;left:24px;right:24px;display:flex;flex-direction:column;gap:10px;pointer-events:none;transition:top .6s cubic-bezier(.3,.7,.2,1),bottom .6s cubic-bezier(.3,.7,.2,1)}
+.tour-bub{position:fixed;left:24px;right:24px;top:calc(env(safe-area-inset-top) + 28px);display:flex;flex-direction:column;gap:10px;pointer-events:none;}
 .tour-line{color:#F3F0E9;font-size:22px;text-shadow:0 2px 14px rgba(0,0,0,.55)}
 .tour-line em{font-style:normal;color:#5BC08F}
 .tour-line.old{position:absolute;left:0;right:0;top:0;opacity:0!important;transform:translateY(-18px)!important;transition:opacity .5s ease,transform .6s ease}
 #tour.t-end .tour-line{font-size:30px;text-align:center}
 #tour .tour-hole{box-shadow:0 0 0 9999px rgba(8,10,9,.8)}
+#tour.t-end .tour-bub{top:40%}
+#tour.t-low .tour-bub{top:auto;bottom:calc(env(safe-area-inset-bottom) + 120px)}
+#tour.t-low .tour-line.old{top:auto;bottom:0}
+.set-key{margin-top:18px}
+.set-key+.set-key{margin-top:10px}
+.set-key .list-btn>span:first-child{font-weight:600}
+.sheet-head .sheet-back{background:none;border:0;color:var(--accent);font:inherit;font-weight:600;padding:4px 10px 4px 0;margin-right:4px}
+.sheet-head h3{flex:1;min-width:0}
+.fld.fld-more{position:relative}
+.fld.fld-more input{padding-right:40px}
+.fld-dots{position:absolute;right:8px;bottom:8px;width:32px;height:32px;border:0;border-radius:10px;background:transparent;color:var(--muted);font-size:20px;line-height:1}
+.donut-wrap[data-act]{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.donut-wrap.wiggle .donut{animation:dWiggle .7s cubic-bezier(.3,.7,.3,1)}
+@keyframes dWiggle{0%{transform:rotate(0) scale(.94)}25%{transform:rotate(-9deg) scale(1.03)}50%{transform:rotate(6deg)}72%{transform:rotate(-3deg)}88%{transform:rotate(1deg)}100%{transform:none}}
+.pn-tag{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);margin:2px 0 -4px}
+.pn-tag.neg{color:var(--over)}
+@media (prefers-reduced-motion:reduce){.donut-wrap.wiggle .donut{animation:none}}
+.drift-btn{display:inline-grid;place-items:center;width:26px;height:26px;margin-right:8px;border-radius:50%;background:var(--accent-soft);color:var(--accent);vertical-align:middle}
+.drift-btn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
