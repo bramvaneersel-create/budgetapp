@@ -772,10 +772,7 @@ function chartDetail(m) {
   if (kd === 'assumed') return `<div class="chart-detail">${head}<div class="sub">Geen transacties — aangenomen als maandbudget (${eur(m.pl.dd[k])}).</div></div>`;
   const rows = S.dyme.map(d => { const a = m.sp[k][d.id] || 0, v = kd === 'forecast' ? m.lineF[d.id].f(k) : a; return { n: d.name, v, d: +d.doel[k] || 0, g: +d.grens[k] || 0, st: status(v, +d.doel[k], +d.grens[k]) }; }).sort((a, b) => b.v - a.v);
   const tot = kd === 'current' ? m.dyAct[k] : m.dyExp[k], mx = Math.max(1, ...rows.map(r => Math.max(r.v, r.g || r.d)));
-  return `<div class="chart-detail">${head}
-    <div class="spent-line"><span class="mid money">${eur(tot)}</span><span class="sub">${kd === 'forecast' ? T('verwacht') + ' · ' : ''}${T('doel')} ${eur(m.pl.dd[k])}</span></div>
-    ${bar(tot, m.pl.dd[k], m.pl.dg[k], kd === 'current' ? m.pl.dd[k] * m.frac : null)}
-    ${kd === 'current' ? `<div class="meta" style="margin-top:6px"><span>${T('verwacht')} ${eur(m.dyExp[k])}</span><span>${T('grens')} ${eur(m.pl.dg[k])}</span></div>` : ''}
+  return `<div class="chart-detail"><div class="row"><b>${MONF[k]} <span class="sub">· ${dShort(p.start)} – ${dShort(p.end)}</span></b><b>${eur(tot)}</b></div>
     <details class="fold"><summary>${T('Per budget')}</summary>
       <div class="mbars">${rows.map(r => `<div class="mb"><span translate="no">${esc(r.n)}</span><b class="${r.st === 'over' ? 'neg' : r.st === 'warn' ? 'wrn' : ''}">${eur(r.v)}</b>
         <i class="mb-t"><i class="mb-f ${r.st}" style="width:${(Math.min(r.v, mx) / mx * 100).toFixed(1)}%"></i>${r.d ? `<i class="mb-d" style="left:${(r.d / mx * 100).toFixed(1)}%"></i>` : ''}</i></div>`).join('')}</div></details></div>`;
@@ -1760,7 +1757,6 @@ function progCard(m) {
     <div class="row"><div class="lbl" translate="no">${one ? `${T('Prognose')} ${esc(F[0].name)} ${T('eind')} ${y}` : `${T('Prognose eind')} ${y} · ${F.length} ${T('rekeningen')}`}</div><button class="info-btn" data-act="prog-opts" aria-label="Opties">i</button></div>
     <div class="big" style="margin:6px 0 2px">${eur(tot('end'))}</div>
     <div class="sub">${main && m.band > 1 ? `${T('Waarschijnlijk tussen')} ${eur(tot('end') - m.band)} ${T('en')} ${eur(tot('end') + m.band)}` : T('Op basis van je budget')}</div>
-    ${progFlow([[T('Nu'), tot('now'), 'base'], [T('Inleg'), tot('nogIn'), 'up'], ...(main ? [[T('Uitgaven'), -tot('nogUit'), 'down']] : []), [T('Rente'), tot('ret'), tot('ret') >= 0 ? 'up' : 'down'], [T('Eind'), tot('end'), 'end']])}
     <details class="fold"><summary>${T('Berekening')}</summary>
     <div class="kv"><span>${T('Huidige stand')}</span><b>${eur(tot('now'))}</b></div>
     <div class="kv"><span>${T('Nog in te leggen')}</span><b class="pos">+${eur(tot('nogIn'))}</b></div>
@@ -1768,21 +1764,6 @@ function progCard(m) {
     <div class="kv"><span>${F.some(f => f.beleg) ? T('Verwacht rente en rendement') : T('Verwachte rente')}</span><b>${pm2(tot('ret'))}</b></div>
     <div class="kv total"><span>${T('Verwachte stand eind')} ${y}</span><b>${eur(tot('end'))}</b></div></details></div>`;
 }
-// watervalgrafiek: van de huidige stand via inleg, uitgaven en rente naar de stand eind jaar
-function progFlow(steps) {
-  const W = 320, H = 120, n = steps.length, bw = W / n * .56, gap = W / n;
-  let run = 0; const bars = steps.map(([l, v, t]) => { let a, b; if (t === 'base' || t === 'end') { a = 0; b = v; run = v; } else { a = run; b = run + v; run = b; } return { l, v, t, a, b }; });
-  const lo = Math.min(0, ...bars.map(x => Math.min(x.a, x.b))), hi = Math.max(...bars.map(x => Math.max(x.a, x.b)), 1);
-  const lo2 = Math.max(lo, Math.min(...bars.filter(x => x.t !== 'base' && x.t !== 'end').map(x => Math.min(x.a, x.b)), hi) - (hi - lo) * .25);   // niet vanaf 0: verschillen blijven zichtbaar
-  const base = bars.every(x => Math.min(x.a, x.b) >= lo2) ? lo2 : lo, Y = v => 18 + (H - 36) * (1 - (v - base) / (hi - base || 1));
-  const col = { base: 'var(--faint)', end: 'var(--accent, #2E7D5B)', up: 'var(--ok)', down: 'var(--over)' };
-  return `<svg class="pflow" viewBox="0 0 ${W} ${H}" width="100%" role="img">${bars.map((x, i) => { const cx = i * gap + gap / 2, y1 = Y(Math.max(x.a, x.b)), y2 = Y(Math.min(x.a, x.b));
-    return `<rect x="${(cx - bw / 2).toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1.5, y2 - y1).toFixed(1)}" rx="3" fill="${col[x.t]}"/>
-      ${i < n - 1 ? `<line x1="${(cx + bw / 2).toFixed(1)}" x2="${(cx + gap - bw / 2).toFixed(1)}" y1="${Y(x.b).toFixed(1)}" y2="${Y(x.b).toFixed(1)}" stroke="var(--faint)" stroke-dasharray="2 2"/>` : ''}
-      <text x="${cx.toFixed(1)}" y="${(y1 - 5).toFixed(1)}" text-anchor="middle" class="pf-v">${x.t === 'base' || x.t === 'end' ? eurK(x.v) : (x.v >= 0 ? '+' : '−') + eurK(Math.abs(x.v))}</text>
-      <text x="${cx.toFixed(1)}" y="${H - 3}" text-anchor="middle" class="pf-l">${esc(x.l)}</text>`; }).join('')}</svg>`;
-}
-const eurK = v => Math.abs(v) >= 10000 ? '€' + (v / 1000).toFixed(Math.abs(v) >= 100000 ? 0 : 1).replace('.', DEC) + 'k' : eur(v);
 function growCard(m) {
   const F = ['', ...S.assets.filter(a => m.assets.some(x => x.id === a.id && x.used)).map(a => a.id)].map(a => accForecast(m, a)).filter(Boolean);
   const pct = !!ui.growPct, g = f => f.end - f.start, fmt = (v, base) => pct ? (base > 0 ? `${v >= 0 ? '+' : '−'}${Math.abs(v / base * 100).toFixed(1).replace('.', DEC)}%` : '—') : pm2(v);
