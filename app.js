@@ -5483,44 +5483,44 @@ const TOUR = { i: -1, el: null, busy: false };
 const tvCard = txt => [...document.querySelectorAll('#main .card, #main h2, #main .section-head')].find(c => c.textContent.includes(txt));
 const tvSel = sel => () => document.querySelector(sel);
 const TOUR_STEPS = () => [
-  { t: () => (document.querySelector('#main .np-days') || document.querySelector('#main .next-period'))?.closest('.card'), x: L('Hier zie je hoeveel dagen het nog duurt tot je volgende salaris. Je budget loopt per periode: van salaris tot salaris.', 'This shows how many days until your next salary. Your budget runs per period: from payday to payday.') },
-  { t: () => tvCard(L('Deze periode · maandbudgetten', 'This period · monthly budgets')) || tvCard('maandbudgetten'), x: L('Wat je deze periode hebt uitgegeven aan je maandbudgetten, met je doel en je grens.', 'What you spent on your monthly budgets this period, with your goal and limit.') },
-  { t: () => tvCard(L('Prognose eind', 'Forecast end')), x: L('Waar je rekeningen eind dit jaar naar verwachting staan, op basis van je budget en je uitgaven tot nu.', 'Where your accounts are expected to end this year, based on your budget and spending so far.') },
-  { t: () => tvCard(L('Uitgaven maandbudgetten per maand', 'Monthly budget spending per month')), x: L('Je uitgaven per maand. Tik op een maand voor de details per budget.', 'Your spending per month. Tap a month for details per budget.') },
-  { act: 1, t: tvSel('#tabbar [data-tab="budget"]'), x: L('Tik op Budgetten.', 'Tap Budgets.'), pre: () => { ui.budMode = 'periode'; } },
-  { t: tvSel('#main .seg'), x: L('Budgetten heeft twee weergaven: deze periode en dit jaar.', 'Budgets has two views: this period and this year.') },
-  { t: tvSel('#main .seg'), x: L('Deze periode gaat over nu: per maandbudget wat je deze maand nog kunt uitgeven. Dat begint elke periode opnieuw.', 'This period is about now: what you can still spend per monthly budget. It starts fresh every period.') },
-  { t: tvSel('#main .seg'), x: L('Dit jaar kijkt verder: jaarbudgetten zoals vakantie, en of je over het hele jaar binnen je doel blijft.', 'This year looks further: yearly budgets such as holidays, and whether you stay on target over the whole year.') },
-  { t: () => tvCard(L('Maandbudgetten ·', 'Monthly budgets ·')), x: L('Je maandbudgetten, met wat je nog per dag kunt uitgeven.', 'Your monthly budgets, with what you can still spend per day.') },
-  { t: tvSel('#main .section-head.in'), x: L('Het maandplan heeft drie soorten posten. Inkomsten: wat er binnenkomt, zoals je salaris.', 'The month plan has three kinds of items. Income: what comes in, such as your salary.') },
-  { t: tvSel('#main .section-head.out'), x: L('Uitgaven: vaste lasten, overboekingen en je budgetten.', 'Expenses: fixed costs, transfers and your budgets.') },
-  { t: tvSel('#main .section-head.sav'), x: L('Sparen en investeren: wat naar je spaarrekening en beleggingen gaat. Via het inlezen van je bank worden alle transacties automatisch aan deze posten gekoppeld.', 'Saving and investing: what goes to savings and investments. When your bank transactions come in, they are linked to these items automatically.') },
-  { act: 1, t: tvSel('#main .sub-row[data-act="line-detail"]'), x: L('Tik op een post.', 'Tap an item.') },
-  { t: tvSel('#sheet-root .sheet'), x: L('Hier pas je per maand het bedrag van deze post aan en zie je de transacties.', 'Here you change the amount per month and see the transactions.'), wait: 1 },
-  { act: 1, t: tvSel('#sheet-root .sheet-head [data-act="close-sheet"]'), x: L('Sluit dit scherm.', 'Close this screen.') },
-  { act: 1, t: tvSel('#main .seg [data-mode="jaar"]'), x: L('Tik op Dit jaar.', 'Tap This year.') },
-  { t: () => tvCard(L('Prognose vrije ruimte', 'Forecast free space')), x: L('Je vrije ruimte dit jaar: wat je naar verwachting uitgeeft buiten je vaste lasten, met de bandbreedte van de prognose.', 'Your free space this year: what you expect to spend beyond fixed costs, with the forecast range.') },
-  { t: () => tvCard(L('Jaar verstreken', 'Year elapsed')), x: L('Je jaarbudgetten, zoals vakantie en cadeaus. Het streepje laat zien hoe ver het jaar is.', 'Your yearly budgets, such as holidays and gifts. The marker shows how far the year is.') },
-  { t: () => [...document.querySelectorAll('#main h2')].find(h => /Inkomsten|Income/.test(h.textContent))?.nextElementSibling, x: L('Je inkomsten, uitgaven en sparen over het hele jaar. Met Meer inzichten zie je de details.', 'Your income, spending and savings over the year. More insights shows the details.') },
-  { t: () => document.querySelector('#main #mv-list') || document.querySelector('#main .card:last-of-type'), x: L('Onderaan alle mutaties van dit jaar, zoals stortingen en opnames.', 'At the bottom, all movements this year, such as deposits and withdrawals.') },
-  { act: 1, t: tvSel('#tabbar [data-tab="spaar"]'), x: L('Tik op Vermogen.', 'Tap Wealth.') },
-  { t: () => document.querySelector('#main .card'), x: L('Je totale vermogen: rekeningen, beleggingen en je woning.', 'Your total wealth: accounts, investments and your home.') },
-  { t: () => [...document.querySelectorAll('#main h2')].find(h => /Hypotheek|Mortgage|Deposito/.test(h.textContent))?.nextElementSibling || [...document.querySelectorAll('#main .card')].pop(), x: L('Onderaan staan je hypotheek, leningen en deposito’s.', 'At the bottom: your mortgage, loans and deposits.') },
-  { act: 1, t: tvSel('#tabbar [data-tab="instel"]'), x: L('Tik op Instellingen.', 'Tap Settings.') },
-  { t: () => document.querySelector('#main [data-act="pick-dyme"]'), x: L('Hier pas je alles nog aan. Lukt het automatisch inlezen niet, dan lees je hier je bankexport in.', 'Change anything here. If automatic import fails, read in your bank export here.') },
-  { t: tvSel('#main #tour-btn'), x: L('Hier start je deze rondleiding opnieuw.', 'Restart this tour here.') },
-  { end: 1, x: L('Klaar. Veel succes!', 'Done. Good luck!') },
+  { t: () => (document.querySelector('#main .np-days') || document.querySelector('#main .next-period'))?.closest('.card'), x: L('Hier zie je hoeveel *dagen* het nog duurt tot je volgende salaris. Je budget loopt per periode: van *salaris tot salaris*.', 'This shows how many *days* until your next salary. Your budget runs per period: from *payday to payday*.') },
+  { t: () => tvCard(L('Deze periode · maandbudgetten', 'This period · monthly budgets')) || tvCard('maandbudgetten'), x: L('Wat je deze periode hebt uitgegeven aan je *maandbudgetten*, met je doel en je grens.', 'What you spent on your *monthly budgets* this period, with your goal and limit.') },
+  { t: () => tvCard(L('Prognose eind', 'Forecast end')), x: L('Waar je rekeningen *eind dit jaar* naar verwachting staan, op basis van je budget en je uitgaven tot nu.', 'Where your accounts are expected to *end this year*, based on your budget and spending so far.') },
+  { t: () => tvCard(L('Uitgaven maandbudgetten per maand', 'Monthly budget spending per month')), x: L('Je uitgaven *per maand*. Tik op een maand voor de details per budget.', 'Your spending *per month*. Tap a month for details per budget.') },
+  { act: 1, t: tvSel('#tabbar [data-tab="budget"]'), x: L('Tik op *Budgetten*.', 'Tap *Budgets*.'), pre: () => { ui.budMode = 'periode'; } },
+  { t: tvSel('#main .seg'), x: L('Budgetten heeft twee weergaven: *deze periode* en *dit jaar*.', 'Budgets has two views: *this period* and *this year*.') },
+  { t: tvSel('#main .seg'), x: L('*Deze periode* gaat over nu: per maandbudget wat je deze maand nog kunt uitgeven. Dat begint elke periode opnieuw.', '*This period* is about now: what you can still spend per monthly budget. It starts fresh every period.') },
+  { t: tvSel('#main .seg'), x: L('*Dit jaar* kijkt verder: *jaarbudgetten* zoals vakantie, en of je over het hele jaar binnen je doel blijft.', '*This year* looks further: *yearly budgets* such as holidays, and whether you stay on target over the whole year.') },
+  { t: () => tvCard(L('Maandbudgetten ·', 'Monthly budgets ·')), x: L('Je *maandbudgetten*, met wat je nog *per dag* kunt uitgeven.', 'Your *monthly budgets*, with what you can still spend *per day*.') },
+  { t: tvSel('#main .section-head.in'), x: L('Het maandplan heeft drie soorten posten. *Inkomsten*: wat er binnenkomt, zoals je salaris.', 'The month plan has three kinds of items. *Income*: what comes in, such as your salary.') },
+  { t: tvSel('#main .section-head.out'), x: L('*Uitgaven*: vaste lasten, overboekingen en je budgetten.', '*Expenses*: fixed costs, transfers and your budgets.') },
+  { t: tvSel('#main .section-head.sav'), x: L('*Sparen en investeren*: wat naar je spaarrekening en beleggingen gaat. Via het inlezen van je bank worden alle transacties *automatisch* aan deze posten gekoppeld.', '*Saving and investing*: what goes to savings and investments. When your bank transactions come in, they are linked to these items *automatically*.') },
+  { act: 1, t: tvSel('#main .sub-row[data-act="line-detail"]'), x: L('Tik op een *post*.', 'Tap an *item*.') },
+  { t: tvSel('#sheet-root .sheet'), x: L('Hier pas je *per maand* het bedrag van deze post aan en zie je de transacties.', 'Here you change the amount *per month* and see the transactions.'), wait: 1 },
+  { act: 1, t: tvSel('#sheet-root .sheet-head [data-act="close-sheet"]'), x: L('*Sluit* dit scherm.', '*Close* this screen.') },
+  { act: 1, t: tvSel('#main .seg [data-mode="jaar"]'), x: L('Tik op *Dit jaar*.', 'Tap *This year*.') },
+  { t: () => tvCard(L('Prognose vrije ruimte', 'Forecast free space')), x: L('Je *vrije ruimte* dit jaar: wat je naar verwachting uitgeeft buiten je vaste lasten, met de bandbreedte van de prognose.', 'Your *free space* this year: what you expect to spend beyond fixed costs, with the forecast range.') },
+  { t: () => tvCard(L('Jaar verstreken', 'Year elapsed')), x: L('Je *jaarbudgetten*, zoals vakantie en cadeaus. Het streepje laat zien hoe ver het jaar is.', 'Your *yearly budgets*, such as holidays and gifts. The marker shows how far the year is.') },
+  { t: () => [...document.querySelectorAll('#main h2')].find(h => /Inkomsten|Income/.test(h.textContent))?.nextElementSibling, x: L('Je inkomsten, uitgaven en sparen over het hele jaar. Met *Meer inzichten* zie je de details.', 'Your income, spending and savings over the year. *More insights* shows the details.') },
+  { t: () => document.querySelector('#main #mv-list') || document.querySelector('#main .card:last-of-type'), x: L('Onderaan alle *mutaties* van dit jaar, zoals stortingen en opnames.', 'At the bottom, all *movements* this year, such as deposits and withdrawals.') },
+  { act: 1, t: tvSel('#tabbar [data-tab="spaar"]'), x: L('Tik op *Vermogen*.', 'Tap *Wealth*.') },
+  { t: () => document.querySelector('#main .card'), x: L('Je *totale vermogen*: rekeningen, beleggingen en je woning.', 'Your *total wealth*: accounts, investments and your home.') },
+  { t: () => [...document.querySelectorAll('#main h2')].find(h => /Hypotheek|Mortgage|Deposito/.test(h.textContent))?.nextElementSibling || [...document.querySelectorAll('#main .card')].pop(), x: L('Onderaan staan je *hypotheek*, *leningen* en *deposito’s*.', 'At the bottom: your *mortgage*, *loans* and *deposits*.') },
+  { act: 1, t: tvSel('#tabbar [data-tab="instel"]'), x: L('Tik op *Instellingen*.', 'Tap *Settings*.') },
+  { t: () => document.querySelector('#main [data-act="pick-dyme"]'), x: L('Hier pas je alles nog aan. Lukt het automatisch inlezen niet, dan lees je hier je *bankexport* in.', 'Change anything here. If automatic import fails, read in your *bank export* here.') },
+  { t: tvSel('#main #tour-btn'), x: L('Hier start je deze *rondleiding* opnieuw.', 'Restart this *tour* here.') },
+  { end: 1, x: L('Klaar. *Veel succes!*', 'Done. *Good luck!*') },
 ];
 function tourStart() {
   closeSheet && closeSheet(); TOUR.steps = TOUR_STEPS(); TOUR.i = -1;
   const t = document.querySelector('[data-tab="dash"]'); if (t) t.click();
-  if (!TOUR.el) { const el = document.createElement('div'); el.id = 'tour'; el.innerHTML = `<div class="tour-hole"></div><div class="tour-bub"><p></p></div><div class="wiz-tap tour-tap"><span>${L('Tik om door te gaan', 'Tap to continue')}</span><i></i><i></i><i></i></div>`;
+  if (!TOUR.el) { const el = document.createElement('div'); el.id = 'tour'; el.innerHTML = `<div class="tour-hole"></div><div class="tour-bub"></div><div class="wiz-tap tour-tap" hidden><span>${L('Tik hier', 'Tap here')}</span><i></i><i></i><i></i></div>`;
     document.body.appendChild(el); TOUR.el = el; el.addEventListener('click', tourTap, true);
     window.addEventListener('resize', tourPlace); document.addEventListener('scroll', tourPlace, true); }
   TOUR.el.hidden = false; setTimeout(tourNext, 250);
   const loop = () => { if (!TOUR.el.hidden) { tourPlace(); requestAnimationFrame(loop); } }; requestAnimationFrame(loop);
 }
-function tourEnd() { if (TOUR.el) TOUR.el.hidden = true; TOUR.i = -1; S.settings.tourDone = true; save(); }
+function tourEnd() { clearTimeout(TOUR.tapT); if (TOUR.el) { TOUR.el.hidden = true; TOUR.el.querySelector('.tour-bub').innerHTML = ''; } TOUR.i = -1; S.settings.tourDone = true; save(); }
 function tourTarget() { const st = TOUR.steps[TOUR.i]; if (!st || st.end) return null; try { return st.t(); } catch (e) { return null; } }
 function tourNext() {
   TOUR.i++; const st = TOUR.steps[TOUR.i]; if (!st) return tourEnd();
@@ -5528,7 +5528,10 @@ function tourNext() {
   const el = tourTarget();
   if (!st.end && !el) return tourNext();   // onderdeel bestaat niet bij deze gebruiker: overslaan
   TOUR.el.classList.toggle('t-act', !!st.act); TOUR.el.classList.toggle('t-end', !!st.end);
-  TOUR.el.querySelector('.tour-bub p').textContent = st.x;
+  // wizard-stijl: de vorige zin schuift omhoog en vervaagt, de nieuwe komt van onderen; kernwoorden in groen
+  const bub = TOUR.el.querySelector('.tour-bub'); [...bub.children].forEach(c => { c.classList.add('old'); setTimeout(() => c.remove(), 650); });
+  const ln = document.createElement('p'); ln.className = 'wiz-line tour-line'; ln.innerHTML = esc(st.x).replace(/\*(.+?)\*/g, '<em>$1</em>'); bub.appendChild(ln);
+  const tap = TOUR.el.querySelector('.tour-tap'); tap.hidden = true; clearTimeout(TOUR.tapT); if (!st.act) TOUR.tapT = setTimeout(() => { tap.hidden = false; }, 3500);
   if (el && !el.closest('#sheet-root') && !el.closest('#tabbar')) { const r = el.getBoundingClientRect(), vh = innerHeight;
     if (r.top < 90 || r.bottom > vh - 200) el.scrollIntoView({ block: r.height > vh * .55 ? 'start' : 'center', behavior: 'smooth' }); }
   TOUR.busy = true; tourPlace(); setTimeout(() => { TOUR.busy = false; }, 350);

@@ -928,10 +928,12 @@ html.wiz-boot .splash .seg:not(.bg){stroke:#5BC08F!important;animation-name:seg-
 #tour.t-end .tour-hole{box-shadow:0 0 0 9999px rgba(8,10,9,.82)}
 #tour.t-act .tour-hole{outline:2px solid #F3F0E9;outline-offset:2px;animation:tourPulse 1.6s ease-in-out infinite}
 @keyframes tourPulse{50%{outline-color:rgba(243,240,233,.25)}}
-.tour-bub{position:fixed;left:20px;right:20px;color:#F3F0E9;font-size:17px;line-height:1.4;font-weight:600;background:#1B211E;border-radius:16px;padding:14px 16px;box-shadow:0 8px 30px rgba(0,0,0,.35);transition:top .35s,bottom .35s;pointer-events:none}
-.tour-bub p{margin:0}
-#tour.t-end .tour-bub{text-align:center;font-size:24px;padding:24px 16px}
 .tour-tap{z-index:61}
-#tour.t-act .tour-tap{display:none}
 #tour.nudge .tour-bub{animation:tourNudge .35s}
 @keyframes tourNudge{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.tour-bub{position:fixed;left:24px;right:24px;display:flex;flex-direction:column;gap:10px;pointer-events:none;transition:top .6s cubic-bezier(.3,.7,.2,1),bottom .6s cubic-bezier(.3,.7,.2,1)}
+.tour-line{color:#F3F0E9;font-size:22px;text-shadow:0 2px 14px rgba(0,0,0,.55)}
+.tour-line em{font-style:normal;color:#5BC08F}
+.tour-line.old{position:absolute;left:0;right:0;top:0;opacity:0!important;transform:translateY(-18px)!important;transition:opacity .5s ease,transform .6s ease}
+#tour.t-end .tour-line{font-size:30px;text-align:center}
+#tour .tour-hole{box-shadow:0 0 0 9999px rgba(8,10,9,.8)}
