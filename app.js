@@ -1323,13 +1323,16 @@ function renderSpaar(m) {
     if (m.belegA.length && Math.abs(bel) > 0.5) pots.push({ id: 'beleg', label: T('Beleggingen'), amt: bel, color: INV_COLOR });
     if (oth.length && Math.abs(bez) > 0.5) pots.push({ id: 'bezit', label: T('Bezittingen'), amt: bez, color: '#8C6D3E' }); }
   // woning (overwaarde: waarde min hypotheek) en uitgeleend geld horen ook in de verdeling
-  const neg = !!ui.wealthNeg && DN.some(d => d.kind !== 'uitlening');
-  if (H.length) pots.push({ id: 'woning', label: T('Woning'), amt: neg || !ui.wealthNetHouse ? house : house - sum(hyp.map(x => x.b)), color: '#B8875A' });
+  // woning en hypotheek vormen samen één bedrag: positief (overwaarde) of negatief (onderwaarde)
+  const wNet = house - sum(hyp.map(x => x.b));
+  if (H.length && wNet > 0.5) pots.push({ id: 'woning', label: T('Woning'), amt: wNet, color: '#B8875A' });
   const dep = depsNow(); if (dep > 0.5) pots.push({ id: 'deposito', label: T("Deposito's"), amt: dep, color: '#4F8FA8' });
   const lent = sum(loans.filter(x => x.b > 0).map(x => x.b)); if (lent > 0.5) pots.push({ id: 'uitgeleend', label: T('Uitgeleend'), amt: lent, color: '#8C7AB8' });
   // tik op de cirkel: wisselen tussen positief (bezit) en negatief (schulden); schulden vullen de cirkel naar verhouding van je bezit
   const bezit = sum(pots.map(p => Math.max(0, p.amt))), DCOL = ['#C0533D', '#D9822B', '#A8456E', '#B86B4B', '#8E3B2F'];
-  const negPots = DN.filter(d => d.kind !== 'uitlening').map((d, i) => ({ id: 'd' + d.id, label: d.name, amt: debtCalc(d, today()).bal, color: DCOL[i % DCOL.length] })).filter(p => p.amt > 0.5);
+  const negPots = [...(H.length && wNet < -0.5 ? [{ id: 'woning', label: T('Woning'), amt: -wNet, color: '#8E5A3A' }] : []),
+    ...DN.filter(d => d.kind !== 'uitlening' && d.kind !== 'hypotheek').map((d, i) => ({ id: 'd' + d.id, label: d.name, amt: debtCalc(d, today()).bal, color: DCOL[i % DCOL.length] }))].filter(p => p.amt > 0.5);
+  const neg = !!ui.wealthNeg && negPots.length > 0;
   const dTot = sum(negPots.map(p => p.amt)), view = neg ? negPots : pots, frac = neg ? (bezit > 0 ? Math.min(1, dTot / bezit) : 1) : 1;
   const shown = [...view].sort((a, b) => b.amt - a.amt), tot = neg ? bezit : sum(pots.map(p => Math.max(0, p.amt)));
   h += `<div class="row"><div class="lbl">${any ? 'Verdeling vermogen' : 'Verdeling spaarpotten'}</div><button class="info-btn" data-act="sheet-pots" aria-label="Spaarpotten en prioriteit">i</button></div>
@@ -3138,7 +3141,8 @@ function bankClassify(list) {
     if (t.amt < 0 && (!t.target || (t.target === '__ignore' && t.how !== 'regel')) && !['Uitgesloten overboekingen', 'Sparen', 'Beleggen'].includes(t.cat)) { t.target = '__extra'; t.how = 'herkend'; t.why = 'overige inkomsten'; } t.id = uid(); t.ky = S.settings.year; t.k = suggestK(t, P);
     // bedrag gelijk aan een handmatig ingevoerde overige inkomst (bijv. terugbetaling lening) → die meteen voorstellen
     if (t.amt < 0 && !(t.how === 'regel' && t.target && t.target !== '__extra')) { const e = extraMatch(t, ctx); if (e) { t.target = '__extra'; t.how = 'herkend'; t.why = `overige inkomst “${e.name}”`; t.ext = e.id; t.k = e.k; } }
-    if (t.amt < 0 && !(t.how === 'regel' && t.target && t.target !== '__extra')) { const d = deelMatch(t, ctx); if (d) { t.target = 'deel:' + d.id; t.how = 'herkend'; t.why = `terugbetaling “${d.desc}”`; delete t.ext; } }
+    // terugbetaling van een gedeelde uitgave: met het exacte verwachte bedrag gaat die vóór een vaste regel
+    if (t.amt < 0) { const d = deelMatch(t, ctx, t.how === 'regel' && t.target && t.target !== '__extra'); if (d) { t.target = 'deel:' + d.id; t.how = 'herkend'; t.why = `terugbetaling “${d.desc}”`; t.deelHit = d.id; delete t.ext; } }
     const sr = !String(t.target || '').startsWith('res:') && splitRuleFor(t); if (sr) { const ps = applySplit(sr, t);
       if (ps.length > 1) { t.parts = ps; t.how = 'regel'; t.why = 'vaste splitsing'; t.target = ps[0].target; if (ps.some(x => !x.target)) t.grp = 'check'; }
       else if (ps.length === 1 && ps[0].target) { t.target = ps[0].target; t.how = 'regel'; t.why = 'vaste splitsing'; } }
@@ -3146,7 +3150,7 @@ function bankClassify(list) {
   for (const t of fresh) {
     t.pred = t.target;
     if (String(t.target || '').startsWith('res:')) { t.done = true; t.auto = 'res'; continue; }   // opname gekoppeld: hoeft niet geaccordeerd
-    const a = !t.parts && autoFor(t); if (a) { t.target = a.target; t.pred = a.target; t.how = 'regel'; t.why = 'automatisch doorvoeren'; t.done = true; t.auto = 'rule'; }
+    const a = !t.parts && !t.deelHit && autoFor(t); if (a) { t.target = a.target; t.pred = a.target; t.how = 'regel'; t.why = 'automatisch doorvoeren'; t.done = true; t.auto = 'rule'; }
   }
   const pend = (S.pending && S.pending.y === S.settings.year) ? S.pending.items : [];
   BIMP = { items: [...fresh, ...pend].sort((a, b) => b.date.localeCompare(a.date)), dup, skipped, own, open: {} }; BPRE = null;
@@ -3220,6 +3224,7 @@ function bankRowInfo(t) {
   return `<div class="bt"><b translate="no">${esc(t.desc || '(geen naam)')}</b><span>${dShort(fromIso(t.date))} · <span class="how ${t.how}">${BHOW[t.how]}</span>${why ? ` · <span translate="no">${esc(T(why))}</span>` : ''}</span>
     ${t.o && t.o.desc !== t.desc ? `<span class="b-orig" translate="no">${esc(t.o.desc)}</span>` : ''}
     ${userNote(t) ? `<span class="b-note" translate="no">“${esc(userNote(t))}”</span>` : ''}
+    ${t.deelHit || String(t.target || '').startsWith('deel:') ? `<span class="deel-tag">${T('Deelpost')} · ${T('terugbetaling verwacht')}</span>` : ''}
     ${cat ? `<span class="cat-tag" translate="no">${esc(cat)}</span>` : ''}</div>
     <span class="ba ${t.amt < 0 ? 'pos' : ''}">${t.amt < 0 ? '+' : ''}${eur2(Math.abs(t.amt))}</span>`;
 }
@@ -3394,10 +3399,10 @@ function deelNote(t) {
 }
 const deelNoteH = t => { const n = deelNote(t); return n ? ` · <span class="deel-n${/✓/.test(n) ? ' ok' : ''}">${esc(n)}</span>` : ''; };
 // binnengekomen bedrag dat precies het openstaande deel is, of het deel van één persoon
-function deelMatch(t, ctx) {
+function deelMatch(t, ctx, exactOnly) {
   const v = -t.amt, got = ctx.deelGot || (ctx.deelGot = {});
   const L = S.tx.filter(d => d.bud === '__deel' && d.date <= t.date).map(d => ({ d, left: r2(deelLeft(d) - (got[d.id] || 0)) })).filter(x => x.left > 0.005)
-    .filter(({ d, left }) => Math.abs(v - left) < 0.01 || (d.dn > 1 && d.dsh && Math.abs(v - r2(d.dsh / d.dn)) < 0.01 && v <= left + 0.01))
+    .filter(({ d, left }) => Math.abs(v - left) < 0.01 || (!exactOnly && d.dn > 1 && d.dsh && Math.abs(v - r2(d.dsh / d.dn)) < 0.01 && v <= left + 0.01))
     .sort((a, b) => b.d.date.localeCompare(a.d.date));
   if (!L.length) return null; got[L[0].d.id] = r2((got[L[0].d.id] || 0) + v); return L[0].d;
 }

@@ -956,3 +956,4 @@ html.wiz-boot .splash .seg:not(.bg){stroke:#5BC08F!important;animation-name:seg-
 @media (prefers-reduced-motion:reduce){.donut-wrap.wiggle .donut{animation:none}}
 .drift-btn{display:inline-grid;place-items:center;width:26px;height:26px;margin-right:8px;border-radius:50%;background:var(--accent-soft);color:var(--accent);vertical-align:middle}
 .drift-btn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.deel-tag{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:8px;background:var(--accent-soft);color:var(--accent);font-size:12px;font-weight:600}
