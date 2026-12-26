@@ -958,3 +958,8 @@ html.wiz-boot .splash .seg:not(.bg){stroke:#5BC08F!important;animation-name:seg-
 .drift-btn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 .deel-tag{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:8px;background:var(--accent-soft);color:var(--accent);font-size:12px;font-weight:600}
 .bk-bar.exp{box-shadow:inset 0 0 0 1.5px var(--over)}
+.debt-tot{border-top:1.5px solid var(--line,rgba(127,127,127,.25));font-weight:700}
+.eye-off{display:inline-block;vertical-align:-2px;margin-left:6px;color:var(--faint)}
+.eye-off svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.wf-h{margin:16px 0 2px;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+.wf .wf-row span small{display:block}

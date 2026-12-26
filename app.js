@@ -208,7 +208,9 @@ function prevYearStart() {
     for (const k of Object.keys(bud0)) delete bud0[k]; Object.assign(bud0, o.budgets); S.budgets = bud0;
     for (const k of ['lines', 'dyme', 'pots', 'extraInc', 'extraUit']) { arr0[k].length = 0; arr0[k].push(...o.arr[k]); S[k] = arr0[k]; } };
   AUTO_BUSY = true;
-  try { switchYear(y - 1); const pm = model(), e = pm.eind, am = {}, pots = {}; for (const x of pm.assets || []) am[x.id] = r2(x.end);
+  // loopt het vorige jaar nog, dan: rekening zonder bankkoppeling → exact de laatste stand (geen verwachting); met koppeling → verwachte eindstand
+  const lk = new Set(S.settings.bankLinked || []);
+  try { switchYear(y - 1); const pm = model(), open = pm.cur >= 0 && pm.cur <= 11, e = open && !lk.has('main') ? pm.savingsNow : pm.eind, am = {}, pots = {}; for (const x of pm.assets || []) am[x.id] = r2(open && !lk.has(x.id) ? x.now : x.end);
     for (const p of potsNow(pm)) if (!p.sys) pots[p.id] = r2(Math.max(0, p.amt)); for (const p of (S.savPots || []).filter(p => !p.sys && p.acc)) pots[p.id] = r2(Math.max(0, extPotAmt(pm, p)));
     restore(); const dep = plan().sparen[0] || 0; return { end: r2(e), dep: r2(dep), val: r2(e), assets: am, pots }; }
   catch (err) { restore(); return null; }
@@ -1340,6 +1342,7 @@ function renderSpaar(m) {
     <div class="pot-legend">${shown.map(p => `<div class="pl"><i style="background:${p.color}"></i><span class="n" translate="no">${esc(p.label)}</span><b class="${neg || p.amt < -0.5 ? 'neg' : ''}">${neg ? '−' : ''}${eur(p.amt)}</b><small>${tot > 0 && p.amt > 0 ? Math.round(p.amt / tot * 100) + '%' : ''}</small></div>`).join('')}</div></div>
     <div class="divider" style="margin:16px 0 4px"></div>${vList}
     <button class="btn primary" data-act="sheet-koop" style="margin-top:16px">${T('Aan- en verkoop aandelen')}</button></div>`;
+  h += debtsHtml() + depositsHtml();   // schulden en deposito's direct onder de verdeling
   // grafiek met keuze: spaarrekening, samen of beleggingen
   const cm = m.hasInv ? ui.chartMode : 'spaar', cs = chartSeries(m, cm);
   h += growCard(m);
@@ -1347,36 +1350,7 @@ function renderSpaar(m) {
     ${m.hasInv ? `<div class="seg seg-sm" id="ch-seg">${CHART_MODES.map(([k, l]) => `<button data-act="chart-mode" data-mode="${k}" class="${k === cm ? 'on' : ''}">${l}</button>`).join('')}</div>` : ''}
     <div id="vchart">${chartSvg(m, cs)}</div>
     <div class="legend"><span><i class="l-base"></i>prognose begin jaar</span><span><i class="l-real"></i>werkelijk</span><span><i class="l-fcl"></i>prognose</span></div></div>`;
-  // prognose einde jaar: spaarrekening of beleggingen
-  const pm = m.hasInv ? ui.progMode : 'spaar';
-  h += `<div class="card"><div class="lbl" style="margin-bottom:8px">${pm === 'spaar' ? 'Prognose spaarrekening einde jaar' : 'Prognose beleggingen einde jaar'}</div>
-    ${m.hasInv ? `<div class="seg seg-sm"><button data-act="prog-mode" data-mode="spaar" class="${pm === 'spaar' ? 'on' : ''}">Spaarrekening</button><button data-act="prog-mode" data-mode="beleg" class="${pm === 'beleg' ? 'on' : ''}">Beleggingen</button></div>` : ''}`;
-  if (pm === 'spaar') h += `<div class="kv"><span>Startsaldo 1 Januari</span><b>${eur(m.start)}</b></div>
-    <div class="kv"><span>Stortingen Jan–Dec</span><b>+${eur(m.deposits)}</b></div>
-    <div class="kv"><span>Rente (${String(S.settings.interest).replace('.', DEC)}%)</span><b>+${eur(m.rente)}</b></div>
-    <div class="kv"><span>Opgenomen</span><b>−${eur(sum(m.opn))}</b></div>
-    <div class="kv"><span>Verwacht nog op te nemen</span><b>−${eur(sum(m.predOpn))}</b></div>
-    <div class="kv"><span>Uitgaven van spaarrekening</span><b>−${eur(sum(m.spaarUitg))}</b></div>
-    ${sum(m.koopSp) ? `<div class="kv"><span>Belegd vanaf spaarrekening</span><b>−${eur(sum(m.koopSp))}</b></div>` : ''}
-    <div class="kv"><span>Verwacht nog uit jaarbudgetten</span><b>−${eur(sum(m.predSpaar))}</b></div>
-    <div class="kv"><span>Kasverschil</span><b>${eurS(sum(m.kas))}</b></div>
-    <div class="kv total"><span>Prognose einde jaar</span><b>${eur(m.eind)}</b></div></div>`;
-  else {
-    const pct = v => String(v).replace('.', DEC) + '%';
-    for (const x of m.belegA) h += `<div class="kv asset-h"><span>${esc(x.name)}</span><b></b></div>
-      <div class="kv sub-kv"><span>Waarde begin ${m.y}</span><span>${eur(x.start)}</span></div>
-      ${x.inlegNow ? `<div class="kv sub-kv"><span>Inleg tot nu</span><span>+${eur(x.inlegNow)}</span></div>` : ''}
-      ${x.koop ? `<div class="kv sub-kv"><span>Gekocht</span><span>+${eur(x.koop)}</span></div>` : ''}
-      ${x.lastVal ? `<div class="kv sub-kv"><span>Koersresultaat (t/m ${dShort(fromIso(x.lastVal.d))})</span><span>${eurS(x.result)}</span></div>` : ''}
-      <div class="kv sub-kv strong"><span>Waarde nu</span><span>${eur(x.now)}</span></div>
-      ${x.inlegRest ? `<div class="kv sub-kv"><span>Nog in te leggen</span><span>+${eur(x.inlegRest)}</span></div>` : ''}
-      <div class="kv sub-kv"><span>Verwacht rendement (${pct(x.ret)})</span><span>${eurS(x.rend)}</span></div>
-      <div class="kv sub-kv strong"><span>Prognose einde jaar</span><span>${eur(x.end)}</span></div>`;
-    h += `<div class="kv total"><span>Beleggingen einde jaar</span><b>${eur(m.invEnd)}</b></div>
-    <button class="btn" data-act="sheet-wealth" style="margin-top:12px">Beleggingen beheren</button></div>`;
-  }
-  if (any) h += `<div class="card"><div class="kv total" style="margin:0;padding:0;border:0"><span>Verwacht vermogen einde jaar</span><b>${eur(m.eind + m.invEnd + m.othEnd)}</b></div></div>`;
-  h += debtsHtml() + depositsHtml();
+  h += wealthForecastCard(m);
   return h;
 }
 // lijst met alle eigen mutaties van het jaar (staat bij Budgetten · Dit jaar)
@@ -1807,6 +1781,37 @@ function progCard(m) {
     <div class="kv"><span>${F.some(f => f.beleg) ? T('Verwacht rente en rendement') : T('Verwachte rente')}</span><b>${pm2(tot('ret'))}</b></div>
     <div class="kv total"><span>${T('Verwachte stand eind')} ${y}</span><b>${eur(tot('end'))}</b></div></div></div></div>`;
 }
+// Prognose vermogen eind jaar, in woorden: eerst wat erbij komt, dan wat eraf gaat, en het verschil met nu.
+// Alleen wat meetelt in je vermogen (leningen met 'meetellen' aan).
+function wealthForecastCard(m) {
+  const F = ['', ...m.assets.filter(x => x.used).map(x => x.id)].map(a => accForecast(m, a)).filter(Boolean);
+  const kindOf = f => f.id === '' ? 'rek' : (S.assets.find(a => a.id === f.id) || {}).type === 'rek' ? 'rek' : f.beleg ? 'beleg' : 'oth';
+  const endD = m.P[11].end, DN = (S.debts || []).filter(d => d.inNet !== false);
+  const debts = DN.map(d => { const now = debtCalc(d, today()).bal, end = debtCalc(d, endD < today() ? today() : endD).bal; return { d, own: d.kind === 'uitlening', delta: now - end }; });
+  const deps = (S.deposits || []).map(d => ({ d, delta: depCalc(d, endD < today() ? today() : endD).now - depCalc(d).now }));
+  const nowTot = m.savingsNow + m.invNow + m.othNow + debtsNet() + depsNow();
+  const plus = [], min = [], add = (L, label, v, sub) => { if (Math.abs(v) >= 0.5) L.push({ label, v: Math.abs(v), sub }); };
+  const main = F.find(f => f.id === ''), rek = F.filter(f => f.id !== '' && kindOf(f) === 'rek'), bel = F.filter(f => kindOf(f) === 'beleg'), oth = F.filter(f => kindOf(f) === 'oth');
+  if (main) add(plus, `${T('Nog storten op')} ${mainAcc()}`, main.nogIn, T('vanuit je lopende rekening, volgens je maandplan'));
+  const inl = sum([...rek, ...bel, ...oth].map(f => f.nogIn)); add(plus, T('Nog inleggen op andere rekeningen en beleggingen'), inl, [...rek, ...bel, ...oth].filter(f => f.nogIn >= 0.5).map(f => f.name).join(', '));
+  const rente = sum([main, ...rek].filter(Boolean).map(f => f.ret)); (rente >= 0 ? add(plus, T('Rente op je rekeningen'), rente) : add(min, T('Rente op je rekeningen'), rente));
+  const rend = sum([...bel, ...oth].map(f => f.ret)); (rend >= 0 ? add(plus, T('Verwacht rendement beleggingen'), rend, `${T('op basis van je verwachte rendement')}`) : add(min, T('Verwacht koersverlies'), rend));
+  const afl = sum(debts.filter(x => !x.own && x.delta > 0).map(x => x.delta)); add(plus, T('Aflossing op leningen en hypotheek'), afl, T('je schuld wordt kleiner'));
+  const terug = sum(debts.filter(x => x.own && x.delta > 0).map(x => x.delta));   // uitgeleend geld dat terugkomt verandert je vermogen niet (van bezit naar rekening)
+  const dep = sum(deps.map(x => x.delta)); add(plus, T('Rente op deposito’s'), dep);
+  if (main) add(min, `${T('Nog verwacht uit te geven van')} ${mainAcc()}`, main.nogUit, T('jaarbudgetten en aanvullen van je lopende rekening'));
+  const opb = sum(debts.filter(x => !x.own && x.delta < 0).map(x => x.delta)); add(min, T('Rente die bij je leningen bijkomt'), opb, T('leningen die je nog niet aflost'));
+  const end = nowTot + sum(plus.map(x => x.v)) - sum(min.map(x => x.v)), diff = end - nowTot;
+  const row = (x, sign) => `<div class="kv wf-row"><span>${esc(x.label)}${x.sub ? `<small class="paid">${esc(x.sub)}</small>` : ''}</span><b class="${sign > 0 ? 'pos' : 'neg'}">${sign > 0 ? '+' : '−'}${eur(x.v)}</b></div>`;
+  return `<div class="card wf"><div class="lbl">${T('Prognose vermogen eind')} ${m.y}</div>
+    <div class="big" style="margin:6px 0 2px">${eur(end)}</div>
+    <div class="sub ${diff >= 0 ? 'pos' : 'neg'}" style="font-weight:600">${diff >= 0 ? '▲' : '▼'} ${diff >= 0 ? '+' : '−'}${eur(Math.abs(diff))} ${T('t.o.v. nu')}${nowTot > 0 ? ` (${diff >= 0 ? '+' : '−'}${Math.abs(diff / nowTot * 100).toFixed(1).replace('.', DEC)}%)` : ''}</div>
+    <div class="kv" style="margin-top:14px"><span>${T('Vermogen nu')}</span><b>${eur(nowTot)}</b></div>
+    ${plus.length ? `<div class="wf-h pos">${T('Erbij tot eind')} ${m.y}</div>${plus.map(x => row(x, 1)).join('')}` : ''}
+    ${min.length ? `<div class="wf-h neg">${T('Eraf tot eind')} ${m.y}</div>${min.map(x => row(x, -1)).join('')}` : ''}
+    <div class="kv total"><span>${T('Verwacht vermogen eind')} ${m.y}</span><b>${eur(end)}</b></div>
+    ${DN.length < (S.debts || []).length ? `<p class="hint" style="margin:8px 0 0">${T('Leningen die niet meetellen in je vermogen zijn niet meegerekend.')}</p>` : ''}</div>`;
+}
 function growCard(m) {
   const F = ['', ...S.assets.filter(a => m.assets.some(x => x.id === a.id && x.used)).map(a => a.id)].map(a => accForecast(m, a)).filter(Boolean);
   const pct = !!ui.growPct, g = f => f.end - f.start, fmt = (v, base) => pct ? (base > 0 ? `${v >= 0 ? '+' : '−'}${Math.abs(v / base * 100).toFixed(1).replace('.', DEC)}%` : '—') : pm2(v);
@@ -2206,6 +2211,7 @@ function sheetBudgetDetail(kind, id, k = null) {
 }
 // december: het aangepaste bedrag gaat naar dezelfde post in de budgetten van volgend jaar (als die al bestaan)
 function driftNextLine(l) { const B = S.budgets && S.budgets[+S.settings.year + 1]; if (!B || !B.lines) return null; return B.lines.find(x => x.id === l.id) || B.lines.find(x => normTxt(x.name) === normTxt(l.name)) || null; }
+const EYE_OFF_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/></svg>';
 const DRIFT_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>';
 const LINK_SVG = '<svg class="ic-link" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4l-1.1 1.1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.1-1.1"/></svg>';
 /* Uitgave en terugbetaling aan elkaar koppelen (binnen hetzelfde budget). Sleutel: 'tx:<id>' of 'mv:<id>'; de uitgave is de kop. */
@@ -2998,7 +3004,10 @@ async function sheetBank(reload) {
       <label class="fld"><span>${T('Wachtwoord')}</span><input id="bk-tok" type="password" autocomplete="off" value="${esc(c.token || '')}"></label>
       <button class="btn" data-act="bank-save">${T('Opslaan en testen')}</button></div>${BK.err ? `<p class="intro wrn">${esc(BK.err)}</p>` : ''}`, { kind: 'bank' });
 }
-async function bankLoad() { try { BK.accounts = (await bankApi('/accounts')).accounts || []; BK.err = ''; } catch (e) { BK.accounts = []; BK.err = e.message; } }
+async function bankLoad() { try { BK.accounts = (await bankApi('/accounts')).accounts || []; BK.err = '';
+    const L = bankLinks(), keys = Object.keys(L).filter(k => !(BK.accounts.find(a => a.uid === L[k]) || {}).expired).sort();   // onthouden welke rekeningen gekoppeld zijn
+    if (JSON.stringify(keys) !== JSON.stringify(S.settings.bankLinked || [])) { S.settings.bankLinked = keys; save(); }
+  } catch (e) { BK.accounts = []; BK.err = e.message; } }
 // terug van de bank (?code=…&state=jb…): sessie maken
 async function bankReturn() {
   const q = new URLSearchParams(location.search), code = q.get('code'), st = q.get('state') || '';
@@ -4013,8 +4022,9 @@ function debtsHtml() {
     const c = debtCalc(d, today()), own = d.kind === 'uitlening', L = +d.amount || 0, frac = L ? Math.min(1, Math.max(0, 1 - c.bal / L)) : 0;
     const af = debtAftrek(d, c.next.int);
     const sub = c.vorm === 'opbouw' ? `${String(+d.rate || 0).replace('.', DEC)}% ${T('rente')}` : !c.left ? T('Afgelopen') : `${eur(c.next.pay - af)} ${T(af ? 'netto p/m' : 'p/m')} · ${T('nog {} jr').replace('{}', Math.ceil(c.left / 12))}`;
-    return `<button class="list-btn debt-row" data-act="debt-open" data-id="${d.id}"><span translate="no">${esc(d.name)}<small class="paid">${sub}</small></span><span class="r ${own ? 'pos' : 'neg'}">${own ? '' : '−'}${eur(c.bal)}</span>
-      <i class="debt-line"><i style="width:${(frac * 100).toFixed(1)}%;background:${own ? 'var(--ok)' : 'var(--sav)'}"></i></i></button>`; }).join('') + `</div>`;
+    return `<button class="list-btn debt-row" data-act="debt-open" data-id="${d.id}"><span translate="no">${esc(d.name)}${d.inNet === false ? `<span class="eye-off" title="${T('Telt niet mee in je vermogen')}">${EYE_OFF_SVG}</span>` : ''}<small class="paid">${sub}</small></span><span class="r ${own ? 'pos' : 'neg'}">${own ? '' : '−'}${eur(c.bal)}</span>
+      <i class="debt-line"><i style="width:${(frac * 100).toFixed(1)}%;background:${own ? 'var(--ok)' : 'var(--sav)'}"></i></i></button>`; }).join('') +
+    (() => { const tot = sum(D.map(d => (d.kind === 'uitlening' ? 1 : -1) * debtCalc(d, today()).bal)); return D.length > 1 ? `<div class="list-btn plain debt-tot"><span>${T('Totaal')}</span><span class="r ${tot < 0 ? 'neg' : 'pos'}">${tot < 0 ? '−' : ''}${eur(Math.abs(tot))}</span></div>` : ''; })() + `</div>`;
 }
 /* ───────────── Deposito's: vast bedrag, vaste rente, vaste looptijd. De lijn laat zien hoeveel van de looptijd voorbij is. ───────────── */
 function depCalc(d, at = today()) {
