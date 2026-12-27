@@ -989,3 +989,10 @@ html.wiz-boot .splash .seg:not(.bg){stroke:#5BC08F!important;animation-name:seg-
 .sh-mode svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .sh-tag{display:inline-block;margin-left:6px;padding:0 6px;border-radius:6px;background:var(--accent-soft);color:var(--accent);font-size:11px;font-weight:700;vertical-align:2px}
 .legend .l-season{display:inline-block;width:14px;height:0;border-top:2px solid var(--muted);opacity:.75;vertical-align:middle;border-radius:2px}
+/* spaardoelen op de rekening: bedragen netjes in één kolom, voortgangslijn gelijk met de tekst */
+.sa-card .sub-acc .r::after{content:none}
+.sa-card .sub-acc .goal-line{flex-basis:100%;margin-left:0}
+.sa-card .list-btn.plain .r{padding-right:36px}
+.acc-edit{margin-top:16px}
+.acc-edit>.fold-btn{width:100%}
+.acc-edit.open>.fold-btn{display:none}

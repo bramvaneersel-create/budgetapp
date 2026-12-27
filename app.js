@@ -1377,7 +1377,7 @@ function renderSpaar(m) {
   const loans = Lo.map(d => ({ d, b: debtSign(d) * debtCalc(d, today()).bal * shareF(d.share) }));
   // gedeelde rekeningen: jouw deel
   const fM = accF('main'), mainOwn = m.savingsNow * fM, rekOwn = x => x.now * accF(x.id), rekEx = m.otherA.filter(x => x.a.type === 'rek');
-  const ownTag = key => accShare(key) && accShare(key).on ? `<small class="paid">${T('jouw deel')} · ${shareTxt(accShare(key))}</small>` : '';
+  const ownTag = () => '';   // bedragen zijn al jouw deel; geen extra label
   const debtKv = (H.length ? `<div class="kv"><span>${T('Woning')}</span><b class="${house - sum(hyp.map(x => x.b)) < -0.5 ? 'neg' : ''}">${sgn(house - sum(hyp.map(x => x.b)))}</b></div>` +
       (house ? `<div class="kv sub-kv"><span>${T('Waarde woning')}</span><span>${eur(house)}</span></div>` : '') +
       hyp.map(x => `<div class="kv sub-kv"><span translate="no">${esc(x.d.name)}</span><span class="neg">−${eur(x.b)}</span></div>`).join('') : '') +
@@ -1409,13 +1409,13 @@ function renderSpaar(m) {
   if (H.length && wNet > 0.5) pots.push({ id: 'woning', label: T('Woning'), amt: wNet, color: '#B8875A' });
   const dep = depsNow(); if (dep > 0.5) pots.push({ id: 'deposito', label: T("Deposito's"), amt: dep, color: '#4F8FA8' });
   const lent = sum(loans.filter(x => x.b > 0).map(x => x.b)); if (lent > 0.5) pots.push({ id: 'uitgeleend', label: T('Uitgeleend'), amt: lent, color: '#8C7AB8' });
-  // tik op de cirkel: wisselen tussen positief (bezit) en negatief (schulden); schulden vullen de cirkel naar verhouding van je bezit
+  // tik op de cirkel: wisselen tussen positief (bezit) en negatief (schulden); de grootste van de twee vult de cirkel, de ander naar verhouding
   const bezit = sum(pots.map(p => Math.max(0, p.amt))), DCOL = ['#C0533D', '#D9822B', '#A8456E', '#B86B4B', '#8E3B2F'];
   const negPots = [...(H.length && wNet < -0.5 ? [{ id: 'woning', label: T('Woning'), amt: -wNet, color: '#8E5A3A' }] : []),
     ...DN.filter(d => d.kind !== 'uitlening' && d.kind !== 'hypotheek').map((d, i) => ({ id: 'd' + d.id, label: d.name, amt: debtCalc(d, today()).bal * shareF(d.share), color: DCOL[i % DCOL.length] }))].filter(p => p.amt > 0.5);
   const neg = !!ui.wealthNeg && negPots.length > 0;
-  const dTot = sum(negPots.map(p => p.amt)), view = neg ? negPots : pots, frac = neg ? (bezit > 0 ? Math.min(1, dTot / bezit) : 1) : 1;
-  const shown = [...view].sort((a, b) => b.amt - a.amt), tot = neg ? bezit : sum(pots.map(p => Math.max(0, p.amt)));
+  const dTot = sum(negPots.map(p => p.amt)), view = neg ? negPots : pots, frac = neg ? (bezit > 0 ? Math.min(1, dTot / bezit) : 1) : (dTot > bezit && dTot > 0 ? bezit / dTot : 1);   // de grootste van de twee is de volle cirkel
+  const shown = [...view].sort((a, b) => b.amt - a.amt), tot = neg ? Math.max(bezit, dTot) : sum(pots.map(p => Math.max(0, p.amt)));
   h += `<div class="row"><div class="lbl">${any ? (negPots.length ? `<span class="pn-tag${neg ? ' neg' : ''}">${neg ? T('Negatief') : T('Positief')}</span>` : '') : 'Verdeling spaarpotten'}</div><button class="info-btn" data-act="sheet-pots" aria-label="Spaarpotten en prioriteit">i</button></div>
     <div class="pots"><div class="donut-wrap${ui.anim === 'spaar' ? ' anim' : ''}${ui.wiggle ? ' wiggle' : ''}"${negPots.length ? ` data-act="donut-flip" role="button" aria-label="${T('Wissel tussen bezit en schulden')}"` : ''}>${donut(view, frac)}</div>
     <div class="pot-legend">${shown.map(p => `<div class="pl"><i style="background:${p.color}"></i><span class="n" translate="no">${esc(p.label)}</span><b class="${neg || p.amt < -0.5 ? 'neg' : ''}">${neg ? '−' : ''}${eur(p.amt)}</b><small>${tot > 0 && p.amt > 0 ? Math.round(p.amt / tot * 100) + '%' : ''}</small></div>`).join('')}</div></div>
@@ -1778,7 +1778,15 @@ function detailItems(kind, id, b, P, y) {
   if (kind === 'pot') for (const mv of S.moves) {
     if (mv.kind !== 'uitgave' || mv.pot !== id) continue;
     const dt = fromIso(mv.date); if (bY(mv.date) !== y) continue;
-    list.push({ k: mv.k != null && mv.ky === y ? mv.k : Math.max(0, Math.min(11, periodOf(P, dt))), date: mv.date, name: mv.note || b.name, sub: '', amt: mv.amt, mid: mv.txId ? null : mv.id, tid: mv.txId });
+    const k = mv.k != null && mv.ky === y ? mv.k : Math.max(0, Math.min(11, periodOf(P, dt)));
+    const t = mv.txId && S.tx.find(x => x.id === mv.txId), dp = t && deelPart(t);
+    if (dp && dp !== t) {   // gedeelde uitgave: volle bedrag, met daaronder de (verwachte) teruggave gekoppeld
+      list.push({ k, date: mv.date, name: mv.note || b.name, sub: t.src === 'bank' ? (userNote(t) ? `“${userNote(t)}”` : '') : '', amt: r2(mv.amt + dp.amt), tid: t.id });
+      for (const r of S.tx.filter(x => x.bud === 'deel:' + dp.id)) list.push({ k, date: r.date, name: r.desc || r.cat, sub: '', amt: r.amt, tid: r.id, par: 'tx:' + t.id });
+      const left = deelLeft(dp); if (left > 0.005) list.push({ k, date: mv.date, name: T('Inkomende teruggave verwacht'), sub: '', amt: -left, tid: t.id, key: 'dexp:' + t.id, par: 'tx:' + t.id, exp: true });
+      continue;
+    }
+    list.push({ k, date: mv.date, name: mv.note || b.name, sub: '', amt: mv.amt, mid: mv.txId ? null : mv.id, tid: mv.txId });
   } else {
     const tg = kind === 'line' ? 'line:' + id : id, inc = kind === 'line' && b.type === 'inkomen';
     for (const t of S.tx) {
@@ -2422,25 +2430,27 @@ function swapMain(id) {
 function sheetAccounts() {
   const st = S.settings, y = st.year, pv = prevMainInfo(y);
   const m = model(), subs = subAccounts(m), subT = sum(subs.map(p => p.amt));
-  const subHtml = `<div class="lbl" style="margin:4px 0 8px">${T('Spaardoelen op deze rekening')}</div><div class="card tight">` +
+  const subHtml = `<div class="lbl" style="margin:4px 0 8px">${T('Spaardoelen op deze rekening')}</div><div class="card tight sa-card">` +
     subs.map(p => { const pc = p.doel > 0 ? Math.min(100, Math.max(0, p.amt / p.doel * 100)) : null;
       return `<div class="list-btn sub-acc${pc !== null ? ' has-goal' : ''}"><span class="sa-main" data-act="edit-savpot" data-id="${p.id}" data-back="acc" translate="no">${esc(p.name)}${p.doel > 0 ? `<small class="paid">${Math.round(pc)}% ${T('van {}').replace('{}', eur(p.doel))}</small>` : ''}</span><span class="r">${eur(p.amt)}<button class="sa-del" data-act="del-savpot" data-id="${p.id}" data-back="acc" aria-label="Verwijderen">×</button></span>${pc !== null ? `<i class="goal-line"><i style="width:${pc.toFixed(1)}%"></i></i>` : ''}</div>`; }).join('') +
     `<div class="list-btn plain"><span>${T('Vrij beschikbaar')}</span><span class="r">${eur(m.savingsNow - subT)}</span></div>` +
     `<button class="list-btn add-row" data-act="edit-savpot" data-id="" data-back="acc"><span>+ ${T('Spaardoel toevoegen')}</span><span class="r"></span></button></div>`;
   const ex = extAccs();
-  openSheet(mainAcc(), `${bankBar('main')}${ex.length ? `<label class="fld"><span>${T('Hoofdrekening')}</span><select id="acc-main"><option value="" selected>${esc(mainAcc())}</option>${ex.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select></label>
-    <p class="hint" style="margin-top:-8px">${T('Hier gaat de rest van je budget heen. Je andere rekeningen staan bij Vermogen.')}</p>` : ''}
+  openSheet(mainAcc(), `${bankBar('main')}
     ${savInfo(m, '')}
     ${subHtml}
+    <div class="fold acc-edit${ui.fold && ui.fold['acc-main'] ? ' open' : ''}" data-fold="acc-main"><button class="btn fold-btn" data-act="fold">${T('Aanpassen')}</button><div class="fold-b">
+    ${ex.length ? `<label class="fld"><span>${T('Hoofdrekening')}</span><select id="acc-main"><option value="" selected>${esc(mainAcc())}</option>${ex.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select></label>
+    <p class="hint" style="margin-top:-8px">${T('Hier gaat de rest van je budget heen. Je andere rekeningen staan bij Vermogen.')}</p>` : ''}
     <div class="card tight" style="margin-top:16px"><div class="list-btn plain"><span>${T('Bank')}</span><span class="r" translate="no">${esc(st.accBank || bankOf(mainAcc()) || '—')}</span></div></div>
     <label class="fld"><span>${T('Eigen naam')}</span><input id="acc-name" value="${esc(mainAcc())}" maxlength="40"></label>
     ${shareField('main', st.accShare)}
     <label class="fld"><span>Saldo 1 Januari ${y} (vóór storting)</span><input inputmode="decimal" data-set="startSavings" value="${numIn(st.startSavings)}"${st.startAuto ? ' disabled' : ''}></label>
-    <label class="chk"><input type="checkbox" id="auto-start"${st.startAuto ? ' checked' : ''}${pv ? '' : ' disabled'}> <span>${pv && pv.calc ? `Eindstand ${y - 1} overnemen: ${eur(pv.val)}` : `Laatste stand overnemen${pv ? `: ${eur(pv.val)} (${dShort(fromIso(pv.date))} ${String(bY(pv.date))})` : ''}`}</span></label>
-    <p class="hint" style="margin-top:-8px">${pv && pv.calc ? `De (verwachte) eindstand van ${y - 1}, met alle mutaties. Verandert er iets in ${y - 1}, dan springt deze stand mee.` : pv ? `Het laatst ingevoerde saldo van vóór ${y}.` : `Er is nog geen saldo van vóór ${y} ingevoerd.`}</p>
+    <label class="chk"><input type="checkbox" id="auto-start"${!st.startAuto ? ' checked' : ''}${pv ? '' : ' disabled'}> <span>${T('Saldo handmatig invoeren')}</span></label>
+    ${st.startAuto ? `<p class="hint" style="margin-top:-8px">${(S.settings.bankLinked || []).includes('main') ? T('Uit de bankkoppeling') : pv && pv.calc ? `${T('Eindstand')} ${y - 1}` : T('Laatste stand')}${pv ? `: ${eur(pv.val)}` : ''}</p>` : ''}
     <label class="fld"><span>Rente (% per jaar)</span><input inputmode="decimal" data-set="interest" value="${numIn(st.interest)}"></label>
     <div class="card tight"><button class="list-btn" data-act="sheet-saldi"><span>Ingevoerde saldi</span><span class="r">${saldoEntries().length}</span></button></div>
-    <p class="hint">Startsaldo en rente worden per budgetjaar bewaard.</p>`, { kind: 'accounts' });
+    <p class="hint">Startsaldo en rente worden per budgetjaar bewaard.</p></div></div>`, { kind: 'accounts' });
 }
 /* Beleggingen en andere bezittingen beheren */
 function sheetWealth() {
@@ -2459,6 +2469,7 @@ function sheetAsset(id, preset) {
   const lv = a ? a.line : 'none', lo = (v, txt) => `<option value="${v}"${lv === v ? ' selected' : ''}>${esc(txt)}</option>`;
   const vals = a ? [...a.vals].sort((p, q) => q.date.localeCompare(p.date)) : [];
   openSheet(a ? a.name : isRek ? 'Rekening toevoegen' : 'Belegging of bezitting toevoegen', `${a && isRek ? bankBar(a.id) : ''}${a && (isRek || isBeleg(a)) ? accInfo(model(), a.id) : ''}
+    ${a && isRek ? `<div class="fold acc-edit${ui.fold && ui.fold['acc-' + a.id] ? ' open' : ''}" data-fold="acc-${a.id}"><button class="btn fold-btn" data-act="fold">${T('Aanpassen')}</button><div class="fold-b">` : ''}
     ${isRek ? (a ? `<div class="card tight"><div class="list-btn plain"><span>${T('Bank')}</span><span class="r" translate="no">${esc(a.bank || bankOf(a.name) || '—')}</span></div></div>`
       : `<label class="fld"><span>${T('Bank')}</span><select id="a-bank">${BANK_LIST.map(([n]) => `<option>${n}</option>`).join('')}<option value="">${T('Andere bank')}</option></select></label>`) : ''}
     ${isRek ? `<input type="hidden" id="a-type" value="rek">` : `<label class="fld"><span>Soort</span><select id="a-type"><optgroup label="${T('Beleggingen')}">${typeOpt(true)}</optgroup><optgroup label="${T('Andere bezittingen')}">${typeOpt(false)}</optgroup></select></label>`}
@@ -2466,15 +2477,16 @@ function sheetAsset(id, preset) {
     ${isRek ? shareField('ast', a && a.share) : ''}
     <div class="fld-row"><label class="fld"><span>${isRek ? `Saldo begin ${y}` : `Waarde begin ${y}`}</span><input id="a-start" inputmode="decimal" value="${a ? numIn(assetStart(a, y)) : ''}" placeholder="€ 0"${a && assetAuto(a, y) ? ' disabled' : ''}></label>
     <label class="fld"><span>${isRek ? 'Rente (% per jaar)' : 'Verwacht rendement (% per jaar)'}</span><input id="a-ret" inputmode="decimal" value="${a ? numIn(a.ret) : ''}" placeholder="${String(aType({ type: t }).ret).replace('.', DEC)}"></label></div>
-    ${a && prevStand(a, y) ? (ls => `<label class="chk" style="margin:-4px 0 12px"><input type="checkbox" id="a-auto" data-prev="${ls.val}"${assetAuto(a, y) ? ' checked' : ''}> <span>Laatste stand overnemen: ${eur(ls.val)} (${dShort(fromIso(ls.date))} ${String(bY(ls.date))})</span></label>`)(lastStandAsset(a, y)) : ''}
+    ${a && prevStand(a, y) ? (ls => `<label class="chk" style="margin:-4px 0 12px"><input type="checkbox" id="a-auto" data-prev="${ls.val}"${isRek ? ' data-inv="1"' : ''}${(isRek ? !assetAuto(a, y) : assetAuto(a, y)) ? ' checked' : ''}> <span>${isRek ? T('Saldo handmatig invoeren') : `Laatste stand overnemen: ${eur(ls.val)} (${dShort(fromIso(ls.date))} ${String(bY(ls.date))})`}</span></label>`)(lastStandAsset(a, y)) : ''}
     <label class="fld"><span>${isRek ? 'Storting via (post onder Sparen)' : 'Vaste inleg via'}</span><select id="a-line">${lo('none', 'Geen vaste inleg')}${lo('', 'Automatisch (overboeking met ‘beleg’ of ‘ASN’ in de naam)')}${cand.map(l => lo(l.id, l.name)).join('')}</select></label>
-    <p class="hint">Losse aan- en verkopen (zoals aandelen) boek je met ‘Aan- en verkoop aandelen’ onder Vermogen. Een negatief rendement kan ook, bijvoorbeeld voor een auto.</p>
+    ${isRek ? '' : `<p class="hint">Losse aan- en verkopen (zoals aandelen) boek je met ‘Aan- en verkoop aandelen’ onder Vermogen. Een negatief rendement kan ook, bijvoorbeeld voor een auto.</p>`}
+    ${a && isRek ? `<button class="btn primary" data-act="save-asset" data-id="${a.id}">Opslaan</button><button class="btn danger" data-act="del-asset" data-id="${a.id}">Verwijderen</button></div></div>` : ''}
     ${a && isRek ? (() => { const m = model(), ps = potsOf(a.id);
       return `<div class="lbl" style="margin:16px 0 8px">${T('Spaarpotten')}</div><div class="card tight">${ps.map(p => `<button class="list-btn" data-act="edit-savpot" data-id="${p.id}" data-back="asset" data-acc="${a.id}"><span>${esc(p.name)}</span><span class="r">${eur(extPotAmt(m, p))}</span></button>`).join('')}<button class="list-btn add-row" data-act="edit-savpot" data-id="" data-back="asset" data-acc="${a.id}"><span>+ ${T('Spaarpot toevoegen')}</span><span class="r"></span></button></div>`; })() : ''}
     ${a ? `<div class="lbl" style="margin:16px 0 8px">Ingevoerde waarden ${y}</div><div class="card tight">${vals.filter(v => String(bY(v.date)) === String(y)).map(v => `<div class="list-btn plain"><span>${dLong(fromIso(v.date))}</span><span class="r">${eur2(v.amt)} <button class="link danger-link" data-act="del-assetval" data-id="${a.id}" data-vid="${v.id}">Wis</button></span></div>`).join('') || '<div class="empty">Nog geen waarden ingevoerd</div>'}</div>
       <button class="btn" data-act="sheet-assetval" data-id="${a.id}">Waarde invoeren</button>` : ''}
-    <button class="btn primary" data-act="save-asset" data-id="${a ? a.id : ''}">Opslaan</button>
-    ${a ? `<button class="btn danger" data-act="del-asset" data-id="${a.id}">Verwijderen</button>` : ''}`, { kind: 'asset' });
+    ${a && isRek ? '' : `<button class="btn primary" data-act="save-asset" data-id="${a ? a.id : ''}">Opslaan</button>
+    ${a ? `<button class="btn danger" data-act="del-asset" data-id="${a.id}">Verwijderen</button>` : ''}`}`, { kind: 'asset' });
 }
 function sheetAssetVal(id) {
   const y = S.settings.year, t = today(), mx = iso(t) > yE(y) ? yE(y) : iso(t), list = S.assets.filter(a => a.type !== 'rek' || a.id === id);
@@ -4129,7 +4141,7 @@ function debtsHtml() {
     const af = debtAftrek(d, c.next.int);
     const sub = c.vorm === 'opbouw' ? `${String(+d.rate || 0).replace('.', DEC)}% ${T('rente')}` : !c.left ? T('Afgelopen') : `${eur(c.next.pay - af)} ${T(af ? 'netto p/m' : 'p/m')} · ${T('nog {} jr').replace('{}', Math.ceil(c.left / 12))}`;
     const fS = shareF(d.share), cb = c.bal * fS;   // gedeeld: alleen jouw deel
-    return `<button class="list-btn debt-row" data-act="debt-open" data-id="${d.id}"><span translate="no">${esc(d.name)}${d.share && d.share.on ? `<span class="sh-tag">${shareTxt(d.share)}</span>` : ''}${d.inNet === false ? `<span class="eye-off" title="${T('Telt niet mee in je vermogen')}">${EYE_OFF_SVG}</span>` : ''}<small class="paid">${sub}</small></span><span class="r ${own ? 'pos' : 'neg'}">${own ? '' : '−'}${eur(cb)}</span>
+    return `<button class="list-btn debt-row" data-act="debt-open" data-id="${d.id}"><span translate="no">${esc(d.name)}${d.inNet === false ? `<span class="eye-off" title="${T('Telt niet mee in je vermogen')}">${EYE_OFF_SVG}</span>` : ''}<small class="paid">${sub}</small></span><span class="r ${own ? 'pos' : 'neg'}">${own ? '' : '−'}${eur(cb)}</span>
       <i class="debt-line"><i style="width:${(frac * 100).toFixed(1)}%;background:${own ? 'var(--ok)' : 'var(--sav)'}"></i></i></button>`; }).join('') +
     (() => { const tot = sum(D.map(d => (d.kind === 'uitlening' ? 1 : -1) * debtCalc(d, today()).bal * shareF(d.share))); return D.length > 1 ? `<div class="list-btn plain debt-tot"><span>${T('Totaal')}</span><span class="r ${tot < 0 ? 'neg' : 'pos'}">${tot < 0 ? '−' : ''}${eur(Math.abs(tot))}</span></div>` : ''; })() + `</div>`;
 }
@@ -4707,7 +4719,7 @@ const ACT = {
     const oldName = a.name, linked = a.id && isBeleg(a) ? S.lines.filter(l => isInv(l) && lineAcc(l) === a.id) : [];
     Object.assign(a, { name, type, line: val('#a-line'), ret: isNaN(rt) ? aType({ type }).ret : rt });
     if (linked.length === 1 && oldName !== name) { linked[0].inv = true; linked[0].acc = a.id; linked[0].name = name; }
-    if ($('#a-auto') && $('#a-auto').checked) delete a.start[y]; else a.start[y] = isNaN(st) ? 0 : st;
+    if ($('#a-auto') && ($('#a-auto').dataset.inv ? !$('#a-auto').checked : $('#a-auto').checked)) delete a.start[y]; else a.start[y] = isNaN(st) ? 0 : st;
     save(); render(); sheetWealth(); toast('Opgeslagen');
   },
   'del-asset': el => confirmSheet('Verwijderen?', 'De belegging of bezitting, de ingevoerde waarden en de geboekte aankopen worden verwijderd.', 'del-asset-do', el.dataset.id),
@@ -5172,8 +5184,8 @@ document.addEventListener('change', e => {
   if (t.id === 'k-tx' && t.value) { const o = t.selectedOptions[0]; $('#k-amt').value = String(o.dataset.amt).replace('.', DEC); $('#k-date').value = o.dataset.date; return; }
   if (t.classList && t.classList.contains('per-acc')) { const L = $$('.per-acc').filter(x => x.checked).map(x => x.value); S.settings.perAcc = L.length ? L : ['']; save(); render(); if (!L.length) sheetPerOpts(); return; }
   if (t.classList && t.classList.contains('prog-acc')) { const L = $$('.prog-acc').filter(x => x.checked).map(x => x.value); S.settings.progAcc = L.length ? L : ['']; save(); render(); if (!L.length) sheetProgOpts(); return; }
-  if (t.id === 'a-auto') { const f = $('#a-start'); f.disabled = t.checked; if (t.checked) f.value = numIn(+t.dataset.prev); return; }
-  if (t.id === 'auto-start') { S.settings.startAuto = t.checked; save(); render(); sheetAccounts(); toast(t.checked ? 'Startsaldo wordt automatisch overgenomen' : 'Startsaldo zelf invullen'); return; }
+  if (t.id === 'a-auto') { const f = $('#a-start'), auto = t.dataset.inv ? !t.checked : t.checked; f.disabled = auto; if (auto) f.value = numIn(+t.dataset.prev); return; }
+  if (t.id === 'auto-start') { S.settings.startAuto = !t.checked; save(); render(); sheetAccounts(); return; }
   if (t.dataset.sptg != null && SPED) { SPED.rows[+t.dataset.sptg].target = t.value; return showSplit(); }
   if (t.dataset.spamt != null && SPED) { const v = parseNum(t.value); SPED.rows[+t.dataset.spamt].amt = isNaN(v) ? 0 : r2(Math.abs(v)); return showSplit(); }
   if (t.id === 'sp-learn' && SPED) { SPED.learn = t.checked; return; }
