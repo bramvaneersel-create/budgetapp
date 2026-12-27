@@ -241,9 +241,9 @@ function prevYearStart() {
     for (const k of Object.keys(bud0)) delete bud0[k]; Object.assign(bud0, o.budgets); S.budgets = bud0;
     for (const k of ['lines', 'dyme', 'pots', 'extraInc', 'extraUit']) { arr0[k].length = 0; arr0[k].push(...o.arr[k]); S[k] = arr0[k]; } };
   AUTO_BUSY = true;
-  // loopt het vorige jaar nog, dan: rekening zonder bankkoppeling → exact de laatste stand (geen verwachting); met koppeling → verwachte eindstand
+  // loopt het vorige jaar nog, dan: exact de laatste stand (ingevoerd of uit de bankkoppeling), geen verwachting
   const lk = new Set(S.settings.bankLinked || []);
-  try { switchYear(y - 1); const pm = model(), open = pm.cur >= 0 && pm.cur <= 11, e = open && !lk.has('main') ? pm.savingsNow : pm.eind, am = {}, pots = {}; for (const x of pm.assets || []) am[x.id] = r2(open && !lk.has(x.id) ? x.now : x.end);
+  try { switchYear(y - 1); const pm = model(), open = pm.cur >= 0 && pm.cur <= 11, e = open ? pm.savingsNow : pm.eind, am = {}, pots = {}; for (const x of pm.assets || []) am[x.id] = r2(open ? x.now : x.end);
     for (const p of potsNow(pm)) if (!p.sys) pots[p.id] = r2(Math.max(0, p.amt)); for (const p of (S.savPots || []).filter(p => !p.sys && p.acc)) pots[p.id] = r2(Math.max(0, extPotAmt(pm, p)));
     restore(); const dep = plan().sparen[0] || 0; return { end: r2(e), dep: r2(dep), val: r2(e), assets: am, pots }; }
   catch (err) { restore(); return null; }
