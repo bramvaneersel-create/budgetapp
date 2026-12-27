@@ -196,11 +196,20 @@ function switchYear(ny) {
   else { st.startSavings = 0; st.invStart = 0; st.startAuto = !!S.yearSet[ny - 1]; S.baseline = null; }
   st.year = ny;
 }
+// maand 'jan' of 'dec' bij het verkeerde jaar (bijv. 25 dec als januari van het oude jaar) → juiste boekjaar
+function fixKy(x) {
+  if (!x || x.k == null || x.ky == null || !x.date) return;
+  if (x.k === 0 && x.date >= iso(periods(x.ky)[11].start)) x.ky++;
+  else if (x.k === 11 && x.date <= iso(periods(x.ky)[0].end)) x.ky--;
+}
+function fixAllKy() { for (const x of [...(S.tx || []), ...(S.moves || []), ...((S.pending && S.pending.items) || [])]) fixKy(x); }
 // welk boekjaar is het op een datum? (begint het jaar al in december, dan hoort eind december bij het volgende jaar)
 function bookYearOf(d = today()) { return bY(iso(d)); }
 // boekjaar bijwerken: lege (nieuwe) jaren krijgen het juiste jaartal, en bestaan de budgetten voor het nieuwe jaar al, dan schuift de app door
-function syncBookYear() {
-  const st = S.settings, y = +st.year, by = bookYearOf(); if (by === y || by !== y + 1) return false;
+function syncBookYear(any) {
+  const st = S.settings, y = +st.year, by = bookYearOf(); if (by === y) return false;
+  if (any && by === y - 1) { if (S.yearSet[by] || (S.budgets && S.budgets[by])) { switchYear(by); save(); return true; } return false; }   // jaarstart naar later gezet
+  if (by !== y + 1) return false;
   const P = periods(y), hasTx = S.tx.some(t => t.date >= iso(P[0].start) && t.date <= iso(P[11].end)) || S.yearSet[y - 1];
   if (!hasTx && !S.yearSet[by]) {   // nog geen gegevens in dit jaar: alleen het jaartal goedzetten
     if (S.budgets && S.budgets[y]) { S.budgets[by] = S.budgets[y]; delete S.budgets[y]; }
@@ -298,6 +307,7 @@ const yS = y => S.settings.yearStart === 'dec' ? decPay(y - 1) : `${y}-01-01`;
 const yE = y => S.settings.yearStart === 'dec' ? iso(addDays(fromIso(decPay(y)), -1)) : `${y}-12-31`;
 function periods(y) {
   const P = [];
+  if (S.settings.yearStart === 'cal') { for (let m = 0; m < 12; m++) { const s = D(y, m, 1), e = D(y, m + 1, 0); P.push({ k: m, start: s, end: e, days: dayDiff(s, e) + 1 }); } return P; }
   for (let m = 0; m < 12; m++) {
     // nieuw jaar begint bij het salaris in januari (standaard) of al bij het salaris in december van het jaar ervoor
     const pd = mm => mm < 0 ? payday(y - 1, 11) : mm > 11 ? payday(y + 1, mm - 12) : payday(y, mm), off = S.settings.yearStart === 'dec' ? -1 : 0;
@@ -635,11 +645,11 @@ function model() {
   }
 
   // 2. Mutaties
-  const yS = D(y, 0, 1), yE = D(y, 11, 31), clampK = dt => Math.max(0, Math.min(11, periodOf(P, dt)));
+  const yS0 = fromIso(yS(y)), yE0 = fromIso(yE(y)), clampK = dt => Math.max(0, Math.min(11, periodOf(P, dt)));
   const opn = z12(), opnX = z12(), spaarUitg = z12(), lopUitg = z12(), kas = z12(), koopSp = z12(), potSpent = {}, potVrijK = z12();
   let firstVrijMove = null;
   for (const m of S.moves) {
-    const dt = fromIso(m.date); if (dt < yS || dt > yE) continue;
+    const dt = fromIso(m.date); if (dt < yS0 || dt > yE0) continue;
     const k = m.k != null && m.ky === y ? m.k : clampK(dt);
     if (m.kind === 'opname') { if (m.acc) opnX[k] += m.amt; else opn[k] += m.amt; }
     else if (m.kind === 'kas') { kas[k] += m.amt; potSpent.kas = (potSpent.kas || 0) + m.amt; }
@@ -652,7 +662,7 @@ function model() {
       if (p.vrij) { potVrijK[k] += m.amt; if (firstVrijMove === null || k < firstVrijMove) firstVrijMove = k; }
     }
   }
-  const lastKas = S.moves.filter(m => m.kind === 'kas' && fromIso(m.date) >= yS && fromIso(m.date) <= yE).sort((a, b) => b.date.localeCompare(a.date))[0] || null;
+  const lastKas = S.moves.filter(m => m.kind === 'kas' && fromIso(m.date) >= yS0 && fromIso(m.date) <= yE0).sort((a, b) => b.date.localeCompare(a.date))[0] || null;
   const kasThisPeriod = inYear && S.moves.some(m => m.kind === 'kas' && fromIso(m.date) >= P[cur].start && fromIso(m.date) <= P[cur].end);
 
   // 3. Jaarbudgetten. Vrije-ruimte-posten: half 'wat er nog in het budget zit', half 'je tempo tot nu toe'
@@ -1102,7 +1112,7 @@ function jaarBudgetsHtml(m, compact) {
   const pct = Math.round(pace * 100);
   h += `<div class="card year-prog"><div class="row"><span class="lbl">Jaar verstreken</span><b>${pct}%</b></div>
     <div class="bar"><div class="fill prog" style="width:${pct}%"></div></div>
-    <div class="meta"><span>${dShort(m.P[0].start)}</span><span>${m.inYear ? 'vandaag ' + dShort(m.T) : ''}</span><span>${dShort(D(m.y, 11, 31))}</span></div>
+    <div class="meta"><span>${dShort(m.P[0].start)}</span><span>${m.inYear ? 'vandaag ' + dShort(m.T) : ''}</span><span>${dShort(fromIso(yE(m.y)))}</span></div>
     ${(() => {
       const doel = m.pl.jaarDoel, grens = m.pl.jaarGrens;
       const spent = sum(S.dyme.map(d => m.dyYtd[d.id] || 0)) + sum(vrijPots().map(p => m.potSpent[p.id] || 0));
@@ -1210,8 +1220,8 @@ function renderBudget(m) {
     const nowTot = (main ? saldoNu : 0) + sum(xRows.map(x => x.now)), depTot = (main ? dep : 0) + sum(xRows.map(x => x.dep)), afterTot = nowTot + depTot + (main ? budSaldo - ovK : 0);
     const title = [...(main ? [mainAcc()] : []), ...X.map(a => a.name)].join(' + ');
     ui.accCardHtml = `<div class="card" style="margin-top:18px"><div class="row"><div class="lbl" translate="no">${esc(title)}</div><button class="info-btn" data-act="per-opts" aria-label="${T('Rekeningen kiezen')}">i</button></div>
-      <div class="sub" style="margin-bottom:6px">${T('Deze periode')} · ${pre ? dShort(D(m.y, 0, 1)) : dShort(p.start)} – ${dShort(p.end)}</div>
-      ${main ? `<div class="kv"><span>${T('Startsaldo')} ${X.length ? `<span translate="no">${esc(mainAcc())}</span> ` : ''}<small class="sub">${pre ? `(${dShort(D(m.y, 0, 1))}, ${T('vóór storting')})` : `(${dShort(p.start)}, ${T('na storting')})`}</small></span><b>${eur(startS)}</b></div>
+      <div class="sub" style="margin-bottom:6px">${T('Deze periode')} · ${pre ? dShort(fromIso(yS(m.y))) : dShort(p.start)} – ${dShort(p.end)}</div>
+      ${main ? `<div class="kv"><span>${T('Startsaldo')} ${X.length ? `<span translate="no">${esc(mainAcc())}</span> ` : ''}<small class="sub">${pre ? `(${dShort(fromIso(yS(m.y)))}, ${T('vóór storting')})` : `(${dShort(p.start)}, ${T('na storting')})`}</small></span><b>${eur(startS)}</b></div>
       ${opn ? `<div class="kv"><span>${T('Opgenomen')}</span><b class="neg">−${eur(opn)}</b></div>` : ''}
       ${uit ? `<div class="kv"><span>${T('Uitgaven vanaf deze rekening')}</span><b>−${eur(uit)}</b></div>` : ''}
       ${perPot.map(([n, v]) => `<div class="kv sub-kv"><span>${esc(n)}</span><span>${eur(v)}</span></div>`).join('')}
@@ -1454,7 +1464,7 @@ function renderInstel(m) {
   h += `<h2>Salaris</h2>
     <label class="fld"><span>Salaris op dag</span><input type="number" inputmode="numeric" min="1" max="28" data-set="payday" value="${st.payday}"></label>
     <p class="hint">Valt de salarisdag in het weekend of op een feestdag, dan geldt de werkdag ervoor.</p>
-    <label class="fld"><span>${T('Nieuw jaar begint')}</span><select data-set="yearStart"><option value="jan"${st.yearStart !== 'dec' ? ' selected' : ''}>${T('Bij het salaris in januari')}</option><option value="dec"${st.yearStart === 'dec' ? ' selected' : ''}>${T('Bij het salaris in december')}</option></select></label>
+    <label class="fld"><span>${T('Nieuw jaar begint')}</span><select data-set="yearStart"><option value="cal"${st.yearStart === 'cal' ? ' selected' : ''}>${T('Op 1 januari')}</option><option value="dec"${st.yearStart === 'dec' ? ' selected' : ''}>${T('Bij het salaris in december')}</option><option value="jan"${st.yearStart !== 'dec' && st.yearStart !== 'cal' ? ' selected' : ''}>${T('Bij het salaris in januari')}</option></select></label>
     <p class="hint">${T('Krijg je eind december al het salaris voor januari, kies dan december: je nieuwe jaar begint dan op die salarisdag.')}</p>
     <div class="card tight"><div class="list-btn plain grp"><span>Salarisdagen ${m.y}</span><span class="r"></span></div>
       <div class="paydays">${P.map(p => `<span class="${p.start.getDate() !== +st.payday ? 'moved' : ''}">${dLong(p.start)}</span>`).join('')}</div></div>`;
@@ -3231,7 +3241,7 @@ function bankClassify(list) {
   }
   for (const t of fresh.sort((a, b) => a.date.localeCompare(b.date))) { const c = classify(t, ctx); t.cat = c.cat || 'Ongecategoriseerd'; t.how = c.how; t.why = c.why; t.target = c.target !== undefined ? c.target : S.catMap[t.cat]; if (!validTarget(t.target)) { t.target = ''; t.how = 'onzeker'; }
     // inkomsten die nergens aan gekoppeld zijn (bijv. een cadeau van oma) → Overige inkomsten van die maand
-    if (t.amt < 0 && (!t.target || (t.target === '__ignore' && t.how !== 'regel')) && !['Uitgesloten overboekingen', 'Sparen', 'Beleggen'].includes(t.cat)) { t.target = '__extra'; t.how = 'herkend'; t.why = 'overige inkomsten'; } t.id = uid(); t.ky = S.settings.year; t.k = suggestK(t, P);
+    if (t.amt < 0 && (!t.target || (t.target === '__ignore' && t.how !== 'regel')) && !['Uitgesloten overboekingen', 'Sparen', 'Beleggen'].includes(t.cat)) { t.target = '__extra'; t.how = 'herkend'; t.why = 'overige inkomsten'; } t.id = uid(); t.ky = S.settings.year; t.k = suggestK(t, P); fixKy(t);
     // bedrag gelijk aan een handmatig ingevoerde overige inkomst (bijv. terugbetaling lening) → die meteen voorstellen
     if (t.amt < 0 && !(t.how === 'regel' && t.target && t.target !== '__extra')) { const e = extraMatch(t, ctx); if (e) { t.target = '__extra'; t.how = 'herkend'; t.why = `overige inkomst “${e.name}”`; t.ext = e.id; t.k = e.k; } }
     // terugbetaling van een gedeelde uitgave: met het exacte verwachte bedrag gaat die vóór een vaste regel
@@ -3264,7 +3274,9 @@ function targetOptions(sel, allowEmpty, credit = true) {
           (goals.length ? `<optgroup label="${T('Spaardoelen')}">${goals.map(l => o('line:' + l.id, potOf(l).name)).join('')}</optgroup>` : '');
       }
       const ls = S.lines.filter(l => l.type === ty), DB = (S.debts || []).filter(d => (d.kind === 'uitlening') === (ty === 'inkomen')), dbo = ty === 'vast' || ty === 'inkomen' ? DB.map(d => o('debt:' + d.id, d.name)).join('') : '';
-      if (ty === 'inkomen') return `<optgroup label="${T(lb)}">${ls.map(l => o('line:' + l.id, l.name)).join('')}${dbo}${o('__extra', 'Overige inkomsten')}</optgroup>`;
+      if (ty === 'inkomen') {   // een uitgave hoort niet op een inkomst (alleen tonen als hij er al op staat)
+        if (!credit) { const cur = [...ls.map(l => 'line:' + l.id), ...DB.map(d => 'debt:' + d.id), '__extra'].includes(sel); if (!cur) return ''; }
+        return `<optgroup label="${T(lb)}">${ls.map(l => o('line:' + l.id, l.name)).join('')}${dbo}${o('__extra', 'Overige inkomsten')}</optgroup>`; }
       return ls.length || dbo ? `<optgroup label="${T(lb)}">${ls.map(l => o('line:' + l.id, l.name)).join('')}${dbo}</optgroup>` : ''; }).join('') +
     (() => { const rs = S.moves.filter(m => m.kind === 'opname' && m.res && ((credit && resLeft(m) > 0.5) || 'res:' + m.id === sel));
       return rs.length ? `<optgroup label="${T('Opnames van spaarrekening')}">${rs.map(m => o('res:' + m.id, `Opname ${dShort(fromIso(m.date))} · nog ${eur(Math.max(0, resLeft(m)))} van ${eur(m.amt)}`)).join('')}</optgroup>` : ''; })() +
@@ -5136,7 +5148,7 @@ document.addEventListener('change', e => {
   if (t.dataset.set) {
     const k = t.dataset.set; let v;
     if (k === 'invLine' || k === 'yearStart') v = t.value;
-    if (k === 'yearStart') { S.settings.yearStart = v; if (syncBookYear()) { save(); render(); toast(T('Boekjaar {}').replace('{}', S.settings.year)); return; } }
+    if (k === 'yearStart') { S.settings.yearStart = v; fixAllKy(); if (syncBookYear(true)) { save(); render(); toast(T('Boekjaar {}').replace('{}', S.settings.year)); return; } }
     else if (YEAR_KEYS.includes(k)) { v = parseNum(t.value); if (isNaN(v)) v = 0; }
     else { v = parseInt(t.value, 10); if (isNaN(v)) return; if (k === 'payday') v = Math.min(28, Math.max(1, v)); }
     S.settings[k] = v; save(); render(); return;
@@ -5679,7 +5691,7 @@ for (const [flag, pre, K] of [['fixKl1', 'kleding', [["r7wtnoioqnn", "1b9c221c"]
     if (bud !== undefined && validTarget(bud)) own.bud = bud; delete own.fixDeel; txMove(own); deelAbsorb(own); }
   save(); })();
 ui.anim = ui.tab; render(); ui.anim = null;
-if (!S.demo && syncBookYear()) render();   // nieuw boekjaar al begonnen (bijv. salaris in december)
+fixAllKy(); if (!S.demo && syncBookYear()) render();   // nieuw boekjaar al begonnen (bijv. salaris in december)
 { const st = S.settings; let ch = false;   // eenmalig: bank vastleggen bij bestaande rekeningen
   if (st.accBank == null) { st.accBank = bankOf(mainAcc()); ch = true; }
   for (const a of extAccs()) if (a.bank == null) { a.bank = bankOf(a.name); ch = true; }
