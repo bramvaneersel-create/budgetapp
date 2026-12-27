@@ -824,8 +824,7 @@ html.wiz-boot .splash .seg:not(.bg){stroke:#5BC08F!important;animation-name:seg-
 .ny-done{display:flex;align-items:center;justify-content:space-between;margin-top:14px;padding:4px 2px}
 .ny-done span{color:var(--ok);font-weight:600;font-size:15px}.ny-done .link{color:var(--muted);font-size:14px;font-weight:500}
 .del-sum{margin-bottom:12px}
-.pbar-band{position:absolute;top:-3px;bottom:-3px;z-index:1;border-radius:4px;pointer-events:none;
-  background:repeating-linear-gradient(45deg,color-mix(in srgb,var(--ink) 30%,transparent) 0 2px,transparent 2px 5px);outline:1px solid color-mix(in srgb,var(--ink) 25%,transparent)}
+
 .bk-acc{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line,rgba(0,0,0,.08))}
 .bk-acc:last-child{border-bottom:0}
 .bk-acc>div{display:flex;flex-direction:column;min-width:0}
@@ -882,8 +881,7 @@ html.wiz-boot .splash .seg:not(.bg){stroke:#5BC08F!important;animation-name:seg-
 .ny-done{display:flex;align-items:center;justify-content:space-between;margin-top:14px;padding:4px 2px}
 .ny-done span{color:var(--ok);font-weight:600;font-size:15px}.ny-done .link{color:var(--muted);font-size:14px;font-weight:500}
 .del-sum{margin-bottom:12px}
-.pbar-band{position:absolute;top:-3px;bottom:-3px;z-index:1;border-radius:4px;pointer-events:none;
-  background:repeating-linear-gradient(45deg,color-mix(in srgb,var(--ink) 30%,transparent) 0 2px,transparent 2px 5px);outline:1px solid color-mix(in srgb,var(--ink) 25%,transparent)}
+
 .bk-acc{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line,rgba(0,0,0,.08))}
 .bk-acc:last-child{border-bottom:0}
 .bk-acc>div{display:flex;flex-direction:column;min-width:0}
@@ -963,3 +961,25 @@ html.wiz-boot .splash .seg:not(.bg){stroke:#5BC08F!important;animation-name:seg-
 .eye-off svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .wf-h{margin:16px 0 2px;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
 .wf .wf-row span small{display:block}
+.live-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-left:7px;vertical-align:2px;box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 22%,transparent)}
+.wf .wf-fold{margin:0}
+.wf .fold-row{width:100%;background:none;border:0;border-bottom:1px solid var(--line,rgba(127,127,127,.15));font:inherit;color:inherit;text-align:left;cursor:pointer}
+.wf .wf-chev{font-style:normal;color:var(--faint);display:inline-block;margin-left:6px;transition:transform .2s}
+.wf .wf-fold.open>.fold-row .wf-chev{transform:rotate(90deg)}
+.wf .wf-fold .fold-b{padding:2px 0 8px}
+.bar.has-band{position:relative}
+.pbar-band{position:absolute;top:0;bottom:0;z-index:2;border-radius:inherit;pointer-events:none;
+  background:repeating-linear-gradient(45deg,color-mix(in srgb,var(--ink) 35%,transparent) 0 2px,transparent 2px 5px)}
+.smart-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.smart-row>span{flex:1;cursor:pointer}
+.smart-row.off .switch{opacity:.35}
+.switch{position:relative;display:inline-block;width:46px;height:28px;flex:none}
+.switch input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.switch i{position:absolute;inset:0;border-radius:14px;background:var(--track,rgba(127,127,127,.3));transition:background .2s;pointer-events:none}
+.switch i::after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s}
+.switch input:checked+i{background:var(--accent)}
+.switch input:checked+i::after{transform:translateX(18px)}
+.ins-smart{position:relative;height:3px;margin:6px 0 0;border-radius:2px;background:var(--track,rgba(127,127,127,.15))}
+.ins-smart i{position:absolute;top:-3px;width:2px;height:9px;background:var(--accent);border-radius:1px}
+.ins-smart-t{font-size:11.5px;color:var(--muted);margin-top:4px}
+.chart .t-season{fill:none;stroke:var(--muted);stroke-width:1.6;stroke-dasharray:none;stroke-linejoin:round;opacity:.75}

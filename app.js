@@ -357,6 +357,25 @@ function budSeason(y) {
   }
   BSEASON_CACHE = { ck, v }; return v;
 }
+/* ───────────── Slimme budgetten: seizoenspatroon uit vorige jaren ─────────────
+   Wanneer geef je meer of minder uit? Na minstens 1 jaar gegevens verdeelt de app het jaarbudget naar dat patroon. */
+const smartMonths = y => Math.max(0, ...Object.values(budSeason(y)).map(v => v.months || 0));
+const smartOK = y => smartMonths(y) >= 12;
+const smartOn = y => !!S.settings.smartBud && smartOK(y);
+// maandbudgetten samen: patroon per maand (gemiddelde uitgaven per kalendermaand) en het jaarbudget daarover verdeeld
+function smartMonthly(m) {
+  const SS = budSeason(m.y), avg = z12(), bud = z12(); let any = false;
+  for (const d of S.dyme) { const se = SS[d.id], yr = sum(d.doel.map(v => +v || 0));
+    for (let k = 0; k < 12; k++) { const flat = +d.doel[k] || 0;
+      if (se && se.months >= 12) { any = true; avg[k] += se.ann * se.sh[k]; bud[k] += yr * se.sh[k]; } else { bud[k] += flat; } } }
+  return any ? { avg, bud } : null;
+}
+// jaarbudget: hoeveel had je tot nu toe 'mogen' uitgeven om eind van het jaar binnen budget te blijven (naar je patroon)
+function smartToDate(m, id, doel) {
+  const se = budSeason(m.y)[id]; if (!se || se.months < 12 || !(doel > 0)) return null;
+  const k = Math.min(Math.max(m.cur, 0), 12), f = m.cur >= 0 && m.cur <= 11 ? m.frac : 0;
+  return r2(doel * (sum(se.sh.slice(0, k)) + (k < 12 ? se.sh[k] * f : 0)));
+}
 /* ───────────── plan ───────────── */
 function plan() {
   const t = { inkomen: z12(), vast: z12(), sparen: z12(), overboeking: z12(), dd: z12(), dg: z12() };
@@ -741,13 +760,17 @@ function niceStep(raw) { const p = 10 ** Math.floor(Math.log10(raw || 1)); const
 
 function chart(m) {
   const W = 340, H = 176, pl = 30, pr = 4, pt = 8, pb = 20, iw = W - pl - pr, ih = H - pt - pb;
-  const max = Math.max(...m.pl.dg, ...m.pl.dd, ...m.dyExp, 50) * 1.1;
+  // patroon uit vorige jaren: verwacht = jaarbudget verdeeld naar hoe je normaal per maand uitgeeft; met Slimme budgetten ook het doel per maand
+  const SM = smartMonthly(m), on = SM && smartOn(m.y);
+  const exp = k => SM && m.kind[k] === 'forecast' ? SM.bud[k] : m.dyExp[k];
+  const ddK = k => on ? SM.bud[k] : m.pl.dd[k], dgK = k => on ? SM.bud[k] * (m.pl.dd[k] > 0 ? m.pl.dg[k] / m.pl.dd[k] : 1) : m.pl.dg[k];
+  const max = Math.max(...m.pl.dg, ...m.pl.dd, ...m.dyExp, ...(SM ? [...SM.bud, ...SM.avg] : []), 50) * 1.1;
   const y = v => pt + ih - (v / max) * ih, bw = iw / 12, step = niceStep(max / 3);
   let s = `<svg viewBox="0 0 ${W} ${H}" class="chart${ui.anim === 'dash' ? ' anim' : ''}" role="img" aria-label="Uitgaven maandbudgetten per maand">` +
     `<defs><pattern id="hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="4" class="hatch-bg"/><line x1="0" y1="0" x2="0" y2="4" class="hatch-ln"/></pattern></defs>`;
   for (let v = 0; v < max; v += step) s += `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${pl - 4}" y="${y(v) + 3}" class="axis" text-anchor="end">${shortK(v)}</text>`;
   for (let k = 0; k < 12; k++) {
-    const x = pl + k * bw, bx = x + bw * .17, w = bw * .66, kd = m.kind[k], tot = m.dyExp[k], dd = m.pl.dd[k], dg = m.pl.dg[k];
+    const x = pl + k * bw, bx = x + bw * .17, w = bw * .66, kd = m.kind[k], tot = exp(k), dd = ddK(k), dg = dgK(k);
     const h = v => Math.max(0, ih + pt - y(v));
     if (ui.sel === k) s += `<rect x="${x + 1}" y="${pt}" width="${bw - 2}" height="${ih}" rx="5" class="selbg"/>`;
     s += `<g style="--d:${k}">`;
@@ -765,7 +788,8 @@ function chart(m) {
     s += `<rect x="${x}" y="0" width="${bw}" height="${H}" class="hit" data-act="chart-sel" data-k="${k}"/>`;
   }
   const av = avgActual(m);   // gemiddelde van de maanden met werkelijke uitgaven
-  if (av != null) s += `<line x1="${pl}" x2="${W - pr}" y1="${y(av)}" y2="${y(av)}" class="t-avg"/><text x="${W - pr - 2}" y="${y(av) - 3}" class="axis avg-lbl" text-anchor="end">gem. ${shortK(av)}</text>`;
+  if (SM) s += `<polyline points="${SM.avg.map((v, k) => `${(pl + k * bw + bw / 2).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}" class="t-avg t-season"/>`;   // grijze lijn: wat je normaal per maand uitgeeft
+  else if (av != null) s += `<line x1="${pl}" x2="${W - pr}" y1="${y(av)}" y2="${y(av)}" class="t-avg"/><text x="${W - pr - 2}" y="${y(av) - 3}" class="axis avg-lbl" text-anchor="end">gem. ${shortK(av)}</text>`;
   return s + `</svg>`;
 }
 const avgActual = m => { const v = []; for (let k = 0; k < 12; k++) if (m.kind[k] === 'actual') v.push(m.dyExp[k]); return v.length ? sum(v) / v.length : null; };
@@ -1181,7 +1205,7 @@ function renderBudget(m) {
         const done = Math.max(0, Math.min(1, ((m.cur < 0 ? 0 : Math.min(m.cur, 12)) + (m.cur >= 0 && m.cur <= 11 ? m.frac : 0)) / 12)), u = 0.03 + 0.27 * (1 - done);
         const lo = m.vrijExp * (1 - u), hi = m.vrijExp * (1 + u), mx = Math.max(m.pl.jaarGrens || m.pl.jaarDoel || 1, m.vrijExp, hi) * 1.08;
         const band = `<div class="pbar-band" style="left:${(Math.max(0, lo) / mx * 100).toFixed(1)}%;width:${((hi - Math.max(0, lo)) / mx * 100).toFixed(1)}%"></div>`;
-        return bar(m.vrijExp, m.pl.jaarDoel, m.pl.jaarGrens, null, st, mx).replace(/^(\s*<div class="bar[^"]*"[^>]*>)/, '$1' + band);
+        return bar(m.vrijExp, m.pl.jaarDoel, m.pl.jaarGrens, null, st, mx).replace(/^(\s*<div class="bar)([^"]*"[^>]*>)/, '$1 has-band$2' + band);
       })()}</div>`;
     if (m.nAvg) {
       const bud = sum(m.pl.budgetM) / 12, bdy = sum(m.pl.dd) / 12, bpot = m.pl.potDoel / 12;
@@ -1312,8 +1336,11 @@ function renderSpaar(m) {
   const vHead = `<div class="card"><div class="lbl">${any || DN.length || depsNow() ? 'Totaal vermogen' : 'Huidige stand'}</div>
     <div class="big" style="margin:6px 0 4px">${eur(m.savingsNow + m.invNow + m.othNow + debtsNet() + depsNow() + payBalNow())}</div>`;
   const vList = `${(() => { const ex = m.otherA.filter(x => x.a.type === 'rek');
-      const pb = S.settings.payBal && S.settings.dailyBank ? S.settings.payBal : null;
-      return `<div class="kv" style="margin-top:8px"><span>${T('Rekeningen')}</span><b>${eur(m.savingsNow + sum(ex.map(x => x.now)) + payBalNow())}</b></div>${pb ? `<div class="kv sub-kv"><span translate="no">${esc(S.settings.dailyNick || S.settings.dailyBank)}<small class="paid">${T('opgehaald')} ${dShort(fromIso(pb.d))}</small></span><span>${eur(pb.v)}</span></div>` : ''}<div class="kv sub-kv"><span translate="no">${esc(mainAcc())}</span><span>${eur(m.savingsNow)}</span></div>` + ex.map(x => `<div class="kv sub-kv"><span translate="no">${esc(x.name)}</span><span>${eur(x.now)}</span></div>`).join('');
+      const pb = S.settings.payBal && S.settings.dailyBank ? S.settings.payBal : null, td = iso(today());
+      // groen puntje: vandaag via de bank opgehaald (live)
+      const live = on => on ? `<i class="live-dot" title="${T('Live')}"></i>` : '';
+      const mainLive = S.moves.some(x => x.kind === 'kas' && x.note === 'bank' && x.date === td), extLive = x => (S.settings.bankLinked || []).includes(x.id) && (x.a.vals || []).some(v => v.date === td);
+      return `<div class="kv" style="margin-top:8px"><span>${T('Rekeningen')}</span><b>${eur(m.savingsNow + sum(ex.map(x => x.now)) + payBalNow())}</b></div>${pb ? `<div class="kv sub-kv"><span translate="no">${esc(S.settings.dailyNick || S.settings.dailyBank)}${live(pb.d === td)}</span><span>${eur(pb.v)}</span></div>` : ''}<div class="kv sub-kv"><span translate="no">${esc(mainAcc())}${live(mainLive)}</span><span>${eur(m.savingsNow)}</span></div>` + ex.map(x => `<div class="kv sub-kv"><span translate="no">${esc(x.name)}${live(extLive(x))}</span><span>${eur(x.now)}</span></div>`).join('');
 })()}
     ${m.hasInv ? `<div class="kv"><span>Beleggingen</span><b>${eur(m.invNow)}</b></div>` +
       (m.belegA.length > 1 ? m.belegA.map(x => `<div class="kv sub-kv"><span>${esc(x.name)}</span><span>${eur(x.now)}</span></div>`).join('') : '') : ''}
@@ -1346,7 +1373,6 @@ function renderSpaar(m) {
   h += debtsHtml() + depositsHtml();   // schulden en deposito's direct onder de verdeling
   // grafiek met keuze: spaarrekening, samen of beleggingen
   const cm = m.hasInv ? ui.chartMode : 'spaar', cs = chartSeries(m, cm);
-  h += growCard(m);
   h += `<div class="card" id="ch-card" style="--cl:${chartCol(cm)}"><div class="row"><div class="lbl" id="ch-title">${CHART_TITLE[cm]} ${m.y}</div><span class="sub" style="font-size:12px" id="ch-exp">${eur(cs.end)} verwacht</span></div>
     ${m.hasInv ? `<div class="seg seg-sm" id="ch-seg">${CHART_MODES.map(([k, l]) => `<button data-act="chart-mode" data-mode="${k}" class="${k === cm ? 'on' : ''}">${l}</button>`).join('')}</div>` : ''}
     <div id="vchart">${chartSvg(m, cs)}</div>
@@ -1389,6 +1415,9 @@ function renderInstel(m) {
   h += `<h2>Vermogen</h2><div class="card tight">
     <button class="list-btn" data-act="sheet-saldo"><span>${T('Saldo rekening')}</span><span class="r"></span></button>
     <button class="list-btn" data-act="sheet-assetval"><span>${T('Waarde beleggingen')}</span><span class="r"></span></button></div>`;
+  { const ok = smartOK(+st.year), mo = smartMonths(+st.year);
+    h += `<h2>${T('Slimme functies')}</h2><div class="card tight"><div class="list-btn smart-row${ok ? '' : ' off'}"><span data-act="smart-info">${T('Slimme budgetten')}<small class="paid">${ok ? T('budget per maand naar je uitgavenpatroon') : T('Kan pas na 1 jaar aan gegevens (nu {} maanden)').replace('{}', mo)}</small></span>
+      <label class="switch"><input type="checkbox" id="smart-bud"${smartOn(+st.year) ? ' checked' : ''}${ok ? '' : ' disabled'}><i></i></label></div></div>`; }
   h += `<h2>${T('Handmatig boeken')}</h2><div class="card tight">
     <button class="list-btn" data-act="sheet-opname"><span>${T('Geld reserveren')}<small class="paid">${T('van een rekening, wordt gekoppeld bij import')}</small></span><span class="r"></span></button>
     <button class="list-btn" data-act="sheet-uitgave"><span>${T('Losse mutatie')}<small class="paid">${T('uitgave of inkomst, van elke rekening')}</small></span><span class="r"></span></button></div>`;
@@ -1788,31 +1817,42 @@ function progCard(m) {
 function wealthForecastCard(m) {
   const F = ['', ...m.assets.filter(x => x.used).map(x => x.id)].map(a => accForecast(m, a)).filter(Boolean);
   const kindOf = f => f.id === '' ? 'rek' : (S.assets.find(a => a.id === f.id) || {}).type === 'rek' ? 'rek' : f.beleg ? 'beleg' : 'oth';
-  const endD = m.P[11].end, DN = (S.debts || []).filter(d => d.inNet !== false);
-  const debts = DN.map(d => { const now = debtCalc(d, today()).bal, end = debtCalc(d, endD < today() ? today() : endD).bal; return { d, own: d.kind === 'uitlening', delta: now - end }; });
-  const deps = (S.deposits || []).map(d => ({ d, delta: depCalc(d, endD < today() ? today() : endD).now - depCalc(d).now }));
+  const endD = m.P[11].end, at = endD < today() ? today() : endD, DN = (S.debts || []).filter(d => d.inNet !== false);
+  const debts = DN.map(d => { const now = debtCalc(d, today()).bal, end = debtCalc(d, at).bal; return { d, own: d.kind === 'uitlening', delta: now - end, now, end }; });
+  const deps = (S.deposits || []).map(d => ({ d, delta: depCalc(d, at).now - depCalc(d).now }));
   const nowTot = m.savingsNow + m.invNow + m.othNow + debtsNet() + depsNow() + payBalNow();
-  const plus = [], min = [], add = (L, label, v, sub) => { if (Math.abs(v) >= 0.5) L.push({ label, v: Math.abs(v), sub }); };
+  const plus = [], min = [], add = (L, label, v, sub, parts) => { if (Math.abs(v) >= 0.5) L.push({ label, v: Math.abs(v), sub, parts: (parts || []).filter(p => Math.abs(p[1]) >= 0.5) }); };
   const main = F.find(f => f.id === ''), rek = F.filter(f => f.id !== '' && kindOf(f) === 'rek'), bel = F.filter(f => kindOf(f) === 'beleg'), oth = F.filter(f => kindOf(f) === 'oth');
-  const names = L => L.filter(f => f.nogIn >= 0.5).map(f => f.name).join(', ');
-  const R0 = [main, ...rek].filter(Boolean); add(plus, T('Nog storten op je rekeningen'), sum(R0.map(f => f.nogIn)), names(R0));
-  add(plus, T('Nog inleggen in beleggingen'), sum([...bel, ...oth].map(f => f.nogIn)), names([...bel, ...oth]));
-  const rente = sum([main, ...rek].filter(Boolean).map(f => f.ret)); (rente >= 0 ? add(plus, T('Rente op je rekeningen'), rente) : add(min, T('Rente op je rekeningen'), rente));
-  const rend = sum([...bel, ...oth].map(f => f.ret)); (rend >= 0 ? add(plus, T('Verwacht rendement beleggingen'), rend, `${T('op basis van je verwachte rendement')}`) : add(min, T('Verwacht koersverlies'), rend));
-  const afl = sum(debts.filter(x => !x.own && x.delta > 0).map(x => x.delta)); add(plus, T('Aflossing op leningen en hypotheek'), afl, T('je schuld wordt kleiner'));
-  const terug = sum(debts.filter(x => x.own && x.delta > 0).map(x => x.delta));   // uitgeleend geld dat terugkomt verandert je vermogen niet (van bezit naar rekening)
-  const dep = sum(deps.map(x => x.delta)); add(plus, T('Rente op deposito’s'), dep);
-  add(min, T('Nog verwacht uit te geven van je rekeningen'), sum(F.map(f => f.nogUit || 0)), T('jaarbudgetten en aanvullen van je lopende rekening'));
-  const opb = sum(debts.filter(x => !x.own && x.delta < 0).map(x => x.delta)); add(min, T('Rente die bij je leningen bijkomt'), opb, T('leningen die je nog niet aflost'));
+  const R0 = [main, ...rek].filter(Boolean), B0 = [...bel, ...oth], per = (L, k) => L.map(f => [f.name, f[k]]);
+  add(plus, T('Nog storten op je rekeningen'), sum(R0.map(f => f.nogIn)), '', per(R0, 'nogIn'));
+  add(plus, T('Nog inleggen in beleggingen'), sum(B0.map(f => f.nogIn)), '', per(B0, 'nogIn'));
+  const rente = sum(R0.map(f => f.ret)); add(rente >= 0 ? plus : min, T('Rente op je rekeningen'), rente, `${String(S.settings.interest).replace('.', DEC)}% ${T('per jaar')}`, per(R0, 'ret'));
+  const rend = sum(B0.map(f => f.ret)); add(rend >= 0 ? plus : min, rend >= 0 ? T('Verwacht rendement beleggingen') : T('Verwacht koersverlies'), rend, '', B0.map(f => [`${f.name} · ${String((S.assets.find(a => a.id === f.id) || {}).ret ?? '').replace('.', DEC)}%`, f.ret]));
+  const af = debts.filter(x => !x.own && x.delta > 0); add(plus, T('Aflossing op leningen en hypotheek'), sum(af.map(x => x.delta)), '', af.map(x => [x.d.name, x.delta]));
+  add(plus, T('Rente op deposito’s'), sum(deps.map(x => x.delta)), '', deps.map(x => [x.d.name, x.delta]));
+  // nog uit te geven: per jaarbudget en aanvullen van de lopende rekening
+  const from = Math.max(m.cur, 0), up = [];
+  for (const p of S.pots.filter(x => x.acct === 'spaar' && !x.sys && x.vrij)) { const v = (m.vrijRem[p.id] || 0) * (m.scale || 1); if (v >= 0.5) up.push([p.name, v]); }
+  const opn = m.cur > 11 ? 0 : sum(m.predOpn.slice(from)); if (opn >= 0.5) up.push([T('Aanvullen lopende rekening'), opn]);
+  const uitT = sum(F.map(f => f.nogUit || 0)); if (uitT - sum(up.map(x => x[1])) >= 0.5) up.push([T('Overig'), uitT - sum(up.map(x => x[1]))]);
+  add(min, T('Nog verwacht uit te geven van je rekeningen'), uitT, '', up);
+  const opb = debts.filter(x => !x.own && x.delta < 0); add(min, T('Rente die bij je leningen bijkomt'), sum(opb.map(x => x.delta)), T('leningen die je nog niet aflost'), opb.map(x => [x.d.name, -x.delta]));
   const end = nowTot + sum(plus.map(x => x.v)) - sum(min.map(x => x.v)), diff = end - nowTot;
-  const row = (x, sign) => `<div class="kv wf-row"><span>${esc(x.label)}${x.sub ? `<small class="paid">${esc(x.sub)}</small>` : ''}</span><b class="${sign > 0 ? 'pos' : 'neg'}">${sign > 0 ? '+' : '−'}${eur(x.v)}</b></div>`;
+  // elke regel: tik voor de onderbouwing (standaard ingeklapt)
+  const row = (x, sign, i) => { const k = 'wf' + (sign > 0 ? 'p' : 'm') + i, open = ui.fold && ui.fold[k], cls = sign > 0 ? 'pos' : 'neg';
+    return `<div class="fold wf-fold${open ? ' open' : ''}" data-fold="${k}"><button class="kv wf-row fold-row" data-act="fold"><span>${esc(x.label)}<i class="wf-chev">›</i>${x.sub ? `<small class="paid">${esc(x.sub)}</small>` : ''}</span><b class="${cls}">${sign > 0 ? '+' : '−'}${eur(x.v)}</b></button>
+      <div class="fold-b">${x.parts.length ? x.parts.map(p => `<div class="kv sub-kv"><span translate="no">${esc(p[0])}</span><span>${p[1] >= 0 === sign > 0 ? '' : '−'}${eur(Math.abs(p[1]))}</span></div>`).join('') : `<div class="kv sub-kv"><span>${T('Geen onderverdeling')}</span><span></span></div>`}</div></div>`; };
+  const accRows = [...(payBalNow() ? [[S.settings.dailyNick || S.settings.dailyBank, payBalNow(), payBalNow()]] : []), ...F.map(f => [f.name, f.now, f.end]), ...(H => H)([])];
+  const kNow = 'wfnow', kEnd = 'wfend';
   return `<div class="card wf"><div class="lbl">${T('Prognose vermogen eind')} ${m.y}</div>
     <div class="big" style="margin:6px 0 2px">${eur(end)}</div>
     <div class="sub ${diff >= 0 ? 'pos' : 'neg'}" style="font-weight:600">${diff >= 0 ? '▲' : '▼'} ${diff >= 0 ? '+' : '−'}${eur(Math.abs(diff))} ${T('t.o.v. nu')}${nowTot > 0 ? ` (${diff >= 0 ? '+' : '−'}${Math.abs(diff / nowTot * 100).toFixed(1).replace('.', DEC)}%)` : ''}</div>
-    <div class="kv" style="margin-top:14px"><span>${T('Vermogen nu')}</span><b>${eur(nowTot)}</b></div>
-    ${plus.length ? `<div class="wf-h pos">${T('Erbij tot eind')} ${m.y}</div>${plus.map(x => row(x, 1)).join('')}` : ''}
-    ${min.length ? `<div class="wf-h neg">${T('Eraf tot eind')} ${m.y}</div>${min.map(x => row(x, -1)).join('')}` : ''}
-    <div class="kv total"><span>${T('Verwacht vermogen eind')} ${m.y}</span><b>${eur(end)}</b></div>
+    <div class="fold wf-fold${ui.fold && ui.fold[kNow] ? ' open' : ''}" data-fold="${kNow}" style="margin-top:14px"><button class="kv fold-row" data-act="fold"><span>${T('Vermogen nu')}<i class="wf-chev">›</i></span><b>${eur(nowTot)}</b></button>
+      <div class="fold-b">${accRows.map(r => `<div class="kv sub-kv"><span translate="no">${esc(r[0])}</span><span>${eur(r[1])}</span></div>`).join('')}${depsNow() ? `<div class="kv sub-kv"><span>${T("Deposito's")}</span><span>${eur(depsNow())}</span></div>` : ''}${DN.length ? `<div class="kv sub-kv"><span>${T('Woning en leningen')}</span><span>${debtsNet() < 0 ? '−' : ''}${eur(Math.abs(debtsNet()))}</span></div>` : ''}</div></div>
+    ${plus.length ? `<div class="wf-h pos">${T('Erbij tot eind')} ${m.y}</div>${plus.map((x, i) => row(x, 1, i)).join('')}` : ''}
+    ${min.length ? `<div class="wf-h neg">${T('Eraf tot eind')} ${m.y}</div>${min.map((x, i) => row(x, -1, i)).join('')}` : ''}
+    <div class="fold wf-fold${ui.fold && ui.fold[kEnd] ? ' open' : ''}" data-fold="${kEnd}"><button class="kv total fold-row" data-act="fold"><span>${T('Verwacht vermogen eind')} ${m.y}<i class="wf-chev">›</i></span><b>${eur(end)}</b></button>
+      <div class="fold-b">${F.map(f => { const g = f.end - f.now; return `<div class="kv sub-kv"><span translate="no">${esc(f.name)}<small class="paid">${eur(f.now)} → ${eur(f.end)}</small></span><span class="${g < -0.5 ? 'neg' : g > 0.5 ? 'pos' : ''}">${g >= 0 ? '+' : '−'}${eur(Math.abs(g))}</span></div>`; }).join('')}</div></div>
     ${DN.length < (S.debts || []).length ? `<p class="hint" style="margin:8px 0 0">${T('Leningen die niet meetellen in je vermogen zijn niet meegerekend.')}</p>` : ''}</div>`;
 }
 function growCard(m) {
@@ -1969,6 +2009,9 @@ function budInsight(m, kind, id, b, per, spent, doel) {
     <div class="row"><span class="lbl">${remDays ? T('Verwacht totaal {}').replace('{}', y) : T('Totaal {}').replace('{}', y)}</span><b>${eur(tot)}</b></div>
     <div class="ins-bar"><i class="s" style="width:${(Math.max(0, spent) / mx * 100).toFixed(1)}%"></i><i class="e" style="width:${(rem / mx * 100).toFixed(1)}%"></i>${doel ? `<em style="left:${(doel / mx * 100).toFixed(1)}%"></em>` : ''}</div>
     <div class="ins-leg"><span><i class="s"></i>${T('uitgegeven')} ${eur(spent)}</span>${remDays ? `<span><i class="e"></i>${T('nog verwacht')} ${eur(rem)}</span>` : ''}</div>
+    ${(() => { if (!smartOn(y) || remDays === 0) return ''; const rec = smartToDate(m, id, doel); if (rec == null) return '';
+      const pct = rec > 0 ? Math.round((spent - rec) / rec * 100) : 0;
+      return `<div class="ins-smart"><i style="left:${(rec / mx * 100).toFixed(1)}%"></i></div><div class="ins-smart-t">${T('Aangeraden uitgaven')}: ${eur(rec)} · <span class="${pct > 0 ? 'neg' : 'pos'}">${pct > 0 ? '+' : pct < 0 ? '−' : ''}${Math.abs(pct)}% ${T('op schema')}</span></div>`; })()}
     ${doel ? `<div class="ins-res ${diff >= 0 ? 'pos' : 'neg'}">${diff >= 0 ? T('{} onder budget').replace('{}', eur(diff)) : T('{} boven budget').replace('{}', eur(-diff))}</div>` : ''}
     ${stats.length ? `<div class="ins-stats${stats.length === 4 ? ' four' : ''}">${stats.join('')}</div>` : ''}
   </div>`;
@@ -4864,6 +4907,9 @@ const ACT = {
   'pick-dyme': () => $('#file-dyme').click(),
   'sheet-bank': () => sheetBank(true),
   'sheet-payacc': () => sheetPayAcc(),
+  'smart-info': () => openSheet(T('Slimme budgetten'), `<p class="intro">${T('Je geeft niet elke maand evenveel uit. De app kijkt in je vorige jaren in welke maanden je meer of minder uitgeeft, en verdeelt je jaarbudget daarnaar. Zo zie je per maand een aangeraden budget, en kom je aan het eind van het jaar goed uit.')}</p>
+    <p class="intro">${T('In de grafiek op Overzicht staat je gemiddelde per maand als grijze lijn. Bij een jaarbudget zie je hoeveel je tot nu toe had mogen uitgeven.')}</p>
+    ${smartOK(+S.settings.year) ? '' : `<p class="intro wrn">${T('Kan pas na 1 jaar aan gegevens (nu {} maanden)').replace('{}', smartMonths(+S.settings.year))}</p>`}`),
   'drift-ask': el => { const l = S.lines.find(x => x.id === el.dataset.id); if (!l) return; const from = +el.dataset.from, to = +el.dataset.to, k = +el.dataset.k;
     pop(`<b style="display:block;font-size:17px;margin-bottom:6px" translate="no">${esc(l.name)}</b><p style="margin:0 0 14px">${T('Bedrag aanpassen van {a} naar {b}?').replace('{a}', eur2(from)).replace('{b}', eur2(to))}</p>
       <p class="sub" style="margin:-6px 0 14px">${k >= 11 ? T('Geldt voor heel {}.').replace('{}', +S.settings.year + 1) : T('Geldt vanaf {} t/m december.').replace('{}', MONF[k + 1])}</p>
@@ -5059,6 +5105,7 @@ document.addEventListener('change', e => {
   if (t.id === 'db-kind') { const h = t.value === 'hypotheek'; document.querySelectorAll('.db-h').forEach(e => e.hidden = !h); document.querySelectorAll('.db-l').forEach(e => e.hidden = h); { const w = $('#db-bud-w'); if (w) w.hidden = !h || !$('#db-exp').checked; }
     $('#db-amt-l').textContent = T(h ? 'Schuld bij ingang' : 'Bedrag'); $('#db-exp-l').textContent = T(t.value === 'uitlening' ? 'Terugbetaling als inkomen in het maandoverzicht' : 'Maandlast als uitgave in het maandoverzicht'); }
   if (t.id === 'acc-main' && t.value) { if (swapMain(t.value)) { save(); render(); sheetAccounts(); toast(T('Hoofdrekening is nu {}').replace('{}', mainAcc())); } return; }
+  if (t.id === 'smart-bud') { S.settings.smartBud = t.checked; save(); render(); }
   if (t.id === 'pay-nick') { S.settings.dailyNick = t.value.trim(); save(); render(); }
   if (t.classList && t.classList.contains('bk-pick')) { (S.settings.bankUid = S.settings.bankUid || {})[t.dataset.key] = t.value; save(); toast(T('Opgeslagen')); }
   if (t.id === 'acc-name') { S.settings.accName = t.value.trim() || 'Trade Republic'; save(); render(); }
