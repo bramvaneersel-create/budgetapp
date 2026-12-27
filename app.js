@@ -422,7 +422,9 @@ function plan() {
   const t = { inkomen: z12(), vast: z12(), sparen: z12(), overboeking: z12(), dd: z12(), dg: z12() };
   for (const l of S.lines) if (!l.rest) for (let k = 0; k < 12; k++) t[l.type][k] += +l.m[k] || 0;
   t.debt = {}; t.debtInc = {}; for (const d of (S.debts || []).filter(x => x.inExp)) {
-    const bruto = d.kind === 'hypotheek' && d.budBruto && +d.aftrek > 0, a = z12().map((_, k) => debtPayMonth(d, +S.settings.year, k, bruto)); t.debt[d.id] = a;
+    const bruto = d.kind === 'hypotheek' && d.budBruto && +d.aftrek > 0, a = z12().map((_, k) => debtPayMonth(d, +S.settings.year, k, bruto));
+    if (d.flatPay && d.kind === 'hypotheek') { const on = a.filter(v => v > 0.005); if (on.length) { const av = r2(sum(on) / on.length); for (let k = 0; k < 12; k++) if (a[k] > 0.005) a[k] = av; } }   // gelijk bedrag per maand: gemiddelde van het jaar
+    t.debt[d.id] = a;
     if (bruto) { const ded = z12().map((_, k) => debtAftrekMonth(d, +S.settings.year, k)); t.debtInc[d.id] = ded; for (let k = 0; k < 12; k++) t.inkomen[k] += ded[k]; } for (let k = 0; k < 12; k++) t[d.kind === 'uitlening' ? 'inkomen' : 'vast'][k] += a[k]; }
   t.extra = z12(); for (const e of S.extraInc) if (e.k >= 0 && e.k < 12) { t.extra[e.k] += +e.amt || 0; t.inkomen[e.k] += +e.amt || 0; }
   if (S.tx.some(x => x.bud === '__extra')) { const y = +S.settings.year, P = periods(y);   // ontvangen overige inkomsten uit de bankimport
@@ -4327,6 +4329,8 @@ function sheetDebt(id) {
     <label class="chk"><input type="checkbox" id="db-net"${d.inNet !== false ? ' checked' : ''}><span>${T('Meetellen in mijn vermogen')}</span></label>
     <label class="chk"><input type="checkbox" id="db-exp"${d.inExp ? ' checked' : ''}><span id="db-exp-l">${T(d.kind === 'uitlening' ? 'Terugbetaling als inkomen in het maandoverzicht' : 'Maandlast als uitgave in het maandoverzicht')}</span></label>
     <label class="fld db-h" id="db-bud-w"${d.kind === 'hypotheek' && d.inExp ? '' : ' hidden'}><span>${T('In maandbudget')}</span><select id="db-bud"><option value="0"${!d.budBruto ? ' selected' : ''}>${T('Netto (renteaftrek gaat van de maandlast af)')}</option><option value="1"${d.budBruto ? ' selected' : ''}>${T('Bruto (renteaftrek als inkomen: Hypotheekrente)')}</option></select></label>
+    <label class="chk db-h"${d.kind === 'hypotheek' ? '' : ' hidden'}><input type="checkbox" id="db-flat"${d.flatPay ? ' checked' : ''}> <span>${T('Maandelijks een gelijk bedrag betalen')}</span></label>
+    <p class="hint db-h"${d.kind === 'hypotheek' ? '' : ' hidden'} style="margin-top:-6px">${T('De app neemt het gemiddelde van het jaar, zodat je één vaste periodieke overschrijving kunt instellen.')}</p>
     <p class="hint">Weet je alleen de huidige schuld? Vul die in met vandaag als ingangsdatum en de resterende looptijd. Zet "maandoverzicht" uit als je de maandlast al via een vaste last of de gezamenlijke rekening betaalt, anders telt hij dubbel.</p>
     <button class="btn primary" data-act="debt-save" data-id="${d.id}">Opslaan</button>${d.id ? `<button class="btn danger" data-act="debt-del" data-id="${d.id}">Verwijderen</button>` : ''}`);
 }
@@ -4730,7 +4734,7 @@ const ACT = {
     const unit = ($('#db-years') || {}).dataset?.unit || 'j', yv = parseNum(val('#db-years')), afv = val('#db-af'), fix = kind !== 'hypotheek' && afv === 'vast' ? parseNum(val('#db-fix')) || 0 : 0;
     const years = fix > 0 ? (yv > 0 ? (unit === 'm' ? yv / 12 : yv) : 30) : unit === 'm' ? yv / 12 : yv;
     if (!(amount > 0)) return toast('Vul een bedrag in'); if (kind !== 'hypotheek' && afv === 'vast' && !(fix > 0)) return toast(T('Vul het bedrag per maand in')); if (!(years > 0)) return toast('Vul een looptijd in'); if (!start) return toast('Kies een ingangsdatum');
-    const data = { kind, name, amount: r2(amount), rate, years, start, vorm: val('#db-vorm') || 'annuitair', afbetalen: val('#db-af') !== '0', fixPay: fix > 0 ? r2(fix) : 0, termUnit: unit, share: shareRead('dbt'), house: kind === 'hypotheek' ? (parseNum(val('#db-house')) || 0) : 0, aftrek: kind === 'hypotheek' ? Math.max(0, parseNum(val('#db-aftrek')) || 0) : 0, aftrekMode: val('#db-afm') || 'pct', inNet: $('#db-net').checked, inExp: $('#db-exp').checked, budBruto: kind === 'hypotheek' && val('#db-bud') === '1' };
+    const data = { kind, name, amount: r2(amount), rate, years, start, vorm: val('#db-vorm') || 'annuitair', afbetalen: val('#db-af') !== '0', fixPay: fix > 0 ? r2(fix) : 0, termUnit: unit, share: shareRead('dbt'), house: kind === 'hypotheek' ? (parseNum(val('#db-house')) || 0) : 0, aftrek: kind === 'hypotheek' ? Math.max(0, parseNum(val('#db-aftrek')) || 0) : 0, aftrekMode: val('#db-afm') || 'pct', inNet: $('#db-net').checked, inExp: $('#db-exp').checked, budBruto: kind === 'hypotheek' && val('#db-bud') === '1', flatPay: kind === 'hypotheek' && !!($('#db-flat') && $('#db-flat').checked) };
     S.debts = S.debts || []; const d = S.debts.find(x => x.id === el.dataset.id);
     if (d) Object.assign(d, data); else S.debts.push({ id: uid(), ...data });
     save(); closeSheet(); render(); toast('Opgeslagen');
