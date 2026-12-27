@@ -2387,7 +2387,7 @@ function sheetPayAcc() {
   openSheet(st.dailyNick || st.dailyBank, `${bankBar('pay')}
     <div class="card tight"><div class="list-btn plain"><span>${T('Bank')}</span><span class="r" translate="no">${esc(bankOf(st.dailyBank) || st.dailyBank)}</span></div></div>
     <label class="fld"><span>${T('Eigen naam')}</span><input id="pay-nick" maxlength="40" value="${esc(st.dailyNick || '')}" placeholder="${esc(st.dailyBank)}"></label>
-    ${shareField('pay', st.payShare)}`, { kind: 'payacc' });
+    ${shareField('pay', st.payShare)}${bankOptField('pay')}`, { kind: 'payacc' });
 }
 /* Hoofdrekening wisselen: de gekozen extra spaarrekening wordt de hoofdrekening (waar de rest van je budget heen gaat),
    de oude hoofdrekening wordt een extra rekening. Naam, beginstanden, rente, ingevoerde saldi, stortingen, spaardoelen en mutaties wisselen mee. */
@@ -2444,7 +2444,7 @@ function sheetAccounts() {
     <p class="hint" style="margin-top:-8px">${T('Hier gaat de rest van je budget heen. Je andere rekeningen staan bij Vermogen.')}</p>` : ''}
     <div class="card tight" style="margin-top:16px"><div class="list-btn plain"><span>${T('Bank')}</span><span class="r" translate="no">${esc(st.accBank || bankOf(mainAcc()) || '—')}</span></div></div>
     <label class="fld"><span>${T('Eigen naam')}</span><input id="acc-name" value="${esc(mainAcc())}" maxlength="40"></label>
-    ${shareField('main', st.accShare)}
+    ${shareField('main', st.accShare)}${bankOptField('main')}
     <label class="fld"><span>Saldo 1 Januari ${y} (vóór storting)</span><input inputmode="decimal" data-set="startSavings" value="${numIn(st.startSavings)}"${st.startAuto ? ' disabled' : ''}></label>
     <label class="chk"><input type="checkbox" id="auto-start"${!st.startAuto ? ' checked' : ''}${pv ? '' : ' disabled'}> <span>${T('Saldo handmatig invoeren')}</span></label>
     ${st.startAuto ? `<p class="hint" style="margin-top:-8px">${(S.settings.bankLinked || []).includes('main') ? T('Uit de bankkoppeling') : pv && pv.calc ? `${T('Eindstand')} ${y - 1}` : T('Laatste stand')}${pv ? `: ${eur(pv.val)}` : ''}</p>` : ''}
@@ -2474,7 +2474,7 @@ function sheetAsset(id, preset) {
       : `<label class="fld"><span>${T('Bank')}</span><select id="a-bank">${BANK_LIST.map(([n]) => `<option>${n}</option>`).join('')}<option value="">${T('Andere bank')}</option></select></label>`) : ''}
     ${isRek ? `<input type="hidden" id="a-type" value="rek">` : `<label class="fld"><span>Soort</span><select id="a-type"><optgroup label="${T('Beleggingen')}">${typeOpt(true)}</optgroup><optgroup label="${T('Andere bezittingen')}">${typeOpt(false)}</optgroup></select></label>`}
     <label class="fld"><span>${isRek ? T('Eigen naam') : 'Naam'}</span><input id="a-name" value="${esc(a ? a.name : '')}" placeholder="${isRek ? 'bijv. Vakantiepot' : 'bijv. Aandelen of Woning'}"></label>
-    ${isRek ? shareField('ast', a && a.share) : ''}
+    ${isRek ? shareField('ast', a && a.share) + (a ? bankOptField(a.id) : '') : ''}
     <div class="fld-row"><label class="fld"><span>${isRek ? `Saldo begin ${y}` : `Waarde begin ${y}`}</span><input id="a-start" inputmode="decimal" value="${a ? numIn(assetStart(a, y)) : ''}" placeholder="€ 0"${a && assetAuto(a, y) ? ' disabled' : ''}></label>
     <label class="fld"><span>${isRek ? 'Rente (% per jaar)' : 'Verwacht rendement (% per jaar)'}</span><input id="a-ret" inputmode="decimal" value="${a ? numIn(a.ret) : ''}" placeholder="${String(aType({ type: t }).ret).replace('.', DEC)}"></label></div>
     ${a && prevStand(a, y) ? (ls => `<label class="chk" style="margin:-4px 0 12px"><input type="checkbox" id="a-auto" data-prev="${ls.val}"${isRek ? ' data-inv="1"' : ''}${(isRek ? !assetAuto(a, y) : assetAuto(a, y)) ? ' checked' : ''}> <span>${isRek ? T('Saldo handmatig invoeren') : `Laatste stand overnemen: ${eur(ls.val)} (${dShort(fromIso(ls.date))} ${String(bY(ls.date))})`}</span></label>`)(lastStandAsset(a, y)) : ''}
@@ -3148,6 +3148,11 @@ function bankAuto() {
   if ((Date.now() - (c.last || 0) < 4 * 36e5 && (S.settings.payBal || !S.settings.dailyBank)) || $('#sheet-root .sheet')) return;
   bankCfgSet({ ...c, last: Date.now() }); bankFetch(true);
 }
+// per gekoppelde rekening kiezen wat je ophaalt: transacties en/of saldo
+const bankOpt = k => ({ tx: true, bal: true, ...((S.settings.bankOpt || {})[k] || {}) });
+const bankOptField = k => (S.settings.bankLinked || []).includes(k) ? `<div class="lbl" style="margin:16px 0 4px">${T('Ophalen bij de bank')}</div>
+  <label class="chk"><input type="checkbox" class="bank-opt" data-k="${k}" data-o="tx"${bankOpt(k).tx ? ' checked' : ''}> <span>${T('Transacties ophalen')}</span></label>
+  <label class="chk"><input type="checkbox" class="bank-opt" data-k="${k}" data-o="bal"${bankOpt(k).bal ? ' checked' : ''}> <span>${T('Saldo ophalen')}</span></label>` : '';
 async function bankFetch1(quiet) {
   const say = m => { if (!quiet) toast(m); };
   await bankLoad(); if (BK.err) return say(BK.err);
@@ -3160,10 +3165,11 @@ async function bankFetch1(quiet) {
   const rows = [hdr], sav = []; let nSaldo = 0;
   const lastPay = S.tx.filter(t => t.src === 'bank' && !t.spaar && !t.acc).map(t => t.date).sort().pop();
   for (const a of acc) { const k = roles[a.uid];
-    if (k === 'pay') try { const B = (await bankApi('/balances?uid=' + encodeURIComponent(a.uid))).balances || [];   // betaalrekening: alleen het saldo bewaren voor je vermogen
+    const O = bankOpt(k);
+    if (k === 'pay' && O.bal) try { const B = (await bankApi('/balances?uid=' + encodeURIComponent(a.uid))).balances || [];   // betaalrekening: alleen het saldo bewaren voor je vermogen
       const b = ['ITAV', 'CLAV', 'XPCD', 'CLBD', 'ITBD'].map(t => B.find(x => x.balance_type === t)).find(Boolean) || B[0];
       if (b) { S.settings.payBal = { v: r2(parseFloat(b.balance_amount.amount)), d }; nSaldo++; } } catch (e) { say(a.bank + ': ' + (e.message === 'expired' ? T('Koppeling verlopen') : e.message)); }
-    if (k !== 'pay') try { const B = (await bankApi('/balances?uid=' + encodeURIComponent(a.uid))).balances || [];
+    if (k !== 'pay' && O.bal) try { const B = (await bankApi('/balances?uid=' + encodeURIComponent(a.uid))).balances || [];
       const b = ['ITAV', 'CLAV', 'XPCD', 'CLBD', 'ITBD'].map(t => B.find(x => x.balance_type === t)).find(Boolean) || B[0];
       if (b) { const v = r2(parseFloat(b.balance_amount.amount));
         if (k === 'main') { if (y === bY(d)) { const e = S.moves.find(x => x.kind === 'kas' && x.saldo != null && x.date === d);
@@ -3171,6 +3177,7 @@ async function bankFetch1(quiet) {
         else { const A = S.assets.find(x => x.id === k); if (A) { A.vals = (A.vals || []).filter(x => x.date !== d); A.vals.push({ id: uid(), date: d, amt: v }); nSaldo++; } } } }
       catch (e) { say(a.bank + ': ' + (e.message === 'expired' ? T('Koppeling verlopen') : e.message)); }
     const from = k === 'pay' ? (lastPay || `${yS(y)}`) : (from0[a.uid] || d);   // spaarrekening: vanaf de dag van koppelen
+    if (!O.tx) { if (k !== 'pay') from1[a.uid] = d; continue; }   // geen transacties voor deze rekening: later aanzetten haalt alleen nieuwe op
     try { const L = (await bankApi(`/transactions?uid=${encodeURIComponent(a.uid)}&from=${from}`)).transactions || [];
       for (const t of L) { if (t.status && t.status !== 'BOOK') continue;
         const out = t.credit_debit_indicator === 'DBIT', cp = out ? t.creditor : t.debtor, cpa = out ? t.creditor_account : t.debtor_account;
@@ -5185,6 +5192,7 @@ document.addEventListener('change', e => {
   if (t.classList && t.classList.contains('per-acc')) { const L = $$('.per-acc').filter(x => x.checked).map(x => x.value); S.settings.perAcc = L.length ? L : ['']; save(); render(); if (!L.length) sheetPerOpts(); return; }
   if (t.classList && t.classList.contains('prog-acc')) { const L = $$('.prog-acc').filter(x => x.checked).map(x => x.value); S.settings.progAcc = L.length ? L : ['']; save(); render(); if (!L.length) sheetProgOpts(); return; }
   if (t.id === 'a-auto') { const f = $('#a-start'), auto = t.dataset.inv ? !t.checked : t.checked; f.disabled = auto; if (auto) f.value = numIn(+t.dataset.prev); return; }
+  if (t.classList && t.classList.contains('bank-opt')) { const o = S.settings.bankOpt = S.settings.bankOpt || {}; o[t.dataset.k] = { ...bankOpt(t.dataset.k), [t.dataset.o]: t.checked }; save(); return; }
   if (t.id === 'auto-start') { S.settings.startAuto = !t.checked; save(); render(); sheetAccounts(); return; }
   if (t.dataset.sptg != null && SPED) { SPED.rows[+t.dataset.sptg].target = t.value; return showSplit(); }
   if (t.dataset.spamt != null && SPED) { const v = parseNum(t.value); SPED.rows[+t.dataset.spamt].amt = isNaN(v) ? 0 : r2(Math.abs(v)); return showSplit(); }
