@@ -1418,7 +1418,8 @@ function renderSpaar(m) {
     <div class="pots"><div class="donut-wrap${ui.anim === 'spaar' ? ' anim' : ''}${ui.wiggle ? ' wiggle' : ''}"${negPots.length ? ` data-act="donut-flip" role="button" aria-label="${T('Wissel tussen bezit en schulden')}"` : ''}>${donut(view, frac)}</div>
     <div class="pot-legend">${shown.map(p => `<div class="pl"><i style="background:${p.color}"></i><span class="n" translate="no" data-act="pl-name">${esc(p.label)}</span><b class="${neg || p.amt < -0.5 ? 'neg' : ''}">${neg ? '−' : ''}${eur(p.amt)}</b><small>${tot > 0 && p.amt > 0 ? Math.round(p.amt / tot * 100) + '%' : ''}</small></div>`).join('')}</div></div>
     <div class="divider" style="margin:16px 0 4px"></div>${vList}
-    <button class="btn primary" data-act="sheet-koop" style="margin-top:16px">${T('Aan- en verkoop aandelen')}</button></div>`;
+    <button class="btn primary" data-act="sheet-koop" style="margin-top:16px">${T('Aan- en verkoop aandelen')}</button>
+    <button class="btn primary" data-act="sheet-assetval">${T('Waarde invoeren')}</button></div>`;
   h += debtsHtml() + depositsHtml();   // schulden en deposito's direct onder de verdeling
   // grafiek met keuze: spaarrekening, samen of beleggingen
   const cm = m.hasInv ? ui.chartMode : 'spaar', cs = chartSeries(m, cm);
@@ -1450,65 +1451,79 @@ function mvListHtml(m) {
 }
 
 function renderInstel(m) {
-  const st = S.settings, P = m.P;
+  const st = S.settings;
   let h = header('Instellingen', 'Track One');
+  const row = (act, label, sub = '', r = '', extra = '') => `<button class="list-btn" data-act="${act}"${extra}><span>${label}${sub ? `<small class="paid">${sub}</small>` : ''}</span><span class="r">${r}</span></button>`;
   { const nm = PROF.name || st.userName || '', since = st.created ? fromIso(st.created) : null;
-    h += `<button class="card me-card" data-act="sheet-me"><span class="me-av">${esc((nm || '?').slice(0, 1).toUpperCase())}</span><span class="me-txt"><b translate="no">${esc(nm || T('Jouw naam'))}</b>
+    h += `<button class="card me-card" data-act="me-menu">${avatarHtml(nm)}<span class="me-txt"><b translate="no">${esc(nm || T('Jouw naam'))}</b>
       ${since ? `<small>${T('Sinds')} ${MONF[since.getMonth()].toLowerCase()} ${since.getFullYear()}</small>` : ''}<small>${T('Betaalrekening')}: <span translate="no">${esc(st.dailyBank || '—')}</span></small></span><span class="chev">›</span></button>`; }
   h += `<div class="card year-sw"><button class="ys-btn" data-act="year-step" data-d="-1" aria-label="Vorig jaar">‹</button>
     <div class="ys-mid"><span class="lbl">Budgetjaar</span><b translate="no">${st.year}</b></div>
     <button class="ys-btn" data-act="year-step" data-d="1" aria-label="Volgend jaar">›</button></div>`;
-  // belangrijke instellingen: los en prominent, boven Vermogen
-  h += `<div class="card tight set-key"><button class="list-btn" data-act="sheet-rekeningen"><span>Rekeningen<small class="paid">${T('betaal- en spaarrekeningen, bankkoppeling')}</small></span><span class="r">${(S.settings.dailyBank ? 1 : 0) + 1 + extAccs().length}</span></button></div>
-    <div class="card tight set-key"><button class="list-btn" data-act="sheet-wealth"><span>Beleggingen en bezittingen<small class="paid">${T('beleggingen, woning, deposito’s')}</small></span><span class="r">${S.assets.filter(a => a.type !== 'rek').length + (S.debts || []).filter(d => d.kind === 'hypotheek').length + (S.deposits || []).length}</span></button></div>`;
-  h += `<h2>Vermogen</h2><div class="card tight">
-    <button class="list-btn" data-act="sheet-saldo"><span>${T('Saldo rekening')}</span><span class="r"></span></button>
-    <button class="list-btn" data-act="sheet-assetval"><span>${T('Waarde beleggingen')}</span><span class="r"></span></button></div>`;
-  { const ok = smartOK(+st.year), mo = smartMonths(+st.year);
-    h += `<h2>${T('Slimme functies')}</h2><div class="card tight"><div class="list-btn smart-row${ok ? '' : ' off'}"><span data-act="smart-info">${T('Slimme budgetten')}<small class="paid">${ok ? T('budget per maand naar je uitgavenpatroon') : T('Kan pas na 1 jaar aan gegevens (nu {} maanden)').replace('{}', mo)}</small></span>
-      <label class="switch"><input type="checkbox" id="smart-bud"${smartOn(+st.year) ? ' checked' : ''}${ok ? '' : ' disabled'}><i></i></label></div></div>`; }
+  h += `<div class="card tight set-key">${row('sheet-rekeningen', T('Rekeningen'), T('betaal- en spaarrekeningen, bankkoppeling'), (st.dailyBank ? 1 : 0) + 1 + extAccs().length)}
+    ${row('sheet-wealth', T('Beleggingen en bezittingen'), T('beleggingen, woning, deposito’s'), S.assets.filter(a => a.type !== 'rek').length + (S.debts || []).filter(d => d.kind === 'hypotheek').length + (S.deposits || []).length)}</div>`;
+  h += `<div class="card tight">${row('sheet-smartall', T('Slimme functies'), T('slimme budgetten, nieuw jaar en prognose'), smartOn(+st.year) ? T('aan') : '')}</div>`;
   h += `<h2>${T('Handmatig boeken')}</h2><div class="card tight">
-    <button class="list-btn" data-act="sheet-opname"><span>${T('Geld reserveren')}<small class="paid">${T('van een rekening, wordt gekoppeld bij import')}</small></span><span class="r"></span></button>
-    <button class="list-btn" data-act="sheet-uitgave"><span>${T('Losse mutatie')}<small class="paid">${T('uitgave of inkomst, van elke rekening')}</small></span><span class="r"></span></button></div>`;
-  h += `<h2>Salaris</h2>
-    <label class="fld"><span>Salaris op dag</span><input type="number" inputmode="numeric" min="1" max="28" data-set="payday" value="${st.payday}"></label>
+    ${row('sheet-opname', T('Geld reserveren'), T('van een rekening, wordt gekoppeld bij import'))}
+    ${row('sheet-uitgave', T('Losse mutatie'), T('uitgave of inkomst, van elke rekening'))}</div>`;
+  h += `<h2>Budget</h2><div class="card tight">
+    ${row('pick-budget', `Budget ${st.year} inlezen (CSV/Excel)`)}
+    ${row('budget-template', 'Sjabloon downloaden')}
+    ${row('budget-export', 'Huidig budget exporteren')}
+    ${row('rebase', 'Prognose begin jaar opnieuw vastzetten')}
+    ${row('new-year', 'Nieuw boekjaar starten', '', st.year + 1)}</div>`;
+  h += `<h2>Transacties</h2><div class="card tight">
+    ${row('pick-dyme', 'Bankexport inlezen', '', S.tx.length)}
+    ${bankCfg().url ? row('bank-fetch', T('Nu ophalen bij bank'), T('nieuwe transacties en saldi')) : ''}
+    ${S.pending && S.pending.items.length ? row('bank-resume', 'Import afmaken', '', pendN()) : ''}
+    ${row('sheet-kruis', 'Kruisposten (eigen rekeningen)', '', (S.kruis || []).length)}
+    ${row('sheet-rules', 'Regels voor indelen', '', Object.keys(S.rules || {}).length)}
+    ${row('sheet-auto', 'Automatisch doorvoeren', '', Object.keys(S.autoRules || {}).length)}
+    <button class="list-btn danger" data-act="clear-tx"><span>Transacties wissen</span><span class="r"></span></button></div>`;
+  h += `<h2>${T('Technische aanpassingen')}</h2><div class="card tight">
+    ${row('sheet-salary', T('Salaris'), T('salarisdag en begin van het jaar'), `${T('dag')} ${st.payday}`)}
+    ${row('sheet-bank', T('Server bankkoppelingen'), '', bankCfg().url ? T('aan') : T('uit'))}</div>`;
+  const THEMES = { auto: 'Zoals iPhone', light: 'Licht', dark: 'Donker' };
+  h += `<h2>${T('Algemeen')}</h2><div class="card tight">
+    ${row('sheet-lang', T('Taal'), '', `<span translate="no">${st.lang === 'en' ? 'English' : 'Nederlands'}</span>`)}
+    ${row('sheet-theme', T('Weergave'), '', T(THEMES[st.theme || 'auto']))}
+    ${row('tour-start', T('Rondleiding'), T('uitleg van de app, stap voor stap'), '', ' id="tour-btn"')}</div>`;
+  h += `<h2>Back-up</h2><div class="card tight">
+    ${row('backup', 'Back-up maken')}
+    ${row('pick-backup', 'Back-up terugzetten')}</div>
+    <p class="hint">Je gegevens staan alleen in deze app op dit toestel. Verwijder je de app van je beginscherm, dan zijn ze weg — maak dus af en toe een back-up (bijvoorbeeld naar iCloud Drive).</p>`;
+  h += `<h2>Gegevens</h2><div class="card tight">
+    ${row('demo', 'Demogegevens laden')}
+    <button class="list-btn danger" data-act="wipe"><span>Alles wissen</span><span class="r"></span></button></div>`;
+  h += `<h2>Privacy</h2><div class="card prose"><p>Deze app maakt <b>geen internetverbinding</b>, behalve met je eigen server voor de bankkoppeling als je die instelt. Er is geen account.</p>
+    <button class="btn" data-act="info-prognose">Hoe werkt de prognose?</button></div>`;
+  return h;
+}
+// profielfoto of beginletter
+const avatarHtml = (nm, big) => { const b = big ? ' av-big" id="av-prev' : ''; return S.settings.avatar ? `<span class="me-av has-img${b}"><img src="${S.settings.avatar}" alt=""></span>` : `<span class="me-av${b}">${esc((nm || '?').slice(0, 1).toUpperCase())}</span>`; };
+function sheetSalary() {
+  const st = S.settings, P = periods(+st.year);
+  openSheet(T('Salaris'), `<label class="fld"><span>Salaris op dag</span><input type="number" inputmode="numeric" min="1" max="28" data-set="payday" value="${st.payday}"></label>
     <p class="hint">Valt de salarisdag in het weekend of op een feestdag, dan geldt de werkdag ervoor.</p>
     <label class="fld"><span>${T('Nieuw jaar begint')}</span><select data-set="yearStart"><option value="dec"${st.yearStart === 'dec' ? ' selected' : ''}>${T('Bij het salaris in december')}</option><option value="jan"${st.yearStart !== 'dec' ? ' selected' : ''}>${T('Bij het salaris in januari')}</option></select></label>
     <p class="hint">${T('Krijg je eind december al het salaris voor januari, kies dan december: je nieuwe jaar begint dan op die salarisdag.')}</p>
-    <div class="card tight"><div class="list-btn plain grp"><span>Salarisdagen ${m.y}</span><span class="r"></span></div>
-      <div class="paydays">${P.map(p => `<span class="${p.start.getDate() !== +st.payday ? 'moved' : ''}">${dLong(p.start)}</span>`).join('')}</div></div>`;
-  h += `<h2>Slimme functies</h2><div class="card tight"><button class="list-btn" data-act="sheet-smart"><span>Nieuw jaar en prognose</span><span class="r"></span></button></div>`;
-  h += `<h2>Budget</h2><div class="card tight">
-    <button class="list-btn" data-act="pick-budget"><span>Budget ${st.year} inlezen (CSV/Excel)</span><span class="r"></span></button>
-    <button class="list-btn" data-act="budget-template"><span>Sjabloon downloaden</span><span class="r"></span></button>
-    <button class="list-btn" data-act="budget-export"><span>Huidig budget exporteren</span><span class="r"></span></button>
-    <button class="list-btn" data-act="rebase"><span>Prognose begin jaar opnieuw vastzetten</span><span class="r"></span></button>
-    <button class="list-btn" data-act="new-year"><span>Nieuw boekjaar starten</span><span class="r">${st.year + 1}</span></button></div>`;
-  h += `<h2>Transacties</h2><div class="card tight">
-    <button class="list-btn" data-act="pick-dyme"><span>Bankexport inlezen</span><span class="r">${S.tx.length}</span></button>
-    ${bankCfg().url ? `<button class="list-btn" data-act="bank-fetch"><span>${T('Nu ophalen bij bank')}<small class="paid">${T('nieuwe transacties en saldi')}</small></span><span class="r"></span></button>` : ''}
-    <button class="list-btn" data-act="sheet-bank"><span>${T('Server bankkoppelingen')}</span><span class="r">${bankCfg().url ? T('aan') : T('uit')}</span></button>
-    ${S.pending && S.pending.items.length ? `<button class="list-btn" data-act="bank-resume"><span>Import afmaken</span><span class="r">${pendN()}</span></button>` : ''}
-    <button class="list-btn" data-act="sheet-kruis"><span>Kruisposten (eigen rekeningen)</span><span class="r">${(S.kruis || []).length}</span></button>
-    <button class="list-btn" data-act="sheet-rules"><span>Regels voor indelen</span><span class="r">${Object.keys(S.rules || {}).length}</span></button>
-    <button class="list-btn" data-act="sheet-auto"><span>Automatisch doorvoeren</span><span class="r">${Object.keys(S.autoRules || {}).length}</span></button>
-    <button class="list-btn danger" data-act="clear-tx"><span>Transacties wissen</span><span class="r"></span></button></div>`;
-  h += `<h2>Back-up</h2><div class="card tight">
-    <button class="list-btn" data-act="backup"><span>Back-up maken</span><span class="r"></span></button>
-    <button class="list-btn" data-act="pick-backup"><span>Back-up terugzetten</span><span class="r"></span></button></div>
-    <p class="hint">Je gegevens staan alleen in deze app op dit toestel. Verwijder je de app van je beginscherm, dan zijn ze weg — maak dus af en toe een back-up (bijvoorbeeld naar iCloud Drive).</p>`;
-  h += `<h2>Privacy</h2><div class="card prose"><p>Deze app maakt <b>geen internetverbinding</b>. Een ingebouwde beveiligingsregel blokkeert elk netwerkverkeer; er is geen server en geen account.</p>
-    <button class="btn" data-act="info-prognose">Hoe werkt de prognose?</button></div>`;
-  h += `<h2>Gegevens</h2><div class="card tight">
-    <button class="list-btn" data-act="demo"><span>Demogegevens laden</span><span class="r"></span></button>
-    <button class="list-btn danger" data-act="wipe"><span>Alles wissen</span><span class="r"></span></button></div>`;
-  const THEMES = [['auto', 'Zoals iPhone'], ['light', 'Licht'], ['dark', 'Donker']];
-  h += `<div class="card tight" style="margin-top:24px"><div class="list-btn plain"><span>Weergave</span></div><div class="seg theme-seg">${THEMES.map(([v, n]) => `<button data-act="theme" data-v="${v}" class="${(st.theme || 'auto') === v ? 'on' : ''}">${n}</button>`).join('')}</div></div>`;
-  h += `<h2>${T('Profielen')}</h2><div class="card tight">${PROFILES.map(p => `<button class="list-btn" data-act="prof-open" data-id="${p.id}"><span translate="no">${esc(p.name || (p.id === 'main' ? T('Hoofdprofiel') : T('Nieuw profiel')))}${p.id === 'main' ? `<small class="paid">${T('je bestaande gegevens')}</small>` : ''}</span><span class="r">${p.id === PROF.id ? '✓' : ''}</span></button>`).join('')}
-    <button class="list-btn add-row" data-act="prof-new"><span>+ ${T('Nieuw profiel')}<small class="paid">${T('start de setup wizard, je huidige profiel blijft bewaard')}</small></span><span class="r"></span></button></div>`;
-  h += `<div class="card tight" style="margin-top:12px"><button class="list-btn" data-act="sheet-lang"><span>Taal kiezen</span><span class="r" translate="no">${st.lang === 'en' ? 'English' : 'Nederlands'}</span></button></div>`;
-  h += `<div class="card tight" style="margin-top:12px"><button class="list-btn" data-act="tour-start" id="tour-btn"><span>${T('Rondleiding')}<small class="paid">${T('uitleg van de app, stap voor stap')}</small></span><span class="r"></span></button></div>`;
-  return h;
+    <div class="card tight"><div class="list-btn plain grp"><span>Salarisdagen ${st.year}</span><span class="r"></span></div><div class="paydays">${paydaysHtml(P)}</div></div>`, { kind: 'salary' });
+}
+const paydaysHtml = P => P.map(p => `<span class="${p.start.getDate() !== +S.settings.payday ? 'moved' : ''}">${dLong(p.start)}</span>`).join('');
+function sheetSmartAll() {
+  const st = S.settings, ok = smartOK(+st.year), mo = smartMonths(+st.year);
+  openSheet(T('Slimme functies'), `<div class="card tight"><div class="list-btn plain smart-row${ok ? '' : ' off'}"><span>${T('Slimme budgetten')}<small class="paid">${ok ? T('budget per maand naar je uitgavenpatroon') : T('Kan pas na 1 jaar aan gegevens (nu {} maanden)').replace('{}', mo)}</small></span>
+      <label class="switch"><input type="checkbox" id="smart-bud"${smartOn(+st.year) ? ' checked' : ''}${ok ? '' : ' disabled'}><i></i></label></div></div>
+    <p class="hint">${T('Je geeft niet elke maand evenveel uit. De app kijkt in je vorige jaren in welke maanden je meer of minder uitgeeft, en verdeelt je jaarbudget daarnaar.')}</p>
+    <div class="card tight" style="margin-top:16px"><button class="list-btn" data-act="sheet-smart"><span>${T('Nieuw jaar en prognose')}</span><span class="r"></span></button></div>`, { kind: 'smartall' });
+}
+function sheetTheme() {
+  const st = S.settings, THEMES = [['auto', 'Zoals iPhone'], ['light', 'Licht'], ['dark', 'Donker']];
+  openSheet(T('Weergave'), `<div class="card tight">${THEMES.map(([v, n]) => `<button class="list-btn" data-act="theme" data-v="${v}"><span>${T(n)}</span><span class="r tick">${(st.theme || 'auto') === v ? '✓' : ''}</span></button>`).join('')}</div>`, { kind: 'theme' });
+}
+function sheetProfiles() {
+  openSheet(T('Profiel wisselen'), `<div class="card tight">${PROFILES.map(p => `<button class="list-btn" data-act="prof-open" data-id="${p.id}"><span translate="no">${esc(p.name || (p.id === 'main' ? T('Hoofdprofiel') : T('Nieuw profiel')))}${p.id === 'main' ? `<small class="paid">${T('je bestaande gegevens')}</small>` : ''}</span><span class="r">${p.id === PROF.id ? '✓' : ''}</span></button>`).join('')}
+    <button class="list-btn add-row" data-act="prof-new"><span>+ ${T('Nieuw profiel')}<small class="paid">${T('start de setup wizard, je huidige profiel blijft bewaard')}</small></span><span class="r"></span></button></div>`, { kind: 'profiles' });
 }
 
 /* ───────────── vertaling ─────────────
@@ -4536,6 +4551,15 @@ const ACT = {
   'sheet-kruis': () => sheetKruis(),
   'sheet-kruislist': () => sheetKruisList(),
   'sheet-smart': () => sheetSmart(),
+  'sheet-smartall': () => sheetSmartAll(),
+  'sheet-salary': () => sheetSalary(),
+  'sheet-theme': () => sheetTheme(),
+  'sheet-profiles': () => sheetProfiles(),
+  'me-menu': () => openSheet(PROF.name || S.settings.userName || T('Profiel'), `<div class="card tight">
+    <button class="list-btn" data-act="sheet-me"><span>${T('Personalia')}<small class="paid">${T('naam, foto en betaalrekening')}</small></span><span class="r"></span></button>
+    <button class="list-btn" data-act="sheet-profiles"><span>${T('Profiel wisselen')}</span><span class="r">${PROFILES.length}</span></button></div>`, { kind: 'memenu' }),
+  'av-pick': () => { const f = $('#av-file'); if (f) f.click(); },
+  'av-del': () => { delete S.settings.avatar; save(); render(); $('#av-prev').outerHTML = avatarHtml(PROF.name || S.settings.userName, true); },
   'del-kruis': el => { S.kruis = (S.kruis || []).filter(k => k !== el.dataset.k); save(); render(); sheetKruis(); },
   'add-kruis': () => { const v = val('#kruis-new').trim(); if (!v) return; const ib = v.replace(/\s/g, '').toUpperCase();
     const k = /^[A-Z]{2}\d{2}[A-Z0-9]{8,30}$/.test(ib) ? 'iban:' + ib : 'n:' + normTxt(v); S.kruis = S.kruis || []; if (!S.kruis.includes(k)) S.kruis.push(k); save(); render(); sheetKruis(); },
@@ -4811,7 +4835,8 @@ const ACT = {
   'prog-opts': () => sheetProgOpts(),
   'per-opts': () => sheetPerOpts(),
   'sheet-me': () => { const st = S.settings;
-    openSheet(T('Profiel'), `<label class="fld"><span>${T('Naam')}</span><input id="me-name" maxlength="30" value="${esc(PROF.name || st.userName || '')}"></label>
+    openSheet(T('Personalia'), `<div class="av-edit">${avatarHtml(PROF.name || st.userName, true)}<div><button class="btn small" data-act="av-pick">${T('Foto kiezen')}</button>${st.avatar ? `<button class="link" data-act="av-del">${T('Verwijderen')}</button>` : ''}</div><input type="file" id="av-file" accept="image/*" hidden></div>
+      <label class="fld"><span>${T('Naam')}</span><input id="me-name" maxlength="30" value="${esc(PROF.name || st.userName || '')}"></label>
       <label class="fld"><span>${T('Betaalrekening')}</span><input id="me-bank" list="me-banks" maxlength="40" value="${esc(st.dailyBank || '')}" placeholder="${T('bijv. ING')}"><datalist id="me-banks">${((window.BANKS || {}).nl || []).map(b => `<option value="${esc(b)}">`).join('')}</datalist></label>
       <p class="hint">${T('De rekening waarvan je de transacties inleest.')}</p>
       <button class="btn primary" data-act="save-me">${T('Opslaan')}</button>`); },
@@ -4917,7 +4942,7 @@ const ACT = {
   },
   'sheet-sort': () => openSheet('Sorteren', `<div class="card tight">${SORT_OPTS.map(([k, n]) =>
     `<button class="list-btn plain lang-opt" data-act="sort" data-s="${k}"><span>${n}</span><span class="r">${(S.settings.sort || 'groot') === k ? '✓' : ''}</span></button>`).join('')}</div>`),
-  theme: el => { S.settings.theme = el.dataset.v; applyTheme(); save(); render(); },
+  theme: el => { S.settings.theme = el.dataset.v; applyTheme(); save(); render(); $$('.sheet [data-act=theme] .tick').forEach(x => { x.textContent = x.closest('[data-act]').dataset.v === el.dataset.v ? '✓' : ''; }); },
   'sheet-lang': () => openSheet('Taal kiezen', `<div class="card tight">${[['nl', 'Nederlands'], ['en', 'English']].map(([l, n]) =>
     `<button class="list-btn plain lang-opt" data-act="lang" data-l="${l}"><span translate="no">${n}</span><span class="r">${(S.settings.lang || 'nl') === l ? '✓' : ''}</span></button>`).join('')}</div>`),
   lang: el => { closeSheet(); S.settings.lang = el.dataset.l; setLangFormats(S.settings.lang); document.documentElement.lang = S.settings.lang; save(); render(); },
@@ -5183,7 +5208,14 @@ document.addEventListener('change', e => {
     if (k === 'yearStart') { S.settings.yearStart = v; fixAllKy(); if (syncBookYear(true)) { save(); render(); toast(T('Boekjaar {}').replace('{}', S.settings.year)); return; } }
     else if (YEAR_KEYS.includes(k)) { v = parseNum(t.value); if (isNaN(v)) v = 0; }
     else { v = parseInt(t.value, 10); if (isNaN(v)) return; if (k === 'payday') v = Math.min(28, Math.max(1, v)); }
-    S.settings[k] = v; save(); render(); return;
+    S.settings[k] = v; save(); render(); { const pd = $('#sheet-root .paydays'); if (pd) pd.innerHTML = paydaysHtml(periods(+S.settings.year)); } return;
+  }
+  if (t.id === 'av-file' && t.files && t.files[0]) {   // profielfoto: vierkant bijsnijden en verkleinen, blijft alleen op dit toestel (en in je back-up)
+    const img = new Image(), url = URL.createObjectURL(t.files[0]);
+    img.onload = () => { const z = 192, c = document.createElement('canvas'); c.width = c.height = z; const g = c.getContext('2d'), m = Math.min(img.width, img.height);
+      g.drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, z, z); URL.revokeObjectURL(url);
+      S.settings.avatar = c.toDataURL('image/jpeg', 0.82); save(); render(); const pv = $('#av-prev'); if (pv) pv.outerHTML = avatarHtml('', true); };
+    img.src = url; return;
   }
   if (t.id === 'f-sdate') { updateSaldoPreview(); return; }
   if (t.dataset.impmap) { IMP.map[t.dataset.impmap] = +t.value; sheetDymeMap(); return; }
