@@ -1462,7 +1462,7 @@ function renderInstel(m) {
     <button class="ys-btn" data-act="year-step" data-d="1" aria-label="Volgend jaar">›</button></div>`;
   h += `<div class="card tight set-key">${row('sheet-rekeningen', T('Rekeningen'), T('betaal- en spaarrekeningen, bankkoppeling'), (st.dailyBank ? 1 : 0) + 1 + extAccs().length)}
     ${row('sheet-wealth', T('Beleggingen en bezittingen'), T('beleggingen, woning, deposito’s'), S.assets.filter(a => a.type !== 'rek').length + (S.debts || []).filter(d => d.kind === 'hypotheek').length + (S.deposits || []).length)}</div>`;
-  h += `<div class="card tight">${row('sheet-smartall', T('Slimme functies'), T('slimme budgetten, nieuw jaar en prognose'), smartOn(+st.year) ? T('aan') : '')}</div>`;
+  h += `<h2>${T('Slimme functies')}</h2><div class="card tight">${row('sheet-smartall', T('Slimme budgetten'), '', smartOn(+st.year) ? T('aan') : T('uit'))}${row('sheet-smart', T('Nieuw jaar en prognose'))}</div>`;
   h += `<h2>${T('Handmatig boeken')}</h2><div class="card tight">
     ${row('sheet-opname', T('Geld reserveren'), T('van een rekening, wordt gekoppeld bij import'))}
     ${row('sheet-uitgave', T('Losse mutatie'), T('uitgave of inkomst, van elke rekening'))}</div>`;
@@ -1512,10 +1512,9 @@ function sheetSalary() {
 const paydaysHtml = P => P.map(p => `<span class="${p.start.getDate() !== +S.settings.payday ? 'moved' : ''}">${dLong(p.start)}</span>`).join('');
 function sheetSmartAll() {
   const st = S.settings, ok = smartOK(+st.year), mo = smartMonths(+st.year);
-  openSheet(T('Slimme functies'), `<div class="card tight"><div class="list-btn plain smart-row${ok ? '' : ' off'}"><span>${T('Slimme budgetten')}<small class="paid">${ok ? T('budget per maand naar je uitgavenpatroon') : T('Kan pas na 1 jaar aan gegevens (nu {} maanden)').replace('{}', mo)}</small></span>
+  openSheet(T('Slimme budgetten'), `<div class="card tight"><div class="list-btn plain smart-row${ok ? '' : ' off'}"><span>${T('Slimme budgetten')}<small class="paid">${ok ? T('budget per maand naar je uitgavenpatroon') : T('Kan pas na 1 jaar aan gegevens (nu {} maanden)').replace('{}', mo)}</small></span>
       <label class="switch"><input type="checkbox" id="smart-bud"${smartOn(+st.year) ? ' checked' : ''}${ok ? '' : ' disabled'}><i></i></label></div></div>
-    <p class="hint">${T('Je geeft niet elke maand evenveel uit. De app kijkt in je vorige jaren in welke maanden je meer of minder uitgeeft, en verdeelt je jaarbudget daarnaar.')}</p>
-    <div class="card tight" style="margin-top:16px"><button class="list-btn" data-act="sheet-smart"><span>${T('Nieuw jaar en prognose')}</span><span class="r"></span></button></div>`, { kind: 'smartall' });
+    <p class="hint">${T('Je geeft niet elke maand evenveel uit. De app kijkt in je vorige jaren in welke maanden je meer of minder uitgeeft, en verdeelt je jaarbudget daarnaar.')}</p>`, { kind: 'smartall' });
 }
 function sheetTheme() {
   const st = S.settings, THEMES = [['auto', 'Zoals iPhone'], ['light', 'Licht'], ['dark', 'Donker']];
