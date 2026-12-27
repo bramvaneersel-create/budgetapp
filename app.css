@@ -998,3 +998,8 @@ html.wiz-boot .splash .seg:not(.bg){stroke:#5BC08F!important;animation-name:seg-
 .acc-edit.open>.fold-btn{display:none}
 .pots{align-items:flex-start}
 .pl{grid-template-columns:10px minmax(0,1fr) auto}.pl .n{white-space:nowrap;min-width:0}
+.pl{position:relative}
+.pl .n[data-act]{cursor:pointer}
+.pl-tip{position:absolute;left:10px;bottom:calc(100% + 4px);z-index:5;max-width:220px;padding:6px 10px;border-radius:10px;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.3;box-shadow:0 4px 14px rgba(0,0,0,.18);animation:plTip .15s ease-out;pointer-events:none}
+.pl-tip::after{content:"";position:absolute;left:14px;top:100%;border:6px solid transparent;border-top-color:var(--ink)}
+@keyframes plTip{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}

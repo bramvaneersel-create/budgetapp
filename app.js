@@ -1416,7 +1416,7 @@ function renderSpaar(m) {
   const shown = [...view].sort((a, b) => b.amt - a.amt), tot = neg ? Math.max(bezit, dTot) : sum(pots.map(p => Math.max(0, p.amt)));
   h += `<div class="row"><div class="lbl">${any ? (negPots.length ? `<span class="pn-tag${neg ? ' neg' : ''}">${neg ? T('Negatief') : T('Positief')}</span>` : '') : 'Verdeling spaarpotten'}</div><button class="info-btn" data-act="sheet-pots" aria-label="Spaarpotten en prioriteit">i</button></div>
     <div class="pots"><div class="donut-wrap${ui.anim === 'spaar' ? ' anim' : ''}${ui.wiggle ? ' wiggle' : ''}"${negPots.length ? ` data-act="donut-flip" role="button" aria-label="${T('Wissel tussen bezit en schulden')}"` : ''}>${donut(view, frac)}</div>
-    <div class="pot-legend">${shown.map(p => `<div class="pl"><i style="background:${p.color}"></i><span class="n" translate="no">${esc(p.label)}</span><b class="${neg || p.amt < -0.5 ? 'neg' : ''}">${neg ? '−' : ''}${eur(p.amt)}</b><small>${tot > 0 && p.amt > 0 ? Math.round(p.amt / tot * 100) + '%' : ''}</small></div>`).join('')}</div></div>
+    <div class="pot-legend">${shown.map(p => `<div class="pl"><i style="background:${p.color}"></i><span class="n" translate="no" data-act="pl-name">${esc(p.label)}</span><b class="${neg || p.amt < -0.5 ? 'neg' : ''}">${neg ? '−' : ''}${eur(p.amt)}</b><small>${tot > 0 && p.amt > 0 ? Math.round(p.amt / tot * 100) + '%' : ''}</small></div>`).join('')}</div></div>
     <div class="divider" style="margin:16px 0 4px"></div>${vList}
     <button class="btn primary" data-act="sheet-koop" style="margin-top:16px">${T('Aan- en verkoop aandelen')}</button></div>`;
   h += debtsHtml() + depositsHtml();   // schulden en deposito's direct onder de verdeling
@@ -5013,6 +5013,10 @@ const ACT = {
       <button class="btn primary" data-act="drift-do" data-id="${l.id}" data-to="${to}" data-k="${k}">${T('Aanpassen')}</button><button class="btn" data-act="drift-no" data-id="${l.id}" data-to="${to}">${T('Nee')}</button>`); },
   'drift-no': el => { (S.settings.driftNo = S.settings.driftNo || {})[el.dataset.id] = +el.dataset.to; save(); popClose(); render(); },
   'drift-do': el => { const l = S.lines.find(x => x.id === el.dataset.id); if (!l) return; const to = +el.dataset.to, k = +el.dataset.k; if (k >= 11) { const n = driftNextLine(l); if (n) n.m = n.m.map(() => to); } else for (let i = k + 1; i < 12; i++) l.m[i] = to; save(); popClose(); render(); toast(T('Aangepast')); },
+  'pl-name': el => {   // afgekapte naam bij de vermogenscirkel: tik toont de hele naam in een wolkje
+    document.querySelectorAll('.pl-tip').forEach(x => x.remove()); if (el.scrollWidth <= el.clientWidth + 1) return;
+    const t = document.createElement('div'); t.className = 'pl-tip'; t.textContent = el.textContent; el.parentElement.appendChild(t);
+    setTimeout(() => t.remove(), 2500); },
   'donut-flip': () => { ui.wealthNeg = !ui.wealthNeg; ui.wiggle = true; render(); setTimeout(() => { ui.wiggle = false; const w = $('.donut-wrap.wiggle'); if (w) w.classList.remove('wiggle'); }, 800); },
   'db-unit': () => { const i = $('#db-years'); if (!i) return; const u = i.dataset.unit || 'j';
     pop(`<div class="lbl" style="margin-bottom:10px">${T('Looptijd in')}</div><button class="list-btn plain" data-act="db-unit-set" data-u="j"><span>${T('Jaren')}</span><span class="r">${u === 'j' ? '✓' : ''}</span></button><button class="list-btn plain" data-act="db-unit-set" data-u="m"><span>${T('Maanden')}</span><span class="r">${u === 'm' ? '✓' : ''}</span></button>`); },
