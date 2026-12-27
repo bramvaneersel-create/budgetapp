@@ -1310,9 +1310,10 @@ function renderSpaar(m) {
       (loans.length > 1 ? loans.map(x => `<div class="kv sub-kv"><span translate="no">${esc(x.d.name)}</span><span class="${x.b < 0 ? 'neg' : ''}">${sgn(x.b)}</span></div>`).join('') : '') : '') +
     ((S.deposits || []).length ? `<div class="kv"><span>${T("Deposito's")}</span><b>${eur(depsNow())}</b></div>` + (S.deposits.length > 1 ? S.deposits.map(d => `<div class="kv sub-kv"><span translate="no">${esc(d.name)}</span><span>${eur(depCalc(d).now)}</span></div>`).join('') : '') : '');
   const vHead = `<div class="card"><div class="lbl">${any || DN.length || depsNow() ? 'Totaal vermogen' : 'Huidige stand'}</div>
-    <div class="big" style="margin:6px 0 4px">${eur(m.savingsNow + m.invNow + m.othNow + debtsNet() + depsNow())}</div>`;
+    <div class="big" style="margin:6px 0 4px">${eur(m.savingsNow + m.invNow + m.othNow + debtsNet() + depsNow() + payBalNow())}</div>`;
   const vList = `${(() => { const ex = m.otherA.filter(x => x.a.type === 'rek');
-      return `<div class="kv" style="margin-top:8px"><span>${T('Rekeningen')}</span><b>${eur(m.savingsNow + sum(ex.map(x => x.now)))}</b></div><div class="kv sub-kv"><span translate="no">${esc(mainAcc())}</span><span>${eur(m.savingsNow)}</span></div>` + ex.map(x => `<div class="kv sub-kv"><span translate="no">${esc(x.name)}</span><span>${eur(x.now)}</span></div>`).join('');
+      const pb = S.settings.payBal && S.settings.dailyBank ? S.settings.payBal : null;
+      return `<div class="kv" style="margin-top:8px"><span>${T('Rekeningen')}</span><b>${eur(m.savingsNow + sum(ex.map(x => x.now)) + payBalNow())}</b></div>${pb ? `<div class="kv sub-kv"><span translate="no">${esc(S.settings.dailyNick || S.settings.dailyBank)}<small class="paid">${T('opgehaald')} ${dShort(fromIso(pb.d))}</small></span><span>${eur(pb.v)}</span></div>` : ''}<div class="kv sub-kv"><span translate="no">${esc(mainAcc())}</span><span>${eur(m.savingsNow)}</span></div>` + ex.map(x => `<div class="kv sub-kv"><span translate="no">${esc(x.name)}</span><span>${eur(x.now)}</span></div>`).join('');
 })()}
     ${m.hasInv ? `<div class="kv"><span>Beleggingen</span><b>${eur(m.invNow)}</b></div>` +
       (m.belegA.length > 1 ? m.belegA.map(x => `<div class="kv sub-kv"><span>${esc(x.name)}</span><span>${eur(x.now)}</span></div>`).join('') : '') : ''}
@@ -1320,7 +1321,7 @@ function renderSpaar(m) {
     <div class="sub" style="margin-top:6px">${m.cur < 0 ? 'Startsaldo boekjaar' : `${esc(mainAcc())} ${T("per salarisdag")} ${dLong(lastPay)}: ${eur(m.periodStart[k0])}`}${m.lastKas ? ` · laatst ingevoerd ${dShort(fromIso(m.lastKas.date))}` : ''}</div>
 `;
   h += vHead;   // eerst de verdeling (cirkel), daaronder de standen
-  const pots = any || DN.length ? [{ id: 'spaar', label: m.otherA.some(x => x.a.type === 'rek') ? T('Rekeningen') : mainAcc(), amt: m.savingsNow + sum(m.otherA.filter(x => x.a.type === 'rek').map(x => x.now)), color: POT_COLORS[0] }] : potsNow(m); {   // alleen hoofdcategorieën: alle beleggingen samen, alle overige bezittingen samen
+  const pots = any || DN.length || payBalNow() ? [{ id: 'spaar', label: m.otherA.some(x => x.a.type === 'rek') || payBalNow() ? T('Rekeningen') : mainAcc(), amt: m.savingsNow + sum(m.otherA.filter(x => x.a.type === 'rek').map(x => x.now)) + payBalNow(), color: POT_COLORS[0] }] : potsNow(m); {   // alleen hoofdcategorieën: alle beleggingen samen, alle overige bezittingen samen
     const bel = sum(m.belegA.map(x => x.now)), oth = m.otherA.filter(x => x.a.type !== 'rek'), bez = sum(oth.map(x => x.now));
     if (m.belegA.length && Math.abs(bel) > 0.5) pots.push({ id: 'beleg', label: T('Beleggingen'), amt: bel, color: INV_COLOR });
     if (oth.length && Math.abs(bez) > 0.5) pots.push({ id: 'bezit', label: T('Bezittingen'), amt: bez, color: '#8C6D3E' }); }
@@ -1789,17 +1790,18 @@ function wealthForecastCard(m) {
   const endD = m.P[11].end, DN = (S.debts || []).filter(d => d.inNet !== false);
   const debts = DN.map(d => { const now = debtCalc(d, today()).bal, end = debtCalc(d, endD < today() ? today() : endD).bal; return { d, own: d.kind === 'uitlening', delta: now - end }; });
   const deps = (S.deposits || []).map(d => ({ d, delta: depCalc(d, endD < today() ? today() : endD).now - depCalc(d).now }));
-  const nowTot = m.savingsNow + m.invNow + m.othNow + debtsNet() + depsNow();
+  const nowTot = m.savingsNow + m.invNow + m.othNow + debtsNet() + depsNow() + payBalNow();
   const plus = [], min = [], add = (L, label, v, sub) => { if (Math.abs(v) >= 0.5) L.push({ label, v: Math.abs(v), sub }); };
   const main = F.find(f => f.id === ''), rek = F.filter(f => f.id !== '' && kindOf(f) === 'rek'), bel = F.filter(f => kindOf(f) === 'beleg'), oth = F.filter(f => kindOf(f) === 'oth');
-  if (main) add(plus, `${T('Nog storten op')} ${mainAcc()}`, main.nogIn, T('vanuit je lopende rekening, volgens je maandplan'));
-  const inl = sum([...rek, ...bel, ...oth].map(f => f.nogIn)); add(plus, T('Nog inleggen op andere rekeningen en beleggingen'), inl, [...rek, ...bel, ...oth].filter(f => f.nogIn >= 0.5).map(f => f.name).join(', '));
+  const names = L => L.filter(f => f.nogIn >= 0.5).map(f => f.name).join(', ');
+  const R0 = [main, ...rek].filter(Boolean); add(plus, T('Nog storten op je rekeningen'), sum(R0.map(f => f.nogIn)), names(R0));
+  add(plus, T('Nog inleggen in beleggingen'), sum([...bel, ...oth].map(f => f.nogIn)), names([...bel, ...oth]));
   const rente = sum([main, ...rek].filter(Boolean).map(f => f.ret)); (rente >= 0 ? add(plus, T('Rente op je rekeningen'), rente) : add(min, T('Rente op je rekeningen'), rente));
   const rend = sum([...bel, ...oth].map(f => f.ret)); (rend >= 0 ? add(plus, T('Verwacht rendement beleggingen'), rend, `${T('op basis van je verwachte rendement')}`) : add(min, T('Verwacht koersverlies'), rend));
   const afl = sum(debts.filter(x => !x.own && x.delta > 0).map(x => x.delta)); add(plus, T('Aflossing op leningen en hypotheek'), afl, T('je schuld wordt kleiner'));
   const terug = sum(debts.filter(x => x.own && x.delta > 0).map(x => x.delta));   // uitgeleend geld dat terugkomt verandert je vermogen niet (van bezit naar rekening)
   const dep = sum(deps.map(x => x.delta)); add(plus, T('Rente op deposito’s'), dep);
-  if (main) add(min, `${T('Nog verwacht uit te geven van')} ${mainAcc()}`, main.nogUit, T('jaarbudgetten en aanvullen van je lopende rekening'));
+  add(min, T('Nog verwacht uit te geven van je rekeningen'), sum(F.map(f => f.nogUit || 0)), T('jaarbudgetten en aanvullen van je lopende rekening'));
   const opb = sum(debts.filter(x => !x.own && x.delta < 0).map(x => x.delta)); add(min, T('Rente die bij je leningen bijkomt'), opb, T('leningen die je nog niet aflost'));
   const end = nowTot + sum(plus.map(x => x.v)) - sum(min.map(x => x.v)), diff = end - nowTot;
   const row = (x, sign) => `<div class="kv wf-row"><span>${esc(x.label)}${x.sub ? `<small class="paid">${esc(x.sub)}</small>` : ''}</span><b class="${sign > 0 ? 'pos' : 'neg'}">${sign > 0 ? '+' : '−'}${eur(x.v)}</b></div>`;
@@ -3047,6 +3049,9 @@ async function bankFetch1(quiet) {
   const rows = [hdr], sav = []; let nSaldo = 0;
   const lastPay = S.tx.filter(t => t.src === 'bank' && !t.spaar && !t.acc).map(t => t.date).sort().pop();
   for (const a of acc) { const k = roles[a.uid];
+    if (k === 'pay') try { const B = (await bankApi('/balances?uid=' + encodeURIComponent(a.uid))).balances || [];   // betaalrekening: alleen het saldo bewaren voor je vermogen
+      const b = ['ITAV', 'CLAV', 'XPCD', 'CLBD', 'ITBD'].map(t => B.find(x => x.balance_type === t)).find(Boolean) || B[0];
+      if (b) { S.settings.payBal = { v: r2(parseFloat(b.balance_amount.amount)), d }; nSaldo++; } } catch (e) { say(a.bank + ': ' + (e.message === 'expired' ? T('Koppeling verlopen') : e.message)); }
     if (k !== 'pay') try { const B = (await bankApi('/balances?uid=' + encodeURIComponent(a.uid))).balances || [];
       const b = ['ITAV', 'CLAV', 'XPCD', 'CLBD', 'ITBD'].map(t => B.find(x => x.balance_type === t)).find(Boolean) || B[0];
       if (b) { const v = r2(parseFloat(b.balance_amount.amount));
@@ -4032,6 +4037,8 @@ function depCalc(d, at = today()) {
   const t = Math.min(yrs, Math.max(0, (at - st) / (365.25 * 864e5))), r = (+d.rate || 0) / 100, A = +d.amount || 0;
   return { st, end, frac: t / yrs, now: r2(A * Math.pow(1 + r, t)), endVal: r2(A * Math.pow(1 + r, yrs)), left: Math.max(0, Math.round((end - at) / 864e5)), done: at >= end };
 }
+// saldo van de betaalrekening, opgehaald via de bankkoppeling (telt mee in je vermogen)
+const payBalNow = () => S.settings.dailyBank && S.settings.payBal ? +S.settings.payBal.v || 0 : 0;
 const depsNow = () => sum((S.deposits || []).map(d => depCalc(d).now));
 function depositsHtml() {
   const D = S.deposits || []; if (!D.length) return '';
