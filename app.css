@@ -997,3 +997,4 @@ html.wiz-boot .splash .seg:not(.bg){stroke:#5BC08F!important;animation-name:seg-
 .acc-edit>.fold-btn{width:100%}
 .acc-edit.open>.fold-btn{display:none}
 .pots{align-items:flex-start}
+.pl{grid-template-columns:10px minmax(0,1fr) auto}.pl .n{white-space:nowrap;min-width:0}
