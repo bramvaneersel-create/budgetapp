@@ -4254,6 +4254,11 @@ function sheetDebtInfo(id) {
       `<div class="list-btn plain"><span>${T('Totaal extra afgelost')}</span><span class="r">${eur(c.extra)}</span></div>` : `<div class="empty">${T('Nog geen extra aflossingen')}</div>`}</div>` : ''}
     <button class="btn" data-act="debt-edit" data-id="${d.id}">Aanpassen</button>`);
 }
+// oude manier 'betaald van spaardoel' → de rekening van dat spaardoel; het spaardoel blijft verlaagd (sp)
+function debtXMigratePots() { let ch = false;
+  for (const d of S.debts || []) for (const e of d.extra || []) if (e.src && e.src.startsWith('pot:')) {
+    const p = S.savPots.find(x => x.post === e.src.slice(4)); e.src = p && p.acc ? 'acc:' + p.acc : 'spaar'; if (p) e.sp = p.id; debtXSync(d, e); ch = true; }
+  return ch; }
 // geplande extra aflossing: komt er een betaling binnen met hetzelfde bedrag (binnen 14 dagen), dan wordt die automatisch gekoppeld
 function debtXAutoLink() {
   const used = new Set(); for (const d of S.debts || []) for (const e of d.extra || []) if (e.txId) used.add(e.txId);
@@ -4279,9 +4284,9 @@ function debtXSync(d, e) {
   const note = `${T('Extra aflossing')} ${d.name}`;
   if (e.src && e.src.startsWith('pot:')) S.moves.push({ id: uid(), kind: 'uitgave', pot: e.src.slice(4), date: e.date, amt: r2(+e.amt), note, debtX: e.id });
   else if (e.txId) return;   // de transactie zelf is de boeking
-  else if (e.src === 'spaar') S.moves.push({ id: uid(), kind: 'spaaruit', tg: '', date: e.date, amt: r2(+e.amt), note, debtX: e.id });
+  else if (e.src === 'spaar') S.moves.push({ id: uid(), kind: 'spaaruit', tg: '', date: e.date, amt: r2(+e.amt), note, debtX: e.id, ...(e.sp ? { sp: e.sp } : {}) });
   else if (e.src === 'lopend') S.moves.push({ id: uid(), kind: 'spaaruit', tg: '', acc: 'lopend', date: e.date, amt: r2(+e.amt), note, debtX: e.id });
-  else if (e.src && e.src.startsWith('acc:')) S.moves.push({ id: uid(), kind: 'spaaruit', tg: '', acc: e.src.slice(4), date: e.date, amt: r2(+e.amt), note, debtX: e.id });
+  else if (e.src && e.src.startsWith('acc:')) S.moves.push({ id: uid(), kind: 'spaaruit', tg: '', acc: e.src.slice(4), date: e.date, amt: r2(+e.amt), note, debtX: e.id, ...(e.sp ? { sp: e.sp } : {}) });
 }
 function sheetDebtX(did, id) {
   const d = (S.debts || []).find(x => x.id === did); if (!d) return;
@@ -4712,7 +4717,7 @@ const ACT = {
     if (!(amt > 0)) return toast('Vul een bedrag in'); if (!date) return toast('Kies een datum'); if (date > yE(+S.settings.year)) return toast(T('Een geplande aflossing kan alleen binnen {}').replace('{}', S.settings.year));
     d.extra = d.extra || []; let e = d.extra.find(x => x.id === el.dataset.id);
     if (!e) { e = { id: uid() }; d.extra.push(e); }
-    Object.assign(e, { amt: r2(amt), date, src, txId: txId || null }); debtXSync(d, e);
+    if (e.sp && e.src !== src) delete e.sp; Object.assign(e, { amt: r2(amt), date, src, txId: txId || null }); debtXSync(d, e);
     save(); render(); sheetDebtInfo(d.id); toast('Extra aflossing opgeslagen');
   },
   'debtx-del': el => { const d = (S.debts || []).find(x => x.id === el.dataset.d); if (!d) return;
@@ -5783,7 +5788,7 @@ for (const [flag, pre, K] of [['fixKl1', 'kleding', [["r7wtnoioqnn", "1b9c221c"]
     if (bud !== undefined && validTarget(bud)) own.bud = bud; delete own.fixDeel; txMove(own); deelAbsorb(own); }
   save(); })();
 ui.anim = ui.tab; render(); ui.anim = null;
-fixAllKy(); if (!S.demo && syncBookYear()) render();   // nieuw boekjaar al begonnen (bijv. salaris in december)
+if (debtXMigratePots()) save(); fixAllKy(); if (!S.demo && syncBookYear()) render();   // nieuw boekjaar al begonnen (bijv. salaris in december)
 { const st = S.settings; let ch = false;   // eenmalig: bank vastleggen bij bestaande rekeningen
   if (st.accBank == null) { st.accBank = bankOf(mainAcc()); ch = true; }
   for (const a of extAccs()) if (a.bank == null) { a.bank = bankOf(a.name); ch = true; }
