@@ -4255,9 +4255,6 @@ function sheetDebtInfo(id) {
     <button class="btn" data-act="debt-edit" data-id="${d.id}">Aanpassen</button>`);
 }
 // oude manier 'betaald van spaardoel' → de rekening van dat spaardoel; het spaardoel blijft verlaagd (sp)
-// spaardoelen op de gekozen rekening ('spaar' = hoofdrekening, 'acc:<id>' = andere rekening)
-const dxGoals = src => src === 'spaar' ? S.savPots.filter(p => !p.sys && !p.acc) : String(src || '').startsWith('acc:') ? S.savPots.filter(p => !p.sys && p.acc === src.slice(4)) : [];
-const dxSpOpts = (src, sel) => `<option value="">${T('Geen spaardoel')}</option>` + dxGoals(src).map(p => `<option value="${p.id}"${p.id === sel ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
 function debtXMigratePots() { let ch = false;
   for (const d of S.debts || []) for (const e of d.extra || []) if (e.src && e.src.startsWith('pot:')) {
     const p = S.savPots.find(x => x.post === e.src.slice(4)); e.src = p && p.acc ? 'acc:' + p.acc : 'spaar'; if (p) e.sp = p.id; debtXSync(d, e); ch = true; }
@@ -4302,8 +4299,7 @@ function sheetDebtX(did, id) {
   const lt = e.txId && S.tx.find(x => x.id === e.txId);
   openSheet(id ? T('Extra aflossing') : T('Extra aflossing toevoegen'), `<div class="fld-row"><label class="fld"><span>Bedrag</span><input id="dx-amt" inputmode="decimal" value="${e.amt === '' ? '' : String(e.amt).replace('.', DEC)}" placeholder="€ 0"></label>
     <label class="fld"><span>Datum</span><input type="date" id="dx-date" value="${e.date}" max="${yE(+S.settings.year)}"></label></div>
-    <label class="fld"><span>Betaald van</span><select id="dx-src">${srcOpt.map(([v, t]) => `<option value="${v}"${e.src === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
-    <label class="fld" id="dx-sp-w"${dxGoals(e.src).length ? '' : ' hidden'}><span>${T('Spaardoel')}</span><select id="dx-sp">${dxSpOpts(e.src, e.sp)}</select></label>
+    <label class="fld"><span>Betaald van</span><select id="dx-src"><optgroup label="${T('Rekeningen')}">${srcOpt.map(([v, t]) => `<option value="${v}"${!e.sp && e.src === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</optgroup>${S.savPots.some(p => !p.sys) ? `<optgroup label="${T('Spaardoelen')}">${S.savPots.filter(p => !p.sys).map(p => `<option value="goal:${p.id}"${e.sp === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</optgroup>` : ''}</select></label>
     <label class="fld" id="dx-tx-w"${e.src === 'tx' ? '' : ' hidden'}><span>Transactie</span><select id="dx-tx"><option value="">— ${T('kies')} —</option>${txs.map(t => `<option value="${t.id}"${e.txId === t.id ? ' selected' : ''}>${esc(dShort(fromIso(t.date)))} · ${esc(t.desc).slice(0, 28)} · ${eur2(t.amt)}</option>`).join('')}</select></label>
     ${lt && e.src !== 'tx' ? `<p class="hint">✓ ${T('gekoppeld aan {}').replace('{}', esc(lt.desc))} · ${dShort(fromIso(lt.date))}</p>` : ''}
     <p class="hint">${T('De schuld en je maandlast worden vanaf deze datum opnieuw berekend. Een datum in de toekomst is gepland; komt de betaling binnen, dan wordt die automatisch gekoppeld.')}</p>
@@ -4716,13 +4712,14 @@ const ACT = {
   'debtx-edit': el => sheetDebtX(el.dataset.d, el.dataset.id),
   'debtx-save': el => {
     const d = (S.debts || []).find(x => x.id === el.dataset.d); if (!d) return;
-    const src = val('#dx-src'), e0 = (d.extra || []).find(x => x.id === el.dataset.id), txId = src === 'tx' ? val('#dx-tx') : (e0 && e0.txId) || null, t = src === 'tx' && txId ? S.tx.find(x => x.id === txId) : null;
+    let src = val('#dx-src'), sp = ''; if (src.startsWith('goal:')) { const g = S.savPots.find(p => p.id === src.slice(5)); sp = g ? g.id : ''; src = g && g.acc ? 'acc:' + g.acc : 'spaar'; }   // spaardoel → de rekening waar het op staat
+    const e0 = (d.extra || []).find(x => x.id === el.dataset.id), txId = src === 'tx' ? val('#dx-tx') : (e0 && e0.txId) || null, t = src === 'tx' && txId ? S.tx.find(x => x.id === txId) : null;
     let amt = parseNum(val('#dx-amt')), date = val('#dx-date');
     if (src === 'tx' && !t) return toast('Kies een transactie'); if (t) { if (!(amt > 0)) amt = t.amt; if (!date) date = t.date; }
     if (!(amt > 0)) return toast('Vul een bedrag in'); if (!date) return toast('Kies een datum'); if (date > yE(+S.settings.year)) return toast(T('Een geplande aflossing kan alleen binnen {}').replace('{}', S.settings.year));
     d.extra = d.extra || []; let e = d.extra.find(x => x.id === el.dataset.id);
     if (!e) { e = { id: uid() }; d.extra.push(e); }
-    const sp = $('#dx-sp-w') && !$('#dx-sp-w').hidden ? val('#dx-sp') : ''; if (sp) e.sp = sp; else delete e.sp; Object.assign(e, { amt: r2(amt), date, src, txId: txId || null }); debtXSync(d, e);
+    if (sp) e.sp = sp; else delete e.sp; Object.assign(e, { amt: r2(amt), date, src, txId: txId || null }); debtXSync(d, e);
     save(); render(); sheetDebtInfo(d.id); toast('Extra aflossing opgeslagen');
   },
   'debtx-del': el => { const d = (S.debts || []).find(x => x.id === el.dataset.d); if (!d) return;
@@ -5270,7 +5267,7 @@ document.addEventListener('change', e => {
   if (t.id === 'sp-learn' && SPED) { SPED.learn = t.checked; return; }
   if (t.dataset.perk) { ui.perK = +t.value; render(); return; }
   if (t.id === 'f-acc') { sheetSaldo(null, t.value || null); return; }
-  if (t.id === 'dx-src') { const w = $('#dx-tx-w'); if (w) w.hidden = t.value !== 'tx'; const g = $('#dx-sp-w'), sl = $('#dx-sp'); if (g && sl) { sl.innerHTML = dxSpOpts(t.value, ''); g.hidden = !dxGoals(t.value).length; } }
+  if (t.id === 'dx-src') { const w = $('#dx-tx-w'); if (w) w.hidden = t.value !== 'tx'; }
   if (t.id === 'dx-tx' && t.value) { const x = S.tx.find(z => z.id === t.value); if (x) { $('#dx-amt').value = String(x.amt).replace('.', DEC); $('#dx-date').value = x.date; } }
   if (t.id === 'db-exp') { const w = $('#db-bud-w'); if (w) w.hidden = !t.checked || val('#db-kind') !== 'hypotheek'; }
   if (t.id === 'db-af') { const v = t.value === 'vast' && val('#db-kind') !== 'hypotheek'; const f = $('#db-fix-w'), y = $('#db-years-w'); if (f) f.hidden = !v; if (y) y.hidden = v; }
