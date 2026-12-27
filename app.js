@@ -171,7 +171,7 @@ function recomputeKas() {
   for (const e of saldoEntries()) if (String(bY(e.date)) === y) e.amt = r2(e.saldo - balanceAt(e.date, e.id));
 }
 let AUTO_BUSY = false;
-function save() { if (AUTO_BUSY) return; try { if (S.moves && S.moves.some(m => m.kind === 'kas' && m.saldo != null)) recomputeKas(); syncAutoStart(); localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Opslaan mislukt — maak een back-up'); } }
+function save() { if (AUTO_BUSY) return; try { fixAllKy(); if (S.moves && S.moves.some(m => m.kind === 'kas' && m.saldo != null)) recomputeKas(); syncAutoStart(); localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Opslaan mislukt — maak een back-up'); } }
 /* Wisselen van budgetjaar: de instellingen die per jaar verschillen worden apart per jaar bewaard. */
 const YEAR_KEYS = ['startSavings', 'interest', 'invStart', 'invReturn', 'startAuto'];
 /* Budget per jaar: het actieve jaar staat in S.lines/S.dyme/S.pots/S.extraInc, de andere jaren in S.budgets.
@@ -197,12 +197,24 @@ function switchYear(ny) {
   st.year = ny;
 }
 // maand 'jan' of 'dec' bij het verkeerde jaar (bijv. 25 dec als januari van het oude jaar) → juiste boekjaar
+// regel: een boeking waarvan de datum in een periode van een later boekjaar valt, hoort ook in dat boekjaar
+// (eerder boeken mag wel: bijv. iets van 22 dec dat bij januari van het nieuwe jaar hoort)
+let _fkP = null;
 function fixKy(x) {
-  if (!x || x.k == null || x.ky == null || !x.date) return;
-  if (x.k === 0 && x.date >= iso(periods(x.ky)[11].start)) x.ky++;
-  else if (x.k === 11 && x.date <= iso(periods(x.ky)[0].end)) x.ky--;
+  if (!x || x.k == null || x.ky == null || !x.date) return false;
+  const P = y => { _fkP = _fkP || {}; return _fkP[y] || (_fkP[y] = periods(y)); }, k0 = x.k, y0 = x.ky;
+  let by = +x.date.slice(0, 4); if (x.date < iso(P(by)[0].start)) by--; else if (x.date > iso(P(by)[11].end)) by++;   // boekjaar volgens de salarisperiodes
+  if (x.ky < by) { x.ky = by; x.k = Math.max(0, Math.min(11, periodOf(P(by), fromIso(x.date)))); }
+  else if (x.k === 0 && x.date >= iso(P(x.ky)[11].start)) x.ky++;
+  else if (x.k === 11 && x.date <= iso(P(x.ky)[0].end)) x.ky--;
+  return x.k !== k0 || x.ky !== y0;
 }
-function fixAllKy() { for (const x of [...(S.tx || []), ...(S.moves || []), ...((S.pending && S.pending.items) || [])]) fixKy(x); }
+function fixAllKy() {
+  _fkP = null; let ch = false;
+  for (const x of [...(S.tx || []), ...(S.moves || []), ...((S.pending && S.pending.items) || [])]) if (fixKy(x)) ch = true;
+  const TX = new Map((S.tx || []).map(t => [t.id, t])); for (const m of S.moves || []) if (m.txId) { const t = TX.get(m.txId); if (t && t.k != null && (m.k !== t.k || m.ky !== t.ky || m.date !== t.date)) { m.k = t.k; m.ky = t.ky; m.date = t.date; ch = true; } }   // pot-mutatie volgt zijn transactie
+  _fkP = null; return ch;
+}
 // welk boekjaar is het op een datum? (begint het jaar al in december, dan hoort eind december bij het volgende jaar)
 function bookYearOf(d = today()) { return bY(iso(d)); }
 // boekjaar bijwerken: lege (nieuwe) jaren krijgen het juiste jaartal, en bestaan de budgetten voor het nieuwe jaar al, dan schuift de app door
@@ -307,7 +319,6 @@ const yS = y => S.settings.yearStart === 'dec' ? decPay(y - 1) : `${y}-01-01`;
 const yE = y => S.settings.yearStart === 'dec' ? iso(addDays(fromIso(decPay(y)), -1)) : `${y}-12-31`;
 function periods(y) {
   const P = [];
-  if (S.settings.yearStart === 'cal') { for (let m = 0; m < 12; m++) { const s = D(y, m, 1), e = D(y, m + 1, 0); P.push({ k: m, start: s, end: e, days: dayDiff(s, e) + 1 }); } return P; }
   for (let m = 0; m < 12; m++) {
     // nieuw jaar begint bij het salaris in januari (standaard) of al bij het salaris in december van het jaar ervoor
     const pd = mm => mm < 0 ? payday(y - 1, 11) : mm > 11 ? payday(y + 1, mm - 12) : payday(y, mm), off = S.settings.yearStart === 'dec' ? -1 : 0;
@@ -1464,7 +1475,7 @@ function renderInstel(m) {
   h += `<h2>Salaris</h2>
     <label class="fld"><span>Salaris op dag</span><input type="number" inputmode="numeric" min="1" max="28" data-set="payday" value="${st.payday}"></label>
     <p class="hint">Valt de salarisdag in het weekend of op een feestdag, dan geldt de werkdag ervoor.</p>
-    <label class="fld"><span>${T('Nieuw jaar begint')}</span><select data-set="yearStart"><option value="cal"${st.yearStart === 'cal' ? ' selected' : ''}>${T('Op 1 januari')}</option><option value="dec"${st.yearStart === 'dec' ? ' selected' : ''}>${T('Bij het salaris in december')}</option><option value="jan"${st.yearStart !== 'dec' && st.yearStart !== 'cal' ? ' selected' : ''}>${T('Bij het salaris in januari')}</option></select></label>
+    <label class="fld"><span>${T('Nieuw jaar begint')}</span><select data-set="yearStart"><option value="dec"${st.yearStart === 'dec' ? ' selected' : ''}>${T('Bij het salaris in december')}</option><option value="jan"${st.yearStart !== 'dec' ? ' selected' : ''}>${T('Bij het salaris in januari')}</option></select></label>
     <p class="hint">${T('Krijg je eind december al het salaris voor januari, kies dan december: je nieuwe jaar begint dan op die salarisdag.')}</p>
     <div class="card tight"><div class="list-btn plain grp"><span>Salarisdagen ${m.y}</span><span class="r"></span></div>
       <div class="paydays">${P.map(p => `<span class="${p.start.getDate() !== +st.payday ? 'moved' : ''}">${dLong(p.start)}</span>`).join('')}</div></div>`;
