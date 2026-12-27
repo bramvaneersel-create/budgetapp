@@ -1408,6 +1408,7 @@ function renderInstel(m) {
     <button class="list-btn" data-act="new-year"><span>Nieuw boekjaar starten</span><span class="r">${st.year + 1}</span></button></div>`;
   h += `<h2>Transacties</h2><div class="card tight">
     <button class="list-btn" data-act="pick-dyme"><span>Bankexport inlezen</span><span class="r">${S.tx.length}</span></button>
+    ${bankCfg().url ? `<button class="list-btn" data-act="bank-fetch"><span>${T('Nu ophalen bij bank')}<small class="paid">${T('nieuwe transacties en saldi')}</small></span><span class="r"></span></button>` : ''}
     <button class="list-btn" data-act="sheet-bank"><span>${T('Server bankkoppelingen')}</span><span class="r">${bankCfg().url ? T('aan') : T('uit')}</span></button>
     ${S.pending && S.pending.items.length ? `<button class="list-btn" data-act="bank-resume"><span>Import afmaken</span><span class="r">${pendN()}</span></button>` : ''}
     <button class="list-btn" data-act="sheet-kruis"><span>Kruisposten (eigen rekeningen)</span><span class="r">${(S.kruis || []).length}</span></button>
@@ -2276,7 +2277,7 @@ async function sheetRekeningen(reload) {
     <h2>${T('Spaarrekeningen')}</h2><div class="card tight">
     <button class="list-btn" data-act="sheet-accounts"><span translate="no">${esc(mainAcc())}${ok('main')}${sub(st.accBank || bankOf(mainAcc()))}</span><span class="r">${eur(m.savingsNow)}</span></button>
     ${ext.map(x => `<button class="list-btn" data-act="edit-asset" data-id="${x.id}"><span translate="no">${esc(x.name)}${ok(x.id)}${sub(x.a.bank || bankOf(x.name))}</span><span class="r">${eur(x.now)}</span></button>`).join('')}</div>
-    <button class="btn primary" data-act="add-rek">+ Rekening toevoegen</button>`, { kind: 'rekeningen' });
+    <button class="btn primary" data-act="add-rek">+ Rekening toevoegen</button>${bankCfg().url ? `<button class="btn" data-act="bank-fetch">${T('Nu ophalen bij bank')}</button>` : ''}`, { kind: 'rekeningen' });
 }
 function sheetPayAcc() {
   const st = S.settings;
@@ -3034,7 +3035,7 @@ async function bankFetch(quiet) {
 // automatisch ophalen bij openen (hooguit elke 4 uur; banken staan zonder jou maar 4x per dag toe)
 function bankAuto() {
   const c = bankCfg(); if (!c.url || !c.token || !S.settings.wizDone && PROF.wiz) return;
-  if (Date.now() - (c.last || 0) < 4 * 36e5 || $('#sheet-root .sheet')) return;
+  if ((Date.now() - (c.last || 0) < 4 * 36e5 && (S.settings.payBal || !S.settings.dailyBank)) || $('#sheet-root .sheet')) return;
   bankCfgSet({ ...c, last: Date.now() }); bankFetch(true);
 }
 async function bankFetch1(quiet) {
