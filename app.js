@@ -423,7 +423,7 @@ function plan() {
   for (const l of S.lines) if (!l.rest) for (let k = 0; k < 12; k++) t[l.type][k] += +l.m[k] || 0;
   t.debt = {}; t.debtInc = {}; for (const d of (S.debts || []).filter(x => x.inExp)) {
     const bruto = d.kind === 'hypotheek' && d.budBruto && +d.aftrek > 0, a = z12().map((_, k) => debtPayMonth(d, +S.settings.year, k, bruto));
-    if (d.flatPay && d.kind === 'hypotheek') { const on = a.filter(v => v > 0.005); if (on.length) { const av = r2(sum(on) / on.length); for (let k = 0; k < 12; k++) if (a[k] > 0.005) a[k] = av; } }   // gelijk bedrag per maand: gemiddelde van het jaar
+    if (d.flatPay !== false && d.kind === 'hypotheek') { const on = a.filter(v => v > 0.005); if (on.length) { const av = r2(sum(on) / on.length); for (let k = 0; k < 12; k++) if (a[k] > 0.005) a[k] = av; } }   // gelijk bedrag per maand: gemiddelde van het jaar
     t.debt[d.id] = a;
     if (bruto) { const ded = z12().map((_, k) => debtAftrekMonth(d, +S.settings.year, k)); t.debtInc[d.id] = ded; for (let k = 0; k < 12; k++) t.inkomen[k] += ded[k]; } for (let k = 0; k < 12; k++) t[d.kind === 'uitlening' ? 'inkomen' : 'vast'][k] += a[k]; }
   t.extra = z12(); for (const e of S.extraInc) if (e.k >= 0 && e.k < 12) { t.extra[e.k] += +e.amt || 0; t.inkomen[e.k] += +e.amt || 0; }
@@ -4329,7 +4329,7 @@ function sheetDebt(id) {
     <label class="chk"><input type="checkbox" id="db-net"${d.inNet !== false ? ' checked' : ''}><span>${T('Meetellen in mijn vermogen')}</span></label>
     <label class="chk"><input type="checkbox" id="db-exp"${d.inExp ? ' checked' : ''}><span id="db-exp-l">${T(d.kind === 'uitlening' ? 'Terugbetaling als inkomen in het maandoverzicht' : 'Maandlast als uitgave in het maandoverzicht')}</span></label>
     <label class="fld db-h" id="db-bud-w"${d.kind === 'hypotheek' && d.inExp ? '' : ' hidden'}><span>${T('In maandbudget')}</span><select id="db-bud"><option value="0"${!d.budBruto ? ' selected' : ''}>${T('Netto (renteaftrek gaat van de maandlast af)')}</option><option value="1"${d.budBruto ? ' selected' : ''}>${T('Bruto (renteaftrek als inkomen: Hypotheekrente)')}</option></select></label>
-    <label class="chk db-h"${d.kind === 'hypotheek' ? '' : ' hidden'}><input type="checkbox" id="db-flat"${d.flatPay ? ' checked' : ''}> <span>${T('Maandelijks een gelijk bedrag betalen')}</span></label>
+    <label class="chk db-h"${d.kind === 'hypotheek' ? '' : ' hidden'}><input type="checkbox" id="db-flat"${d.flatPay !== false ? ' checked' : ''}> <span>${T('Maandelijks een gelijk bedrag betalen')}</span></label>
     <p class="hint db-h"${d.kind === 'hypotheek' ? '' : ' hidden'} style="margin-top:-6px">${T('De app neemt het gemiddelde van het jaar, zodat je één vaste periodieke overschrijving kunt instellen.')}</p>
     <p class="hint">Weet je alleen de huidige schuld? Vul die in met vandaag als ingangsdatum en de resterende looptijd. Zet "maandoverzicht" uit als je de maandlast al via een vaste last of de gezamenlijke rekening betaalt, anders telt hij dubbel.</p>
     <button class="btn primary" data-act="debt-save" data-id="${d.id}">Opslaan</button>${d.id ? `<button class="btn danger" data-act="debt-del" data-id="${d.id}">Verwijderen</button>` : ''}`);
