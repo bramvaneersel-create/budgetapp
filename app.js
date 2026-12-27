@@ -828,7 +828,6 @@ function chart(m) {
     s += `<text x="${x + bw / 2}" y="${H - 5}" class="mon${ui.sel === k || (ui.sel === null && k === m.cur) ? ' sel' : ''}" text-anchor="middle">${MON[k]}</text>`;
     s += `<rect x="${x}" y="0" width="${bw}" height="${H}" class="hit" data-act="chart-sel" data-k="${k}"/>`;
   }
-  const av = avgActual(m);   // gemiddelde van de maanden met werkelijke uitgaven
   if (SM) {   // grijze, vloeiende lijn: wat je in vorige jaren gemiddeld per maand uitgaf (alleen maanden met gegevens)
     const pts = []; let seg = [];
     for (let k = 0; k < 12; k++) { if (SM.cov[k]) seg.push([pl + k * bw + bw / 2, y(SM.avg[k])]); else if (seg.length) { pts.push(seg); seg = []; } }
@@ -837,7 +836,6 @@ function chart(m) {
       for (let i = 0; i < P.length - 1; i++) { const p0 = P[i - 1] || P[i], p1 = P[i], p2 = P[i + 1], p3 = P[i + 2] || p2;   // Catmull-Rom → bezier
         d += ` C${(p1[0] + (p2[0] - p0[0]) / 6).toFixed(1)},${(p1[1] + (p2[1] - p0[1]) / 6).toFixed(1)} ${(p2[0] - (p3[0] - p1[0]) / 6).toFixed(1)},${(p2[1] - (p3[1] - p1[1]) / 6).toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`; }
       s += `<path d="${d}" class="t-avg t-season"/>`; } }
-  else if (av != null) s += `<line x1="${pl}" x2="${W - pr}" y1="${y(av)}" y2="${y(av)}" class="t-avg"/><text x="${W - pr - 2}" y="${y(av) - 3}" class="axis avg-lbl" text-anchor="end">gem. ${shortK(av)}</text>`;
   return s + `</svg>`;
 }
 const avgActual = m => { const v = []; for (let k = 0; k < 12; k++) if (m.kind[k] === 'actual') v.push(m.dyExp[k]); return v.length ? sum(v) / v.length : null; };
@@ -1094,7 +1092,7 @@ function renderDash(m) {
   // prognose voor de gekozen rekeningen/beleggingen + groei vermogen
   h += progCard(m);
   h += `<div class="card"><div class="row"><div class="lbl">Uitgaven maandbudgetten per maand</div><span class="sub" style="font-size:12px">tik op een maand</span></div>
-    ${chart(m)}<div class="legend"><span><i class="l-act"></i>werkelijk</span><span><i class="l-fc"></i>verwacht</span><span><i class="l-doel"></i>doel</span><span><i class="l-grens"></i>grens</span>${smartMonthly(m) ? `<span><i class="l-season"></i>${T('gemiddeld vorige jaren')}</span>` : avgActual(m) != null ? `<span><i class="l-avg"></i>${T('gemiddeld')}</span>` : ''}</div>${chartDetail(m)}</div>`;
+    ${chart(m)}<div class="legend"><span><i class="l-act"></i>werkelijk</span><span><i class="l-fc"></i>verwacht</span><span><i class="l-doel"></i>doel</span><span><i class="l-grens"></i>grens</span>${smartMonthly(m) ? `<span><i class="l-season"></i>${T('gemiddeld vorige jaren')}</span>` : ''}</div>${chartDetail(m)}</div>`;
   return h;
 }
 
@@ -1114,7 +1112,7 @@ function yearReview(m) {
   h += `<h2>${T('Budgetten')} ${m.y}</h2><div class="card"><div class="kv"><span>${T('Totaal uitgegeven')}</span><b>${eur(dyS + poS)}</b></div><div class="kv sub-kv"><span>${T('Doel')}</span><span>${eur(dyD + poD)}</span></div>
     <div class="kv sub-kv"><span>${dyS + poS <= dyD + poD ? T('Onder doel') : T('Boven doel')}</span><b class="${dyS + poS <= dyD + poD ? 'pos' : 'neg'}">${eur(Math.abs(dyD + poD - dyS - poS))}</b></div></div>
     <div class="card tight">${rows.map(r => budgetRow(r.n, r.s, r.d, r.g, { act: 'budget-detail', kind: r.kind, id: r.id })).join('')}</div>`;
-  h += `<div class="card"><div class="row"><div class="lbl">${T('Uitgaven maandbudgetten per maand')}</div></div>${chart(m)}<div class="legend"><span><i class="l-act"></i>werkelijk</span><span><i class="l-doel"></i>doel</span><span><i class="l-grens"></i>grens</span>${smartMonthly(m) ? `<span><i class="l-season"></i>${T('gemiddeld vorige jaren')}</span>` : avgActual(m) != null ? `<span><i class="l-avg"></i>${T('gemiddeld')}</span>` : ''}</div>${chartDetail(m)}</div>`;
+  h += `<div class="card"><div class="row"><div class="lbl">${T('Uitgaven maandbudgetten per maand')}</div></div>${chart(m)}<div class="legend"><span><i class="l-act"></i>werkelijk</span><span><i class="l-doel"></i>doel</span><span><i class="l-grens"></i>grens</span>${smartMonthly(m) ? `<span><i class="l-season"></i>${T('gemiddeld vorige jaren')}</span>` : ''}</div>${chartDetail(m)}</div>`;
   return h + growCard(m);
 }
 function jaarBudgetsHtml(m, compact) {
