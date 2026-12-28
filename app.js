@@ -3225,7 +3225,7 @@ async function bankFetch1(quiet) {
       if (k !== 'pay' && !from1[a.uid]) from1[a.uid] = d; }
     catch (e) { say(a.bank + ': ' + (e.message === 'expired' ? T('Koppeling verlopen') : e.message)); } }
   S.settings.bankFrom = from1;
-  if (sav.length) { const q = S.savQueue || [], kk = r => r.join('|'), have = new Set(q.map(kk)); for (const r of sav) if (!have.has(kk(r))) { q.push(r); have.add(kk(r)); } S.savQueue = q; }
+  if (sav.length) { const q = S.savQueue || [], kk = r => r.join('|'), have = new Set([...q.map(kk), ...(S.savSkip || [])]); for (const r of sav) if (!have.has(kk(r))) { q.push(r); have.add(kk(r)); } S.savQueue = q; }
   save(); render();
   if (rows.length > 1) { const t0 = toast; if (quiet) toast = () => {}; try { onBankRows(rows); } finally { toast = t0; } }
   else say(nSaldo ? T('Saldi bijgewerkt · geen nieuwe transacties') : T('Geen nieuwe transacties'));
@@ -3243,7 +3243,7 @@ function onBankRows(rows) {
     const om = memo.match(/omschrijving:\s*(.*?)(?:\s+(?:iban|kenmerk|valutadatum|machtiging|incassant|naam):|$)/i) || memo.match(/description:\s*(.*?)(?:\s+(?:iban|reference|value date):|$)/i);
     const t = { date: iso(dt), amt: r2(af ? Math.abs(a) : -Math.abs(a)), desc: String(r[C.name] ?? '').trim().slice(0, 100),
       memo: (om ? om[1] : memo).slice(0, 140), iban: String(r[C.iban] ?? '').replace(/\s/g, '').toUpperCase(), code: String(r[C.code] ?? '').trim().toUpperCase(),
-      kindTxt: normTxt(r[C.kind]), src: 'bank', ...(C.sav >= 0 && r[C.sav] ? { sav: String(r[C.sav]) } : {}) };
+      kindTxt: normTxt(r[C.kind]), src: 'bank', ...(C.sav >= 0 && r[C.sav] ? { sav: String(r[C.sav]), rk: r.join('|') } : {}) };
     const al = S.aliases && S.aliases[normTxt(t.desc)]; if (al) { t.o = { desc: t.desc, date: t.date }; t.desc = al; }   // eigen naam (onthouden)
     items.push(t);
   }
@@ -3253,6 +3253,7 @@ function onBankRows(rows) {
   for (const t of S.tx) if (t.src === 'bank' && !(t.gid && t.pi)) { const k = t.pk || key(t); have[k] = (have[k] || 0) + 1; }   // gesplitst = één transactie
   const goneN = {}; for (const k of S.txGone || []) goneN[k] = (goneN[k] || 0) + 1;  // eerder bewust verwijderd: eerst vragen
   for (const t of (S.pending && S.pending.items) || []) { const k = key(t); have[k] = (have[k] || 0) + 1; }  // nog te bekijken (later afmaken)
+  for (const k of S.txSkip || []) have[k] = (have[k] || 0) + 1;   // eerder met 'Hele import verwijderen' weggegooid: nooit meer tonen
   const nb = trainNB(), fresh = [], gone = []; let dup = 0;
   for (const t of items) { const k = key(t); seen[k] = (seen[k] || 0) + 1; if (seen[k] <= (have[k] || 0)) { dup++; continue; } if (seen[k] - (have[k] || 0) <= (goneN[k] || 0)) { t.goneKey = k; gone.push(t); continue; } fresh.push(t); }
   const go = { fresh, dup, own, nb, rows };
@@ -3428,7 +3429,7 @@ function sheetBankReview() {
       <p style="margin:8px 0 0">${done} afgehandeld · ${rest} nog te bekijken.</p></div>
       <button class="btn primary" data-act="bank-back">Terug naar import</button>
       <button class="btn" data-act="bank-close-keep">Afsluiten en later verder</button>
-      <button class="btn danger" data-act="bank-discard">Import weggooien</button>`, { kind: 'bankrev', closeLabel: 'Terug' });
+      <button class="btn danger" data-act="bank-discard">${T('Hele import verwijderen')}</button>`, { kind: 'bankrev', closeLabel: 'Terug' });
   }
   if (SPED && SPED.ctx === 'imp') return openSheet('Bankexport inlezen', splitHtml(), { kind: 'bankrev', closeLabel: 'Annuleer' });
   if (BIMP.ask) return sheetBankAsk();
@@ -4525,7 +4526,11 @@ const ACT = {
     closeSheet(); IMP = null; BIMP = null; BPRE = null; },
   'bank-back': () => { BIMP.confirm = false; sheetBankReview(); },
   'bank-close-keep': () => { BIMP.confirm = false; bankLater(); },
-  'bank-discard': () => { BIMP = null; S.pending = null; save(); closeSheet(); render(); toast('Import weggegooid'); },
+  'bank-discard': () => {   // weggegooide transacties onthouden, zodat de bank ze niet steeds opnieuw aanbiedt
+    const key = t => `${t.o ? t.o.date : t.date}|${t.amt}|${t.o ? t.o.desc : t.desc}|${t.memo}`, L = [...((BIMP && BIMP.items) || []), ...((S.pending && S.pending.items) || [])];
+    S.txSkip = [...new Set([...(S.txSkip || []), ...L.map(key)])].slice(-5000);
+    S.savSkip = [...new Set([...(S.savSkip || []), ...L.filter(t => t.rk).map(t => t.rk)])].slice(-5000);
+    BIMP = null; S.pending = null; save(); closeSheet(); render(); toast(T('Import verwijderd')); },
   'sheet-opname': () => sheetMove('opname'),
   'sheet-uitgave': el => sheetMove('uitgave', el.dataset.pot),
   'sheet-saldo': () => sheetSaldo(),
