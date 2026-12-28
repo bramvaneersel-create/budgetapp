@@ -1322,7 +1322,7 @@ function renderBudget(m) {
   // extra aflossingen in deze maand (ook geplande); betaald van een spaarrekening, dus ze tellen niet mee in het maandtotaal
   const xRows = () => { const td = iso(today()), out = [];
     for (const d of S.debts || []) if (d.kind !== 'uitlening') for (const e of d.extra || []) { if (!(+e.amt > 0) || !e.date || bY(e.date) !== m.y || Math.max(0, Math.min(11, periodOf(m.P, fromIso(e.date)))) !== pm) continue;
-      const fut = e.date > td; out.push(`<button class="list-btn sub-row${fut ? ' planned' : ''}" data-act="debtx-edit" data-d="${d.id}" data-id="${e.id}"><span>${T('Extra aflossing')}<small class="paid"><span translate="no">${esc(d.name)}</span> · ${fut ? T('gepland') + ' · ' : ''}${esc(debtXSrc(e))}</small></span><span class="r">${eur(+e.amt)}</span></button>`); }
+      const fut = e.date > td; out.push(`<button class="list-btn sub-row${fut ? ' planned' : ''}" data-act="debtx-edit" data-d="${d.id}" data-id="${e.id}"><span>${T('Extra aflossing')}<small class="paid">${fut ? T('gepland') + ' · ' : ''}${dShort(fromIso(e.date))}</small></span><span class="r">${eur(+e.amt)}</span></button>`); }
     return out; };
   const debtGrp = () => { const L = debtList(false), X = xRows(); if (!L.length && !X.length) return '';
     return gHead('debt', T('Hypotheek en leningen'), `−${eur(sum(L.map(d => pl.debt[d.id][pm])))}`) + (gOpen('debt') ? (L.length ? debtRows(false) : '') + X.join('') : ''); };
