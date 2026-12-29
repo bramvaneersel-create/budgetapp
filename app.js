@@ -1659,6 +1659,17 @@ function fmtAmt(el) {
 function fmtAmts(root) { if (root) root.querySelectorAll('input[inputmode="decimal"]').forEach(el => { if (isAmtField(el)) fmtAmt(el); }); }
 document.addEventListener('input', e => { const el = e.target; if (!isAmtField(el)) return; fmtAmt(el); try { el.setSelectionRange(el.value.length, el.value.length); } catch (er) {} }, true);
 function closeSheet() { $('#sheet-root').innerHTML = ''; ui.detail = null; ui.sheetStack = []; }
+// Overzicht naar beneden trekken: nieuwe transacties en saldi ophalen bij alle banken
+(() => { let y0 = null, dy = 0, el = null; const TH = 70;
+  const ind = () => el || (el = Object.assign(document.createElement('div'), { id: 'ptr' }), document.body.appendChild(el), el);
+  const set = (h, txt, spin) => { const e = ind(); e.style.height = h + 'px'; e.style.opacity = h > 8 ? '1' : '0'; e.innerHTML = `<span class="${spin ? 'ptr-spin' : ''}">${spin ? '' : '↓'}</span>${txt}`; e.classList.toggle('ready', !spin && h >= TH); };
+  document.addEventListener('touchstart', e => { y0 = null; if (ui.tab !== 'dash' || window.scrollY > 0 || $('#sheet-root .sheet') || !bankCfg().url || BK.busy || e.touches.length !== 1) return; y0 = e.touches[0].clientY; dy = 0; }, { passive: true });
+  document.addEventListener('touchmove', e => { if (y0 == null) return; dy = e.touches[0].clientY - y0; if (dy <= 0 || window.scrollY > 0) { set(0, ''); return; }
+    const h = Math.min(110, dy * 0.5); set(h, h >= TH ? T('Loslaten om op te halen') : T('Trek om te verversen')); }, { passive: true });
+  document.addEventListener('touchend', async () => { if (y0 == null) return; y0 = null; const h = Math.min(110, dy * 0.5); dy = 0;
+    if (h < TH) { set(0, ''); return; }
+    set(48, T('Ophalen…'), true); try { await bankFetch(false); } finally { set(0, ''); } });
+})();
 // pop-up naar beneden vegen om te sluiten (alleen als de pop-up bovenaan staat)
 (() => { const root = $('#sheet-root'); if (!root) return; let sh = null, y0 = 0, t0 = 0, dy = 0, drag = false;
   root.addEventListener('touchstart', e => { const s = e.target.closest('.sheet'); sh = null; if (!s || e.touches.length !== 1 || e.target.closest('input,textarea,select,.switch')) return;
@@ -3290,9 +3301,15 @@ function sheetBankFrom() {
     <p class="hint">Alleen transacties in budgetjaar ${y} tellen mee. ${BPRE.dy ? 'Wat al eerder in de app staat, sla je over — anders tellen die uitgaven dubbel.' : 'Kies een latere datum als je oudere transacties niet nodig hebt.'}</p>
     ${(() => { const ys = [...new Set(f.map(t => +String(bY(t.date))))].filter(v => v !== y), main = ys.sort((a, b) => f.filter(t => +String(bY(t.date)) === b).length - f.filter(t => +String(bY(t.date)) === a).length)[0];
       return main && f.filter(t => +String(bY(t.date)) === main).length > n ? `<div class="card callout"><b>Deze export is vooral van ${main}</b><div class="sub" style="margin:4px 0 10px">Je budgetjaar staat op ${y}. Wissel naar ${main} om deze transacties in te lezen.</div><button class="btn primary" data-act="bank-switch-year" data-y="${main}" style="margin:0">Wissel naar ${main} en lees in</button></div>` : ''; })()}
-    <button class="btn${n ? ' primary' : ''}" data-act="bank-from-do" id="bank-from-btn"${n ? '' : ' disabled'}>${n} transacties bekijken</button>`, { kind: 'bankfrom', closeLabel: 'Annuleer' });
+    <button class="btn${n ? ' primary' : ''}" data-act="bank-from-do" id="bank-from-btn"${n ? '' : ' disabled'}>${n} transacties bekijken</button>
+    <button class="btn danger" data-act="bank-discard">${T('Hele import verwijderen')}</button>`, { kind: 'bankfrom', closeLabel: 'Annuleer' });
 }
+// transacties nooit meer aanbieden (weggegooid, of buiten de gekozen periode van een spaarrekening)
+function txSkipAdd(L) { const key = t => `${t.o ? t.o.date : t.date}|${t.amt}|${t.o ? t.o.desc : t.desc}|${t.memo}`;
+  S.txSkip = [...new Set([...(S.txSkip || []), ...L.map(key)])].slice(-5000);
+  S.savSkip = [...new Set([...(S.savSkip || []), ...L.filter(t => t.rk).map(t => t.rk)])].slice(-5000); }
 function bankClassify(list) {
+  { const inL = new Set(list); txSkipAdd(BPRE.fresh.filter(t => t.rk && !inL.has(t))); }   // spaarrekening: wat buiten de periode valt komt niet steeds terug
   const { own, nb, P, dup } = BPRE, fresh = list, skipped = BPRE.fresh.length - list.length;
   if (!fresh.length) { BPRE = null; closeSheet(); return toast('Geen transacties in deze periode'); }
   const hist = S.tx.filter(x => x.src === 'bank'), ctx = { own, nb, hist, P, y: S.settings.year };
@@ -3324,7 +3341,7 @@ function bankClassify(list) {
     const a = !t.parts && !t.deelHit && autoFor(t); if (a) { t.target = a.target; t.pred = a.target; t.how = 'regel'; t.why = 'automatisch doorvoeren'; t.done = true; t.auto = 'rule'; }
   }
   const pend = (S.pending && S.pending.y === S.settings.year) ? S.pending.items : [];
-  BIMP = { items: [...fresh, ...pend].sort((a, b) => b.date.localeCompare(a.date)), dup, skipped, own, open: {} }; BPRE = null;
+  BIMP = { items: [...fresh, ...pend].sort((a, b) => b.date.localeCompare(a.date)), dup, skipped, own, open: {}, all: BPRE.fresh }; BPRE = null;
   sheetBankReview();
 }
 function targetOptions(sel, allowEmpty, credit = true) {
@@ -4523,14 +4540,13 @@ const ACT = {
     if (SPED && SPED.ctx === 'imp') SPED = null;
     if (SPED && $('#sheet-root .sheet[data-kind="split"]')) { SPED = null; }
     if (BIMP && $('#sheet-root .sheet[data-kind="bankrev"]')) { BIMP.sim = null; BIMP.confirm = true; return sheetBankReview(); }   // nooit zomaar je werk weggooien
+    if (BPRE && BPRE.rows && $('#sheet-root .sheet[data-kind="bankfrom"]')) { const sv = BPRE.rows.slice(1).filter(r => r[9]); if (sv.length) { const q = S.savQueue || [], kk = r => r.join('|'), have = new Set(q.map(kk)); for (const r of sv) if (!have.has(kk(r))) q.push(r); S.savQueue = q; save(); render(); } }   // annuleren: melding blijft staan, niets gaat verloren
     closeSheet(); IMP = null; BIMP = null; BPRE = null; },
   'bank-back': () => { BIMP.confirm = false; sheetBankReview(); },
   'bank-close-keep': () => { BIMP.confirm = false; bankLater(); },
   'bank-discard': () => {   // weggegooide transacties onthouden, zodat de bank ze niet steeds opnieuw aanbiedt
-    const key = t => `${t.o ? t.o.date : t.date}|${t.amt}|${t.o ? t.o.desc : t.desc}|${t.memo}`, L = [...((BIMP && BIMP.items) || []), ...((S.pending && S.pending.items) || [])];
-    S.txSkip = [...new Set([...(S.txSkip || []), ...L.map(key)])].slice(-5000);
-    S.savSkip = [...new Set([...(S.savSkip || []), ...L.filter(t => t.rk).map(t => t.rk)])].slice(-5000);
-    BIMP = null; S.pending = null; save(); closeSheet(); render(); toast(T('Import verwijderd')); },
+    txSkipAdd([...((BIMP && BIMP.all) || []), ...((BIMP && BIMP.items) || []), ...((S.pending && S.pending.items) || []), ...((BPRE && BPRE.fresh) || [])]);
+    BIMP = null; BPRE = null; S.pending = null; save(); closeSheet(); render(); toast(T('Import verwijderd')); },
   'sheet-opname': () => sheetMove('opname'),
   'sheet-uitgave': el => sheetMove('uitgave', el.dataset.pot),
   'sheet-saldo': () => sheetSaldo(),

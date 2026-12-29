@@ -1010,3 +1010,10 @@ html.wiz-boot .splash .seg:not(.bg){stroke:#5BC08F!important;animation-name:seg-
 .av-edit .btn.small{width:auto;margin:0 0 4px;padding:8px 14px}
 .av-edit .link{display:block;font-size:14px;color:var(--over);background:none;border:0;padding:4px 0}
 .list-btn.planned>span,.list-btn.planned .r{opacity:.5}
+/* naar beneden trekken om te verversen (Overzicht) */
+#ptr{position:fixed;top:0;left:0;right:0;height:0;opacity:0;z-index:15;display:flex;align-items:flex-end;justify-content:center;gap:8px;padding-bottom:10px;padding-top:env(safe-area-inset-top);font-size:13px;color:var(--muted);pointer-events:none;overflow:hidden;transition:height .2s ease-out,opacity .2s}
+#ptr span{display:inline-block;transition:transform .2s}
+#ptr.ready span{transform:rotate(180deg);color:var(--accent)}
+#ptr .ptr-spin{width:14px;height:14px;border:2px solid var(--faint);border-top-color:var(--accent);border-radius:50%;animation:ptrspin .8s linear infinite}
+@keyframes ptrspin{to{transform:rotate(360deg)}}
+#ptr{background:var(--bg)}
