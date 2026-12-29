@@ -3265,8 +3265,9 @@ function onBankRows(rows) {
   const goneN = {}; for (const k of S.txGone || []) goneN[k] = (goneN[k] || 0) + 1;  // eerder bewust verwijderd: eerst vragen
   for (const t of (S.pending && S.pending.items) || []) { const k = key(t); have[k] = (have[k] || 0) + 1; }  // nog te bekijken (later afmaken)
   for (const k of S.txSkip || []) have[k] = (have[k] || 0) + 1;   // eerder met 'Hele import verwijderen' weggegooid: nooit meer tonen
-  const nb = trainNB(), fresh = [], gone = []; let dup = 0;
-  for (const t of items) { const k = key(t); seen[k] = (seen[k] || 0) + 1; if (seen[k] <= (have[k] || 0)) { dup++; continue; } if (seen[k] - (have[k] || 0) <= (goneN[k] || 0)) { t.goneKey = k; gone.push(t); continue; } fresh.push(t); }
+  const nb = trainNB(), fresh = [], gone = [], dupRk = []; let dup = 0;
+  for (const t of items) { const k = key(t); seen[k] = (seen[k] || 0) + 1; if (seen[k] <= (have[k] || 0)) { dup++; if (t.rk) dupRk.push(t.rk); continue; } if (seen[k] - (have[k] || 0) <= (goneN[k] || 0)) { t.goneKey = k; gone.push(t); continue; } fresh.push(t); }
+  if (dupRk.length) { S.savSkip = [...new Set([...(S.savSkip || []), ...dupRk])].slice(-5000); save(); render(); }   // spaarrekening: al ingelezen of weggegooid → niet steeds opnieuw in de melding
   const go = { fresh, dup, own, nb, rows };
   if (gone.length) { BGONE = { ...go, gone, pick: {} }; return sheetBankGone(); }
   bankAfterDedupe(go);
