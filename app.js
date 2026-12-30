@@ -4362,7 +4362,7 @@ function sheetDebtX(did, id) {
   if (e.src && !srcOpt.some(([v]) => v === e.src)) srcOpt.push([e.src, debtXSrc(e)]);   // oude keuze blijft zichtbaar
   const lt = e.txId && S.tx.find(x => x.id === e.txId);
   openSheet(id ? T('Extra aflossing') : T('Extra aflossing toevoegen'), `<div class="fld-row"><label class="fld"><span>Bedrag${d.share && d.share.on ? ' (' + T('totaal') + ')' : ''}</span><input id="dx-amt" inputmode="decimal" value="${e.amt === '' ? '' : String(e.amt).replace('.', DEC)}" placeholder="€ 0"></label>
-    <label class="fld"><span>Datum</span><input type="date" id="dx-date" value="${e.date}" max="${yE(+S.settings.year)}"></label></div>
+    <label class="fld"><span>Datum</span><input type="date" id="dx-date" value="${e.date}"></label></div>
     <label class="fld"><span>Betaald van</span><select id="dx-src"><optgroup label="${T('Rekeningen')}">${srcOpt.map(([v, t]) => `<option value="${v}"${!e.sp && e.src === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</optgroup>${S.savPots.some(p => !p.sys) ? `<optgroup label="${T('Spaardoelen')}">${S.savPots.filter(p => !p.sys).map(p => `<option value="goal:${p.id}"${e.sp === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</optgroup>` : ''}</select></label>
     <label class="fld" id="dx-tx-w"${e.src === 'tx' ? '' : ' hidden'}><span>Transactie</span><select id="dx-tx"><option value="">— ${T('kies')} —</option>${txs.map(t => `<option value="${t.id}"${e.txId === t.id ? ' selected' : ''}>${esc(dShort(fromIso(t.date)))} · ${esc(t.desc).slice(0, 28)} · ${eur2(t.amt)}</option>`).join('')}</select></label>
     ${lt && e.src !== 'tx' ? `<p class="hint">✓ ${T('gekoppeld aan {}').replace('{}', esc(lt.desc))} · ${dShort(fromIso(lt.date))}</p>` : ''}
@@ -4786,7 +4786,7 @@ const ACT = {
     const e0 = (d.extra || []).find(x => x.id === el.dataset.id), txId = src === 'tx' ? val('#dx-tx') : (e0 && e0.txId) || null, t = src === 'tx' && txId ? S.tx.find(x => x.id === txId) : null;
     let amt = parseNum(val('#dx-amt')), date = val('#dx-date');
     if (src === 'tx' && !t) return toast('Kies een transactie'); if (t) { if (!(amt > 0)) amt = t.amt; if (!date) date = t.date; }
-    if (!(amt > 0)) return toast('Vul een bedrag in'); if (!date) return toast('Kies een datum'); if (date > yE(+S.settings.year)) return toast(T('Een geplande aflossing kan alleen binnen {}').replace('{}', S.settings.year));
+    if (!(amt > 0)) return toast('Vul een bedrag in'); if (!date) return toast('Kies een datum');
     d.extra = d.extra || []; let e = d.extra.find(x => x.id === el.dataset.id);
     if (!e) { e = { id: uid() }; d.extra.push(e); }
     if (sp) e.sp = sp; else delete e.sp; Object.assign(e, { amt: r2(amt), date, src, txId: txId || null }); debtXSync(d, e);
