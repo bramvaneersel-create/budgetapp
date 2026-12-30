@@ -1674,11 +1674,11 @@ function closeSheet() { $('#sheet-root').innerHTML = ''; ui.detail = null; ui.sh
     set(48, T('Ophalen…'), true); try { await bankFetch(false); } finally { set(0, ''); } });
 })();
 // pop-up naar beneden vegen om te sluiten (alleen als de pop-up bovenaan staat)
-(() => { const root = $('#sheet-root'); if (!root) return; let sh = null, y0 = 0, t0 = 0, dy = 0, drag = false;
+(() => { const root = $('#sheet-root'); if (!root) return; let sh = null, y0 = 0, x0 = 0, t0 = 0, dy = 0, drag = false;
   root.addEventListener('touchstart', e => { const s = e.target.closest('.sheet'); sh = null; if (!s || e.touches.length !== 1 || e.target.closest('input,textarea,select,.switch')) return;
-    if (s.scrollTop > 0 && !e.target.closest('.grab,.sheet-head')) return; sh = s; y0 = e.touches[0].clientY; t0 = Date.now(); dy = 0; drag = false; }, { passive: true });
+    if (s.scrollTop > 0 && !e.target.closest('.grab,.sheet-head')) return; sh = s; y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; t0 = Date.now(); dy = 0; drag = false; }, { passive: true });
   root.addEventListener('touchmove', e => { if (!sh) return; dy = e.touches[0].clientY - y0;
-    if (!drag) { if (dy < 6) { if (dy < -4) sh = null; return; } drag = true; sh.style.transition = 'none'; }
+    if (!drag) { const dx = Math.abs(e.touches[0].clientX - x0); if (dy < 14 || dx > dy) { if (dy < -4 || dx > 10) sh = null; return; } drag = true; sh.style.transition = 'none'; }   // pas slepen na 14px recht naar beneden: een tik met een trillende vinger blijft een tik
     e.preventDefault(); sh.style.transform = `translateY(${Math.max(0, dy)}px)`; const bd = root.querySelector('.backdrop'); if (bd) bd.style.opacity = String(Math.max(0, 1 - dy / 400)); }, { passive: false });
   root.addEventListener('touchend', () => { if (!sh || !drag) { sh = null; return; } const s = sh, v = dy / Math.max(1, Date.now() - t0); sh = null;
     s.style.transition = 'transform .22s ease-out';
@@ -2530,7 +2530,7 @@ function sheetAsset(id, preset) {
     <div class="fld-row"><label class="fld"><span>${isRek ? `Saldo begin ${y}` : `Waarde begin ${y}`}</span><input id="a-start" inputmode="decimal" value="${a ? numIn(assetStart(a, y)) : ''}" placeholder="€ 0"${a && assetAuto(a, y) ? ' disabled' : ''}></label>
     <label class="fld"><span>${isRek ? 'Rente (% per jaar)' : 'Verwacht rendement (% per jaar)'}</span><input id="a-ret" inputmode="decimal" value="${a ? numIn(a.ret) : ''}" placeholder="${String(aType({ type: t }).ret).replace('.', DEC)}"></label></div>
     ${a && prevStand(a, y) ? (ls => `<label class="chk" style="margin:-4px 0 12px"><input type="checkbox" id="a-auto" data-prev="${ls.val}"${isRek ? ' data-inv="1"' : ''}${(isRek ? !assetAuto(a, y) : assetAuto(a, y)) ? ' checked' : ''}> <span>${isRek ? T('Saldo handmatig invoeren') : `Laatste stand overnemen: ${eur(ls.val)} (${dShort(fromIso(ls.date))} ${String(bY(ls.date))})`}</span></label>`)(lastStandAsset(a, y)) : ''}
-    <label class="fld"><span>${isRek ? 'Storting via (post onder Sparen)' : 'Vaste inleg via'}</span><select id="a-line">${lo('none', 'Geen vaste inleg')}${lo('', 'Automatisch (overboeking met ‘beleg’ of ‘ASN’ in de naam)')}${cand.map(l => lo(l.id, l.name)).join('')}</select></label>
+    <label class="fld"><span>${isRek ? 'Storting via (post onder Sparen)' : 'Vaste inleg via'}</span><select id="a-line">${lo('none', T(isRek ? 'Geen vaste storting' : 'Geen vaste inleg'))}${a && (a.line ?? '') === '' ? lo('', 'Automatisch (overboeking met ‘beleg’ of ‘ASN’ in de naam)') : ''}${cand.map(l => lo(l.id, `${T(isRek ? 'Periodieke storting' : 'Periodieke inleg')}: ${l.name}`)).join('')}<option value="new">${T(isRek ? 'Periodieke storting…' : 'Periodieke inleg…')}</option></select></label>
     ${isRek ? '' : `<p class="hint">Losse aan- en verkopen (zoals aandelen) boek je met ‘Aan- en verkoop aandelen’ onder Vermogen. Een negatief rendement kan ook, bijvoorbeeld voor een auto.</p>`}
     ${a && isRek ? `<button class="btn primary" data-act="save-asset" data-id="${a.id}">Opslaan</button><button class="btn danger" data-act="del-asset" data-id="${a.id}">Verwijderen</button></div></div>` : ''}
     ${a && isRek ? (() => { const m = model(), ps = potsOf(a.id);
@@ -4846,10 +4846,13 @@ const ACT = {
     if (!a) { a = { id: uid(), start: {}, vals: [] }; if ($('#a-bank')) { const h = bankMatch(val('#a-bank')); a.bank = h ? h[0] : val('#a-bank').trim(); } S.assets.push(a); }
     { const sh = shareRead('ast'); if (sh) a.share = sh; }
     const oldName = a.name, linked = a.id && isBeleg(a) ? S.lines.filter(l => isInv(l) && lineAcc(l) === a.id) : [];
-    Object.assign(a, { name, type, line: val('#a-line'), ret: isNaN(rt) ? aType({ type }).ret : rt });
+    let ln = val('#a-line'), nl = null; const isRek = type === 'rek';
+    if (ln === 'new') { const ex = S.lines.find(l => (isRek ? l.type === 'sparen' && l.acc === a.id : isInv(l) && lineAcc(l) === a.id));   // periodieke inleg: maak een post aan en open het budgetplan
+      nl = ex || { id: uid(), type: isRek ? 'sparen' : 'overboeking', inv: !isRek || undefined, name, m: z12(), acc: a.id, rest: false }; if (!ex) S.lines.push(nl); ln = nl.id; }
+    Object.assign(a, { name, type, line: ln, ret: isNaN(rt) ? aType({ type }).ret : rt });
     if (linked.length === 1 && oldName !== name) { linked[0].inv = true; linked[0].acc = a.id; linked[0].name = name; }
     if ($('#a-auto') && ($('#a-auto').dataset.inv ? !$('#a-auto').checked : $('#a-auto').checked)) delete a.start[y]; else a.start[y] = isNaN(st) ? 0 : st;
-    save(); render(); sheetWealth(); toast('Opgeslagen');
+    save(); render(); if (nl) return sheetLine(nl.id); sheetWealth(); toast('Opgeslagen');
   },
   'del-asset': el => confirmSheet('Verwijderen?', 'De belegging of bezitting, de ingevoerde waarden en de geboekte aankopen worden verwijderd.', 'del-asset-do', el.dataset.id),
   'del-asset-do': el => { const id = el.dataset.id; S.assets = S.assets.filter(a => a.id !== id); S.moves = S.moves.filter(x => !(x.kind === 'koop' && x.asset === id)); save(); render(); sheetWealth(); toast('Verwijderd'); },
