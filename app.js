@@ -1648,7 +1648,7 @@ function openSheet(title, body, opts = {}) {
 }
 /* Bedragvelden: tijdens het typen meteen '€' en scheidingstekens voor duizendtallen (1.234,50 of 1,234.50).
    Velden voor rente, rendement, looptijd en percentages blijven gewoon getallen. */
-const NO_EUR = new Set(['db-rate', 'db-years', 'a-ret', 'db-aftrek', 'dp-rate', 'dp-years', 'main-sh-v', 'pay-sh-v', 'ast-sh-v', 'dbt-sh-v']);
+const NO_EUR = new Set(['db-rate', 'db-years', 'a-ret', 'db-aftrek', 'dp-rate', 'dp-years', 'dp-fc', 'main-sh-v', 'pay-sh-v', 'ast-sh-v', 'dbt-sh-v']);
 const isAmtField = el => el && el.tagName === 'INPUT' && el.getAttribute('inputmode') === 'decimal' && !NO_EUR.has(el.id) && el.dataset.set !== 'interest' && !el.classList.contains('no-eur');
 function fmtAmt(el) {
   const dec = DEC, th = dec === ',' ? '.' : ',', v = el.value; if (!v.trim()) return;
@@ -4212,8 +4212,13 @@ function debtsHtml() {
 /* ───────────── Deposito's: vast bedrag, vaste rente, vaste looptijd. De lijn laat zien hoeveel van de looptijd voorbij is. ───────────── */
 function depCalc(d, at = today()) {
   const st = fromIso(d.start || iso(at)), yrs = Math.max(0.0833, +d.years || 1), end = new Date(st); end.setMonth(end.getMonth() + Math.round(yrs * 12));
-  const t = Math.min(yrs, Math.max(0, (at - st) / (365.25 * 864e5))), r = (+d.rate || 0) / 100, A = +d.amount || 0;
-  return { st, end, frac: t / yrs, now: r2(A * Math.pow(1 + r, t)), endVal: r2(A * Math.pow(1 + r, yrs)), left: Math.max(0, Math.round((end - at) / 864e5)), done: at >= end };
+  const t = Math.min(yrs, Math.max(0, (at - st) / (365.25 * 864e5))), r = (+d.rate || 0) / 100, A = +d.amount || 0, f = +d.freq || 0;
+  const base = { st, end, frac: t / yrs, left: Math.max(0, Math.round((end - at) / 864e5)), done: at >= end };
+  if (!f) return { ...base, now: r2(A * Math.pow(1 + r, t)), endVal: r2(A * Math.pow(1 + r, yrs)) };
+  // rente wordt uitbetaald (naar je rekening): de inleg blijft gelijk, alleen de rente sinds de laatste uitbetaling staat nog op het deposito
+  const per = r2(A * r * f / 12), mo = t * 12, paidN = Math.floor(mo / f + 1e-9), acc = r2(A * r * (mo - paidN * f) / 12);
+  const nx = new Date(st); nx.setMonth(nx.getMonth() + (paidN + 1) * f);
+  return { ...base, now: base.done ? A : r2(A + acc), endVal: A, per, paidN, paid: r2(per * paidN), next: nx <= end ? nx : null, freq: f };
 }
 /* ───────────── gedeelde rekening of hypotheek: alleen jouw deel telt mee in je vermogen ─────────────
    share = { on, mode: 'n' (aantal personen) | 'p' (eigen percentage), v } */
@@ -4241,6 +4246,7 @@ function depositsHtml() {
     return `<button class="list-btn debt-row" data-act="dep-open" data-id="${d.id}"><span translate="no">${esc(d.name)}<small class="paid">${sub}</small></span><span class="r pos">${eur(c.now)}</span>
       <i class="debt-line"><i style="width:${(c.frac * 100).toFixed(1)}%;background:var(--ok)"></i></i></button>`; }).join('') + `</div>`;
 }
+const depFreqTxt = f => ({ 1: T('per maand'), 3: T('per kwartaal'), 6: T('per halfjaar'), 12: T('per jaar') })[f] || T('elke {} maanden').replace('{}', f);
 function sheetDepInfo(id) {
   const d = (S.deposits || []).find(x => x.id === id); if (!d) return; const c = depCalc(d), A = +d.amount || 0;
   openSheet(d.name, `<div class="card"><div class="row"><div class="lbl">${T('Deposito')}${d.bank ? ` · <span translate="no">${esc(d.bank)}</span>` : ''}</div><div class="lbl">${T('Waarde nu')}</div></div>
@@ -4248,7 +4254,8 @@ function sheetDepInfo(id) {
       <div class="bar debt-bar"><i class="fill" style="width:${(c.frac * 100).toFixed(1)}%;background:var(--ok)"></i></div>
       <div class="meta"><span>${dShort(c.st)} ${c.st.getFullYear()}</span><span>${c.done ? T('Afgelopen') : T('nog {} dagen').replace('{}', c.left)}</span><span>${dShort(c.end)} ${c.end.getFullYear()}</span></div></div>
     <div class="card"><div class="kv"><span>${T('Ingelegd')}</span><b>${eur(A)}</b></div>
-      <div class="kv"><span>${T('Rente tot nu')}</span><b class="pos">+${eur(c.now - A)}</b></div>
+      ${c.freq ? `<div class="kv"><span>${T('Uitbetaling')} ${depFreqTxt(c.freq)}</span><b class="pos">+${eur2(c.per)}</b></div>
+      <div class="kv sub-kv"><span>${T('Al uitbetaald')}</span><span>${eur(c.paid)}</span></div>${c.next ? `<div class="kv sub-kv"><span>${T('Volgende uitbetaling')}</span><span>${dShort(c.next)} ${c.next.getFullYear()}</span></div>` : ''}` : `<div class="kv"><span>${T('Rente tot nu')}</span><b class="pos">+${eur(c.now - A)}</b></div>`}
       <div class="kv"><span>${T('Rente')}</span><b>${String(+d.rate || 0).replace('.', DEC)}% ${T('per jaar')}</b></div>
       <div class="kv total"><span>${T('Waarde op einddatum')}</span><b>${eur(c.endVal)}</b></div></div>
     <button class="btn" data-act="dep-edit" data-id="${d.id}">${T('Aanpassen')}</button>`);
@@ -4260,8 +4267,10 @@ function sheetDep(id) {
     <label class="fld"><span>${T('Bank')}</span><select id="dp-bank">${BANK_LIST.map(([n]) => `<option${d.bank === n ? ' selected' : ''}>${n}</option>`).join('')}<option value=""${d.bank && !BANK_LIST.some(([n]) => n === d.bank) || !d.bank && id ? ' selected' : ''}>${T('Andere bank')}</option></select></label>
     <div class="fld-row"><label class="fld"><span>${T('Bedrag')}</span><input id="dp-amt" inputmode="decimal" value="${num(d.amount)}" placeholder="€ 0"></label>
     <label class="fld"><span>${T('Rente % per jaar')}</span><input id="dp-rate" inputmode="decimal" value="${num(d.rate)}" placeholder="0,0"></label></div>
-    <div class="fld-row"><label class="fld"><span>${T('Looptijd (jaar)')}</span><input id="dp-years" inputmode="decimal" value="${num(d.years)}"></label>
+    <div class="fld-row"><label class="fld fld-more"><span id="dp-years-l">${d.termUnit === 'm' ? T('Looptijd (maanden)') : T('Looptijd (jaar)')}</span><input id="dp-years" inputmode="decimal" data-unit="${d.termUnit === 'm' ? 'm' : 'j'}" value="${d.termUnit === 'm' ? Math.round((+d.years || 0) * 12) : num(d.years)}"><button type="button" class="fld-dots" data-act="db-unit" data-t="dp-years" aria-label="${T('Eenheid')}">⋯</button></label>
     <label class="fld"><span>${T('Ingangsdatum')}</span><input type="date" id="dp-start" value="${d.start || iso(today())}"></label></div>
+    <div class="fld-row"><label class="fld"><span>${T('Rente uitbetalen')}</span><select id="dp-freq">${[[0, 'Niet, rente bijschrijven'], [1, 'Per maand'], [3, 'Per kwartaal'], [6, 'Per halfjaar'], [12, 'Per jaar']].map(([v, t]) => `<option value="${v}"${(+d.freq || 0) === v && !d.freqC ? ' selected' : ''}>${T(t)}</option>`).join('')}<option value="c"${d.freqC ? ' selected' : ''}>${T('Anders…')}</option></select></label>
+    <label class="fld" id="dp-fc-w"${d.freqC ? '' : ' hidden'}><span>${T('Elke … maanden')}</span><input id="dp-fc" inputmode="numeric" value="${d.freqC ? +d.freq : ''}"></label></div>
     <button class="btn primary" data-act="dep-save" data-id="${d.id}">${T('Opslaan')}</button>${d.id ? `<button class="btn danger" data-act="dep-del" data-id="${d.id}">${T('Verwijderen')}</button>` : ''}`);
 }
 function sheetDebtInfo(id) {
@@ -5127,10 +5136,10 @@ const ACT = {
     const t = document.createElement('div'); t.className = 'pl-tip'; t.textContent = el.textContent; el.parentElement.appendChild(t);
     setTimeout(() => t.remove(), 2500); },
   'donut-flip': () => { ui.wealthNeg = !ui.wealthNeg; ui.wiggle = true; render(); setTimeout(() => { ui.wiggle = false; const w = $('.donut-wrap.wiggle'); if (w) w.classList.remove('wiggle'); }, 800); },
-  'db-unit': () => { const i = $('#db-years'); if (!i) return; const u = i.dataset.unit || 'j';
-    pop(`<div class="lbl" style="margin-bottom:10px">${T('Looptijd in')}</div><button class="list-btn plain" data-act="db-unit-set" data-u="j"><span>${T('Jaren')}</span><span class="r">${u === 'j' ? '✓' : ''}</span></button><button class="list-btn plain" data-act="db-unit-set" data-u="m"><span>${T('Maanden')}</span><span class="r">${u === 'm' ? '✓' : ''}</span></button>`); },
-  'db-unit-set': el => { const i = $('#db-years'), u = el.dataset.u; popClose(); if (!i || i.dataset.unit === u) return; const v = parseNum(i.value) || 0;
-    i.value = u === 'm' ? String(Math.round(v * 12)) : String(r2(v / 12)).replace('.', DEC); i.dataset.unit = u; $('#db-years-l').textContent = u === 'm' ? T('Looptijd (maanden)') : T('Looptijd (jaar)'); },
+  'db-unit': el => { const t = el.dataset.t || 'db-years', i = $('#' + t); if (!i) return; const u = i.dataset.unit || 'j';
+    pop(`<div class="lbl" style="margin-bottom:10px">${T('Looptijd in')}</div><button class="list-btn plain" data-act="db-unit-set" data-t="${t}" data-u="j"><span>${T('Jaren')}</span><span class="r">${u === 'j' ? '✓' : ''}</span></button><button class="list-btn plain" data-act="db-unit-set" data-t="${t}" data-u="m"><span>${T('Maanden')}</span><span class="r">${u === 'm' ? '✓' : ''}</span></button>`); },
+  'db-unit-set': el => { const t = el.dataset.t || 'db-years', i = $('#' + t), u = el.dataset.u; popClose(); if (!i || i.dataset.unit === u) return; const v = parseNum(i.value) || 0;
+    i.value = u === 'm' ? String(Math.round(v * 12)) : String(r2(v / 12)).replace('.', DEC); i.dataset.unit = u; $('#' + t + '-l').textContent = u === 'm' ? T('Looptijd (maanden)') : T('Looptijd (jaar)'); },
   'sheet-back': () => { const prev = (ui.sheetStack || []).pop(); if (!prev || !ACT[prev.act]) return closeSheet();
     const keep = ui.sheetStack; $('#sheet-root').innerHTML = ''; ui.sheetStack = keep; ui.backOpen = prev;
     ACT[prev.act]({ dataset: prev.ds, value: prev.ds.value }, null); ui.backOpen = null; },
@@ -5140,9 +5149,11 @@ const ACT = {
   fold: el => { const f = el.parentElement, k = f.dataset.fold; f.classList.toggle('open'); (ui.fold = ui.fold || {})[k] = f.classList.contains('open'); },
   'dep-open': el => sheetDepInfo(el.dataset.id),
   'dep-edit': el => sheetDep(el.dataset.id),
-  'dep-save': el => { const id = el.dataset.id, n = v => parseFloat(String(v).replace(/\./g, '').replace(',', '.')) || 0;
+  'dep-save': el => { const id = el.dataset.id, n = v => { const x = parseNum(v); return isNaN(x) ? 0 : x; };   // parseNum snapt ook '€ 10.000'
     const amt = n(val('#dp-amt')); if (!(amt > 0)) return toast(T('Vul een bedrag in'));
-    const d = { id: id || uid(), name: val('#dp-name').trim() || T('Deposito'), bank: val('#dp-bank'), amount: amt, rate: n(val('#dp-rate')), years: n(val('#dp-years')) || 1, start: val('#dp-start') || iso(today()) };
+    const unit = $('#dp-years').dataset.unit === 'm' ? 'm' : 'j', yv = n(val('#dp-years')), fs = val('#dp-freq'), fc = Math.round(n(val('#dp-fc')));
+    if (fs === 'c' && !(fc > 0)) return toast(T('Vul in om de hoeveel maanden'));
+    const d = { id: id || uid(), name: val('#dp-name').trim() || T('Deposito'), bank: val('#dp-bank'), amount: amt, rate: n(val('#dp-rate')), years: (unit === 'm' ? yv / 12 : yv) || 1, termUnit: unit, freq: fs === 'c' ? fc : +fs || 0, freqC: fs === 'c' || undefined, start: val('#dp-start') || iso(today()) };
     S.deposits = S.deposits || []; const i = S.deposits.findIndex(x => x.id === id); if (i >= 0) S.deposits[i] = d; else S.deposits.push(d);
     save(); render(); sheetDepInfo(d.id); },
   'dep-del': el => { S.deposits = (S.deposits || []).filter(x => x.id !== el.dataset.id); save(); closeSheet(); render(); },
@@ -5317,6 +5328,7 @@ document.addEventListener('change', e => {
   if (t.id === 'sp-learn' && SPED) { SPED.learn = t.checked; return; }
   if (t.dataset.perk) { ui.perK = +t.value; render(); return; }
   if (t.id === 'f-acc') { sheetSaldo(null, t.value || null); return; }
+  if (t.id === 'dp-freq') { const w = $('#dp-fc-w'); if (w) w.hidden = t.value !== 'c'; return; }
   if (t.id === 'dx-src') { const w = $('#dx-tx-w'); if (w) w.hidden = t.value !== 'tx'; }
   if (t.id === 'dx-tx' && t.value) { const x = S.tx.find(z => z.id === t.value); if (x) { $('#dx-amt').value = String(x.amt).replace('.', DEC); $('#dx-date').value = x.date; } }
   if (t.id === 'db-exp') { const w = $('#db-bud-w'); if (w) w.hidden = !t.checked || val('#db-kind') !== 'hypotheek'; }
