@@ -1017,3 +1017,4 @@ html.wiz-boot .splash .seg:not(.bg){stroke:#5BC08F!important;animation-name:seg-
 #ptr .ptr-spin{width:14px;height:14px;border:2px solid var(--faint);border-top-color:var(--accent);border-radius:50%;animation:ptrspin .8s linear infinite}
 @keyframes ptrspin{to{transform:rotate(360deg)}}
 #ptr{background:var(--bg)}
+.view-pill{background:var(--accent-soft);color:var(--accent);border:0;border-radius:999px;padding:3px 10px;font:inherit;font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;cursor:pointer}

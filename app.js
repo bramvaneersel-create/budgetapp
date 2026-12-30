@@ -424,6 +424,7 @@ function plan() {
   t.debt = {}; t.debtInc = {}; for (const d of (S.debts || []).filter(x => x.inExp)) {
     const bruto = d.kind === 'hypotheek' && d.budBruto && +d.aftrek > 0, a = z12().map((_, k) => debtPayMonth(d, +S.settings.year, k, bruto));
     if (d.flatPay !== false && d.kind === 'hypotheek') { const on = a.filter(v => v > 0.005); if (on.length) { const av = r2(sum(on) / on.length); for (let k = 0; k < 12; k++) if (a[k] > 0.005) a[k] = av; } }   // gelijk bedrag per maand: gemiddelde van het jaar
+    { const fs = shareF(d.share); if (fs !== 1) for (let k = 0; k < 12; k++) a[k] = r2(a[k] * fs); }   // gedeeld: jij betaalt alleen jouw deel
     t.debt[d.id] = a;
     if (bruto) { const ded = z12().map((_, k) => debtAftrekMonth(d, +S.settings.year, k)); t.debtInc[d.id] = ded; for (let k = 0; k < 12; k++) t.inkomen[k] += ded[k]; } for (let k = 0; k < 12; k++) t[d.kind === 'uitlening' ? 'inkomen' : 'vast'][k] += a[k]; }
   t.extra = z12(); for (const e of S.extraInc) if (e.k >= 0 && e.k < 12) { t.extra[e.k] += +e.amt || 0; t.inkomen[e.k] += +e.amt || 0; }
@@ -4293,27 +4294,29 @@ function sheetDep(id) {
 }
 function sheetDebtInfo(id) {
   const d = (S.debts || []).find(x => x.id === id); if (!d) return;
+  const shd = d.share && d.share.on, vw = shd ? ((ui.debtView || {})[id] || 'p') : 't', vf = vw === 'p' ? shareF(d.share) : 1;   // gedeeld: totaal of jouw deel
+  const eurV = v => eur(v * vf), eur2V = v => eur2(v * vf);
   const c = debtCalc(d, today()), L = +d.amount || 0, frac = L ? Math.min(1, Math.max(0, 1 - c.bal / L)) : 0, own = d.kind === 'uitlening';
   const yrs = Math.floor(c.left / 12), mo = c.left % 12;
-  openSheet(d.name, `<div class="card"><div class="row"><div class="lbl">${esc(T(DEBT_KIND[d.kind]))}</div><div class="lbl">${own ? T('Nog te ontvangen') : T('Nog schuld')}</div></div>
-      <div class="big ${own ? 'pos' : 'neg'}" style="text-align:right;margin:4px 0 2px">${eur(c.bal)}</div>
+  openSheet(d.name, `<div class="card"><div class="row"><div class="lbl">${esc(T(DEBT_KIND[d.kind]))}</div><div class="lbl">${shd ? `<button class="view-pill" data-act="debt-view" data-id="${d.id}">${vw === 'p' ? T('Per persoon') : T('Totaal')} ▾</button>` : (own ? T('Nog te ontvangen') : T('Nog schuld'))}</div></div>
+      <div class="big ${own ? 'pos' : 'neg'}" style="text-align:right;margin:4px 0 2px">${eurV(c.bal)}</div>
       <div class="bar debt-bar"><i class="fill" style="width:${(frac * 100).toFixed(1)}%;background:${own ? 'var(--ok)' : 'var(--sav)'}"></i></div>
-      <div class="sub">${T('{}% afgelost van {}').replace('{}', Math.round(frac * 100)).replace('{}', eur(L))}</div></div>
-    <div class="card"><div class="kv"><span>${c.vorm === 'opbouw' ? T('Rente loopt op (er wordt niet afgelost)') : T('Per maand (bruto)')}</span><b>${c.vorm === 'opbouw' ? '+' + eur2(c.next.int) : eur2(c.next.pay)}</b></div>
-      ${c.vorm !== 'opbouw' ? `<div class="kv sub-kv"><span>${T('waarvan rente')}</span><span>${eur2(c.next.int)}</span></div><div class="kv sub-kv"><span>${T('waarvan aflossing')}</span><span>${eur2(Math.max(0, c.next.prin))}</span></div>` : ''}
-      ${debtAftrek(d, c.next.int) ? `<div class="kv"><span>${T('Hypotheekrenteaftrek')}</span><b class="pos">−${eur2(debtAftrek(d, c.next.int))}</b></div><div class="kv"><span><b>${T('Netto per maand')}</b></span><b>${eur2(c.next.pay - debtAftrek(d, c.next.int))}</b></div>` : ''}
-      ${c.vorm === 'opbouw' ? `<div class="kv"><span>${T('Opgebouwde rente')}</span><b>${eur(c.pInt)}</b></div>` : `<div class="kv"><span>${own ? T('Al terugbetaald') : T('Al betaald')}</span><b>${eur(c.paid)}</b></div>
-      <div class="kv sub-kv"><span>${T('rente')}</span><span>${eur(c.pInt)}</span></div><div class="kv sub-kv"><span>${T('aflossing')}</span><span>${eur(Math.max(0, c.pPrin))}</span></div>`}
-      ${d.kind === 'hypotheek' && +d.house ? `<div class="kv"><span>${T('Waarde woning')}</span><b>${eur(+d.house)}</b></div><div class="kv sub-kv"><span>${T('Overwaarde')}</span><span>${eur(+d.house - c.bal)}</span></div>` : ''}</div>
+      <div class="sub">${T('{}% afgelost van {}').replace('{}', Math.round(frac * 100)).replace('{}', eurV(L))}</div></div>
+    <div class="card"><div class="kv"><span>${c.vorm === 'opbouw' ? T('Rente loopt op (er wordt niet afgelost)') : T('Per maand (bruto)')}</span><b>${c.vorm === 'opbouw' ? '+' + eur2V(c.next.int) : eur2V(c.next.pay)}</b></div>
+      ${c.vorm !== 'opbouw' ? `<div class="kv sub-kv"><span>${T('waarvan rente')}</span><span>${eur2V(c.next.int)}</span></div><div class="kv sub-kv"><span>${T('waarvan aflossing')}</span><span>${eur2V(Math.max(0, c.next.prin))}</span></div>` : ''}
+      ${debtAftrek(d, c.next.int) ? `<div class="kv"><span>${T('Hypotheekrenteaftrek')}</span><b class="pos">−${eur2V(debtAftrek(d, c.next.int))}</b></div><div class="kv"><span><b>${T('Netto per maand')}</b></span><b>${eur2V(c.next.pay - debtAftrek(d, c.next.int))}</b></div>` : ''}
+      ${c.vorm === 'opbouw' ? `<div class="kv"><span>${T('Opgebouwde rente')}</span><b>${eurV(c.pInt)}</b></div>` : `<div class="kv"><span>${own ? T('Al terugbetaald') : T('Al betaald')}</span><b>${eurV(c.paid)}</b></div>
+      <div class="kv sub-kv"><span>${T('rente')}</span><span>${eurV(c.pInt)}</span></div><div class="kv sub-kv"><span>${T('aflossing')}</span><span>${eurV(Math.max(0, c.pPrin))}</span></div>`}
+      ${d.kind === 'hypotheek' && +d.house ? `<div class="kv"><span>${T('Waarde woning')}</span><b>${eurV(+d.house)}</b></div><div class="kv sub-kv"><span>${T('Overwaarde')}</span><span>${eurV(+d.house - c.bal)}</span></div>` : ''}</div>
     <div class="card"><div class="kv"><span>${T('Rente')}</span><b>${String(+d.rate || 0).replace('.', DEC)}%</b></div>
       <div class="kv"><span>${T('Ingangsdatum')}</span><b>${dShort(fromIso(d.start))} ${String(d.start).slice(0, 4)}</b></div>
       <div class="kv"><span>${T('Looptijd')}</span><b>${c.left ? T('nog {} jaar en {} mnd').replace('{}', yrs).replace('{}', mo) : T('Afgelopen')}</b></div>
       <div class="kv"><span>${T('Einddatum')}</span><b>${MONF[c.end.getMonth()]} ${c.end.getFullYear()}</b></div>
       <div class="sub" style="margin-top:6px">${d.inNet === false ? T('telt niet mee in vermogen') : T('telt mee in je vermogen')}${d.inExp ? ' · ' + T(own ? 'in maandoverzicht als inkomen' : 'in maandoverzicht als uitgave') : ''}</div></div>
     ${d.kind !== 'uitlening' ? `<h2 class="h-srch"><span>${T('Extra aflossingen')}</span><button class="link" data-act="debtx-edit" data-d="${d.id}" data-id="">+ ${T('Toevoegen')}</button></h2>
-    <div class="card tight">${(d.extra || []).length ? [...d.extra].sort((a, b) => b.date.localeCompare(a.date)).map(e => `<button class="list-btn${e.date > iso(today()) ? ' planned' : ''}" data-act="debtx-edit" data-d="${d.id}" data-id="${e.id}"><span>${dShort(fromIso(e.date))} ${String(bY(e.date))}<small class="paid">${e.date > iso(today()) ? T('gepland') + ' · ' : ''}${esc(debtXSrc(e))}</small></span><span class="r">${eur2(+e.amt)}</span></button>`).join('') +
-      `<div class="list-btn plain"><span>${T('Totaal extra afgelost')}</span><span class="r">${eur(c.extra)}</span></div>` : `<div class="empty">${T('Nog geen extra aflossingen')}</div>`}</div>` : ''}
-    <button class="btn" data-act="debt-edit" data-id="${d.id}">Aanpassen</button>`);
+    <div class="card tight">${(d.extra || []).length ? [...d.extra].sort((a, b) => b.date.localeCompare(a.date)).map(e => `<button class="list-btn${e.date > iso(today()) ? ' planned' : ''}" data-act="debtx-edit" data-d="${d.id}" data-id="${e.id}"><span>${dShort(fromIso(e.date))} ${String(bY(e.date))}<small class="paid">${e.date > iso(today()) ? T('gepland') + ' · ' : ''}${esc(debtXSrc(e))}</small></span><span class="r">${eur2V(+e.amt)}</span></button>`).join('') +
+      `<div class="list-btn plain"><span>${T('Totaal extra afgelost')}</span><span class="r">${eurV(c.extra)}</span></div>` : `<div class="empty">${T('Nog geen extra aflossingen')}</div>`}</div>` : ''}
+    <button class="btn" data-act="debt-edit" data-id="${d.id}">Aanpassen</button>`, { kind: 'debtinfo' });
 }
 // oude manier 'betaald van spaardoel' → de rekening van dat spaardoel; het spaardoel blijft verlaagd (sp)
 function debtXMigratePots() { let ch = false;
@@ -4358,7 +4361,7 @@ function sheetDebtX(did, id) {
   const srcOpt = [['lopend', S.settings.dailyNick || S.settings.dailyBank || T('Betaalrekening')], ['spaar', mainAcc()], ...extAccs().map(a => ['acc:' + a.id, a.name])];
   if (e.src && !srcOpt.some(([v]) => v === e.src)) srcOpt.push([e.src, debtXSrc(e)]);   // oude keuze blijft zichtbaar
   const lt = e.txId && S.tx.find(x => x.id === e.txId);
-  openSheet(id ? T('Extra aflossing') : T('Extra aflossing toevoegen'), `<div class="fld-row"><label class="fld"><span>Bedrag</span><input id="dx-amt" inputmode="decimal" value="${e.amt === '' ? '' : String(e.amt).replace('.', DEC)}" placeholder="€ 0"></label>
+  openSheet(id ? T('Extra aflossing') : T('Extra aflossing toevoegen'), `<div class="fld-row"><label class="fld"><span>Bedrag${d.share && d.share.on ? ' (' + T('totaal') + ')' : ''}</span><input id="dx-amt" inputmode="decimal" value="${e.amt === '' ? '' : String(e.amt).replace('.', DEC)}" placeholder="€ 0"></label>
     <label class="fld"><span>Datum</span><input type="date" id="dx-date" value="${e.date}" max="${yE(+S.settings.year)}"></label></div>
     <label class="fld"><span>Betaald van</span><select id="dx-src"><optgroup label="${T('Rekeningen')}">${srcOpt.map(([v, t]) => `<option value="${v}"${!e.sp && e.src === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</optgroup>${S.savPots.some(p => !p.sys) ? `<optgroup label="${T('Spaardoelen')}">${S.savPots.filter(p => !p.sys).map(p => `<option value="goal:${p.id}"${e.sp === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</optgroup>` : ''}</select></label>
     <label class="fld" id="dx-tx-w"${e.src === 'tx' ? '' : ' hidden'}><span>Transactie</span><select id="dx-tx"><option value="">— ${T('kies')} —</option>${txs.map(t => `<option value="${t.id}"${e.txId === t.id ? ' selected' : ''}>${esc(dShort(fromIso(t.date)))} · ${esc(t.desc).slice(0, 28)} · ${eur2(t.amt)}</option>`).join('')}</select></label>
@@ -4373,7 +4376,7 @@ function sheetDebt(id) {
   const num = v => v === '' || v == null ? '' : String(v).replace('.', DEC);
   openSheet(id ? d.name : 'Hypotheek of lening', `<label class="fld"><span>Soort</span><select id="db-kind">${kindSel}</select></label>
     <label class="fld"><span>Naam</span><input id="db-name" value="${esc(d.name)}" maxlength="40" placeholder="bijv. Hypotheek, DUO, Lening Sam"></label>
-    <div class="fld-row"><label class="fld"><span id="db-amt-l">${d.kind === 'hypotheek' ? 'Schuld bij ingang' : 'Bedrag'}</span><input id="db-amt" inputmode="decimal" value="${num(d.amount)}" placeholder="€ 0"></label>
+    <div class="fld-row"><label class="fld"><span><span id="db-amt-l">${d.kind === 'hypotheek' ? 'Schuld bij ingang' : 'Bedrag'}</span><span class="tot-sfx"${d.share && d.share.on ? '' : ' hidden'}> (${T('totaal')})</span></span><input id="db-amt" inputmode="decimal" value="${num(d.amount)}" placeholder="€ 0"></label>
     <label class="fld"><span>Rente % per jaar</span><input id="db-rate" inputmode="decimal" value="${num(d.rate)}" placeholder="0,0"></label></div>
     <div class="fld-row"><label class="fld fld-more" id="db-years-w"${d.kind !== 'hypotheek' && +d.fixPay > 0 && d.afbetalen !== false ? ' hidden' : ''}><span id="db-years-l">${d.termUnit === 'm' ? T('Looptijd (maanden)') : T('Looptijd (jaar)')}</span><input id="db-years" inputmode="decimal" data-unit="${d.termUnit === 'm' ? 'm' : 'j'}" value="${d.termUnit === 'm' ? Math.round((+d.years || 0) * 12) : num(d.years)}"><button type="button" class="fld-dots" data-act="db-unit" aria-label="${T('Eenheid')}">⋯</button></label>
     <label class="fld"><span>Ingangsdatum</span><input type="date" id="db-start" value="${d.start || iso(today())}"></label></div>
@@ -4381,10 +4384,11 @@ function sheetDebt(id) {
     <div class="fld-row db-h"${d.kind === 'hypotheek' ? '' : ' hidden'}><label class="fld"><span>Hypotheekrenteaftrek</span><select id="db-afm"><option value="pct"${d.aftrekMode !== 'bedrag' ? ' selected' : ''}>% van de rente</option><option value="bedrag"${d.aftrekMode === 'bedrag' ? ' selected' : ''}>€ per maand</option></select></label>
     <label class="fld"><span>Aftrek</span><input id="db-aftrek" inputmode="decimal" value="${num(d.aftrek)}" placeholder="0"></label></div>
     <p class="hint db-h"${d.kind === 'hypotheek' ? '' : ' hidden'} style="margin-top:-6px">Het percentage (aftrektarief) of het maandbedrag vind je op je voorlopige aanslag. De app laat dan ook je netto maandlast zien.</p>
-    <label class="fld db-h"${d.kind === 'hypotheek' ? '' : ' hidden'}><span>Waarde woning (optioneel)</span><input id="db-house" inputmode="decimal" value="${num(d.house)}" placeholder="€ 0 — telt mee als bezit"></label>
+    <label class="fld db-h"${d.kind === 'hypotheek' ? '' : ' hidden'}><span>Waarde woning<span class="tot-sfx"${d.share && d.share.on ? '' : ' hidden'}> (${T('totaal')})</span> (optioneel)</span><input id="db-house" inputmode="decimal" value="${num(d.house)}" placeholder="€ 0 — telt mee als bezit"></label>
     <label class="fld db-l"${d.kind === 'hypotheek' ? ' hidden' : ''}><span>Wordt er afbetaald?</span><select id="db-af"><option value="1"${d.afbetalen !== false && !(+d.fixPay > 0) ? ' selected' : ''}>Ja, elke maand (annuïtair)</option><option value="vast"${d.afbetalen !== false && +d.fixPay > 0 ? ' selected' : ''}>${T('Ja, vast bedrag per maand naar keuze')}</option><option value="0"${d.afbetalen === false ? ' selected' : ''}>${T('Nee, nog niet')}</option></select></label>
-    <label class="fld db-l" id="db-fix-w"${d.kind !== 'hypotheek' && +d.fixPay > 0 && d.afbetalen !== false ? '' : ' hidden'}><span>${T('Bedrag per maand')}</span><input id="db-fix" inputmode="decimal" value="${num(d.fixPay)}" placeholder="€ 0"></label>
+    <label class="fld db-l" id="db-fix-w"${d.kind !== 'hypotheek' && +d.fixPay > 0 && d.afbetalen !== false ? '' : ' hidden'}><span>${T('Bedrag per maand')}<span class="tot-sfx"${d.share && d.share.on ? '' : ' hidden'}> (${T('totaal')})</span></span><input id="db-fix" inputmode="decimal" value="${num(d.fixPay)}" placeholder="€ 0"></label>
     ${shareField('dbt', d.share, T('Gedeeld (bijv. samen met je partner)'))}
+    <p class="hint tot-sfx"${d.share && d.share.on ? '' : ' hidden'} style="margin-top:-6px">${T('Vul bedragen in voor de hele lening (totaal). In je vermogen en maandplan telt alleen jouw deel.')}</p>
     <label class="chk"><input type="checkbox" id="db-net"${d.inNet !== false ? ' checked' : ''}><span>${T('Meetellen in mijn vermogen')}</span></label>
     <label class="chk"><input type="checkbox" id="db-exp"${d.inExp ? ' checked' : ''}><span id="db-exp-l">${T(d.kind === 'uitlening' ? 'Terugbetaling als inkomen in het maandoverzicht' : 'Maandlast als uitgave in het maandoverzicht')}</span></label>
     <label class="fld db-h" id="db-bud-w"${d.kind === 'hypotheek' && d.inExp ? '' : ' hidden'}><span>${T('In maandbudget')}</span><select id="db-bud"><option value="0"${!d.budBruto ? ' selected' : ''}>${T('Netto (renteaftrek gaat van de maandlast af)')}</option><option value="1"${d.budBruto ? ' selected' : ''}>${T('Bruto (renteaftrek als inkomen: Hypotheekrente)')}</option></select></label>
@@ -5169,6 +5173,9 @@ const ACT = {
   'tour-no': () => { S.settings.tourDone = true; save(); closeSheet(); },
   fold: el => { const f = el.parentElement, k = f.dataset.fold; f.classList.toggle('open'); (ui.fold = ui.fold || {})[k] = f.classList.contains('open'); },
   'dep-open': el => sheetDepInfo(el.dataset.id),
+  'debt-view': el => { const id = el.dataset.id, cur = (ui.debtView || {})[id] || 'p';
+    pop(`<div class="lbl" style="margin-bottom:10px">${T('Bedragen tonen')}</div><button class="list-btn plain" data-act="debt-view-set" data-id="${id}" data-v="t"><span>${T('Totaal')}</span><span class="r">${cur === 't' ? '✓' : ''}</span></button><button class="list-btn plain" data-act="debt-view-set" data-id="${id}" data-v="p"><span>${T('Per persoon')}<small class="paid">${T('jouw deel')}</small></span><span class="r">${cur === 'p' ? '✓' : ''}</span></button>`); },
+  'debt-view-set': el => { popClose(); ui.debtView = { ...(ui.debtView || {}), [el.dataset.id]: el.dataset.v }; sheetDebtInfo(el.dataset.id); },
   'dep-edit': el => sheetDep(el.dataset.id),
   'dep-save': el => { const id = el.dataset.id, n = v => { const x = parseNum(v); return isNaN(x) ? 0 : x; };   // parseNum snapt ook '€ 10.000'
     const amt = n(val('#dp-amt')); if (!(amt > 0)) return toast(T('Vul een bedrag in'));
@@ -5359,7 +5366,7 @@ document.addEventListener('change', e => {
   if (t.id === 'db-kind') { const h = t.value === 'hypotheek'; document.querySelectorAll('.db-h').forEach(e => e.hidden = !h); document.querySelectorAll('.db-l').forEach(e => e.hidden = h); { const w = $('#db-bud-w'); if (w) w.hidden = !h || !$('#db-exp').checked; }
     $('#db-amt-l').textContent = T(h ? 'Schuld bij ingang' : 'Bedrag'); $('#db-exp-l').textContent = T(t.value === 'uitlening' ? 'Terugbetaling als inkomen in het maandoverzicht' : 'Maandlast als uitgave in het maandoverzicht'); }
   if (t.id === 'acc-main' && t.value) { if (swapMain(t.value)) { save(); render(); sheetAccounts(); toast(T('Hoofdrekening is nu {}').replace('{}', mainAcc())); } return; }
-  if (t.dataset && t.dataset.sh) { const p = t.dataset.sh, w = $(`#${p}-sh-w`); if (t.type === 'checkbox' && w) w.hidden = !t.checked;
+  if (t.dataset && t.dataset.sh) { const p = t.dataset.sh, w = $(`#${p}-sh-w`); if (t.type === 'checkbox' && w) w.hidden = !t.checked; if (p === 'dbt' && t.type === 'checkbox') $$('.tot-sfx').forEach(x => { x.hidden = !t.checked; });
     if (p === 'main' || p === 'pay') { S.settings[p === 'main' ? 'accShare' : 'payShare'] = shareRead(p); save(); render(); } }
   if (t.id === 'smart-bud') { S.settings.smartBud = t.checked; save(); render(); }
   if (t.id === 'pay-nick') { S.settings.dailyNick = t.value.trim(); save(); render(); }
