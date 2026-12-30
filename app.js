@@ -4910,7 +4910,7 @@ const ACT = {
       <button class="btn danger" data-act="vv-do" data-ovr="1" data-kind="${kind}" data-id="${id}" data-k="${k}" data-amt="${amt}">${T('Overschrijding registreren')}</button><button class="btn" data-act="pop-close">${T('Annuleer')}</button>`); },
   'vv-do': el => { const { kind, id, k, amt } = el.dataset, ovr = !!el.dataset.ovr, to = val('#vv-to'); if (ovr) { popClose(); return toast(T('Blijft op de eigen post')); } if (!to) return;
     const done = vvMove(kind, id, k === '' ? null : +k, +amt, to, ovr ? { ovr: 1 } : {}); popClose(); save(); render(); reopenDetail(); toast(T('{} verplaatst naar {}').replace('{}', eur2(done)).replace('{}', targetName(to))); },
-  'ny-open': () => { const d = S.nyDraft && S.nyDraft.y === S.settings.year ? S.nyDraft : null; ui.ny = d ? { ...d } : { base: 'act', pct: {}, add: [], akind: 'dyme', lim: 'same', limv: {} }; delete ui.ny.rows; sheetNewYear(1); },
+  'ny-open': () => { const y = S.settings.year, d = S.nyDraft && S.nyDraft.y === y ? S.nyDraft : S.nyLast && S.nyLast.y === y ? S.nyLast : null; /* opnieuw openen: wat je eerder invulde */ ui.ny = d ? { ...d } : { base: 'act', pct: {}, add: [], akind: 'dyme', lim: 'same', limv: {} }; delete ui.ny.rows; sheetNewYear(1); },
   'pop-close': (el, e) => { if (!e || e.target === el) popClose(); },
   'ny-addpop': () => pop(`<div class="pop-t">${T('Budget toevoegen')}</div>
     <label class="fld"><span>${T('Naam')}</span><input id="ny-an"></label><label class="fld"><span>${T('Per jaar')}</span><input id="ny-aa" inputmode="decimal" placeholder="€ 0"></label>
@@ -4922,7 +4922,7 @@ const ACT = {
   'ny-discard': () => { delete S.nyDraft; ui.ny = null; save(); popClose(); closeSheet(); render(); },
   'ny-save2': () => pop(`<div class="pop-t">${T('Weet je het zeker?')}</div><p class="hint">${T('De bedragen en limieten worden in {} gezet. Dit kun je niet ongedaan maken.').replace('{}', S.settings.year + 1)}</p>
     <button class="btn primary" data-act="ny-save3">${T('Ja, opslaan')}</button><button class="btn" data-act="pop-close">${T('Annuleer')}</button>`),
-  'ny-save3': () => { const ny = S.settings.year + 1; (S.nyDone = S.nyDone || {})[ny - 1] = true; popClose(); nyApply(); delete S.nyDraft; ui.ny = null; save(); closeSheet(); render(); toast(T('Budgetten {} staan klaar').replace('{}', ny)); },
+  'ny-save3': () => { const ny = S.settings.year + 1; (S.nyDone = S.nyDone || {})[ny - 1] = true; popClose(); nyApply(); { const d = { ...ui.ny }; delete d.rows; S.nyLast = { ...d, y: ny - 1 }; } delete S.nyDraft; ui.ny = null; save(); closeSheet(); render(); toast(T('Budgetten {} staan klaar').replace('{}', ny)); },
   'ny-base': el => { ui.ny.base = el.dataset.v; sheetNewYear(1); },
   'ny-akind': el => { ui.ny.akind = el.dataset.v; $$('[data-act=ny-akind]').forEach(b => b.classList.toggle('on', b === el)); },
   'ny-pct': el => { const id = el.dataset.id; ui.ny.pct[id] = (ui.ny.pct[id] || 0) + (+el.dataset.d); const r = nyRows().find(x => x.id === id), row = $('#ny-' + id);
