@@ -736,14 +736,20 @@ function model() {
   const r = (+S.settings.interest || 0) / 100 / 12, start = +S.settings.startSavings || 0;
   let bal = start, rente = 0, balA = start, renteA = 0;
   const fcPath = [start], periodStart = z12();   // saldo na elke periode; saldo op elke salarisdag (na storting)
+  // stortingen die al gedaan zijn liggen vast: een latere wijziging in je budget (bijv. hypotheek) verandert je saldo van nu niet meer.
+  // Alleen nieuwe transacties in die periode laten de app opnieuw rekenen.
+  const FZ = S.demo ? {} : (((S.depFrz = S.depFrz || {})[y]) || (S.depFrz[y] = {})), txN = z12();
+  for (const t of S.tx) { const k = txK(t, P, y); if (k >= 0 && k < 12) txN[k]++; }
+  const frz = (key, k, v) => { const f = FZ[key]; if (f && f.s === txN[k]) return f.v; FZ[key] = { v: r2(v), s: txN[k] }; return v; };
   for (let k = 0; k < 12; k++) {
-    const dep = pa.sparen[k] - pa.ext[k];   // ook januari: het startsaldo is de stand op 1 januari, vóór de storting
+    let dep = pa.sparen[k] - pa.ext[k];   // ook januari: het startsaldo is de stand op 1 januari, vóór de storting
+    if (k < cur) dep = frz(k, k, dep);
     const act = opn[k] + spaarUitg[k] + koopSp[k] - kas[k];
     const fut = k >= Math.max(cur, 0) ? predOpn[k] + predSpaar[k] : 0;
     periodStart[k] = bal + dep;
     bal += dep - act - fut; const i = bal * r; rente += i; bal += i; fcPath.push(bal);
     if (k < cur) { balA += dep - act; const ia = balA * r; renteA += ia; balA += ia; }
-    else if (k === cur) balA += (pa.sparenNow ? pa.sparenNow[k] - pa.ext[k] : dep) - act;
+    else if (k === cur) balA += frz('n' + k, k, pa.sparenNow ? pa.sparenNow[k] - pa.ext[k] : dep) - act;
   }
   const eind = bal, savingsNow = cur < 0 ? start : balA;
   // plan: geen tekorten, jaarbudgetten precies op doel
@@ -1325,7 +1331,7 @@ function renderBudget(m) {
   // extra aflossingen in deze maand (ook geplande); betaald van een spaarrekening, dus ze tellen niet mee in het maandtotaal
   const xRows = () => { const td = iso(today()), out = [];
     for (const d of S.debts || []) if (d.kind !== 'uitlening') for (const e of d.extra || []) { if (!(+e.amt > 0) || !e.date || bY(e.date) !== m.y || Math.max(0, Math.min(11, periodOf(m.P, fromIso(e.date)))) !== pm) continue;
-      const fut = e.date > td; out.push(`<button class="list-btn sub-row${fut ? ' planned' : ''}" data-act="debtx-edit" data-d="${d.id}" data-id="${e.id}"><span>${T('Extra aflossing')}<small class="paid">${fut ? T('gepland') + ' · ' : ''}${dShort(fromIso(e.date))}</small></span><span class="r">${eur(+e.amt)}</span></button>`); }
+      const fut = e.date > td; out.push(`<button class="list-btn sub-row${fut ? ' planned' : ''}" data-act="debtx-edit" data-d="${d.id}" data-id="${e.id}"><span>${T('Extra aflossing')}<small class="paid">${fut ? T('gepland') + ' · ' : ''}${dShort(fromIso(e.date))}</small></span><span class="r">${eur(xOwn(d, e))}</span></button>`); }
     return out; };
   const debtGrp = () => { const L = debtList(false), X = xRows(); if (!L.length && !X.length) return '';
     return gHead('debt', T('Hypotheek en leningen'), `−${eur(sum(L.map(d => pl.debt[d.id][pm])))}`) + (gOpen('debt') ? (L.length ? debtRows(false) : '') + X.join('') : ''); };
@@ -4166,7 +4172,7 @@ function debtCalc(d, at) {
     if (vorm === 'aflossingsvrij') return { int, prin: i === n ? bal : 0, pay: int + (i === n ? bal : 0) };
     const prin = Math.min(bal, vorm === 'lineair' ? lin : ann - int); return { int, prin, pay: int + prin }; };
   // extra (tussentijdse) aflossingen: verlagen de schuld; de maandlast wordt herberekend over de resterende looptijd
-  const X = (d.extra || []).filter(e => +e.amt > 0 && e.date).map(e => ({ d: fromIso(e.date), a: +e.amt })).sort((p, q) => p.d - q.d);
+  const X = (d.extra || []).filter(e => +e.amt > 0 && e.date).map(e => ({ d: fromIso(e.date), a: xTot(d, e) })).sort((p, q) => p.d - q.d);
   let bal = L, paid = 0, pInt = 0, pPrin = 0, i = 0, xi = 0, extra = 0;
   const applyX = (upto, done) => { let hit = false; while (xi < X.length && X[xi].d <= upto && X[xi].d <= at) { const a = Math.min(bal, X[xi].a); bal -= a; extra += a; pPrin += a; paid += a; xi++; hit = true; }
     if (hit) { ann = annOf(bal, n - done); lin = bal / Math.max(1, n - done); } };
@@ -4180,7 +4186,7 @@ function debtCalc(d, at) {
 }
 // vast bedrag per maand naar keuze: de looptijd volgt uit het bedrag (tot de schuld weg is, hooguit 50 jaar)
 function debtCalcFix(d, at, L, r, st) {
-  const F = +d.fixPay, X = (d.extra || []).filter(e => +e.amt > 0 && e.date).map(e => ({ d: fromIso(e.date), a: +e.amt })).sort((p, q) => p.d - q.d);
+  const F = +d.fixPay, X = (d.extra || []).filter(e => +e.amt > 0 && e.date).map(e => ({ d: fromIso(e.date), a: xTot(d, e) })).sort((p, q) => p.d - q.d);
   const pay = bal => { const int = bal * r, p = Math.min(F, bal + int); return { int, prin: p - int, pay: p }; };
   let bal = L, paid = 0, pInt = 0, pPrin = 0, i = 0, xi = 0, extra = 0;
   const applyX = upto => { while (xi < X.length && X[xi].d <= upto && X[xi].d <= at) { const a = Math.min(bal, X[xi].a); bal -= a; extra += a; pPrin += a; paid += a; xi++; } };
@@ -4314,11 +4320,14 @@ function sheetDebtInfo(id) {
       <div class="kv"><span>${T('Einddatum')}</span><b>${MONF[c.end.getMonth()]} ${c.end.getFullYear()}</b></div>
       <div class="sub" style="margin-top:6px">${d.inNet === false ? T('telt niet mee in vermogen') : T('telt mee in je vermogen')}${d.inExp ? ' · ' + T(own ? 'in maandoverzicht als inkomen' : 'in maandoverzicht als uitgave') : ''}</div></div>
     ${d.kind !== 'uitlening' ? `<h2 class="h-srch"><span>${T('Extra aflossingen')}</span><button class="link" data-act="debtx-edit" data-d="${d.id}" data-id="">+ ${T('Toevoegen')}</button></h2>
-    <div class="card tight">${(d.extra || []).length ? [...d.extra].sort((a, b) => b.date.localeCompare(a.date)).map(e => `<button class="list-btn${e.date > iso(today()) ? ' planned' : ''}" data-act="debtx-edit" data-d="${d.id}" data-id="${e.id}"><span>${dShort(fromIso(e.date))} ${String(bY(e.date))}<small class="paid">${e.date > iso(today()) ? T('gepland') + ' · ' : ''}${esc(debtXSrc(e))}</small></span><span class="r">${eur2V(+e.amt)}</span></button>`).join('') +
+    <div class="card tight">${(d.extra || []).length ? [...d.extra].sort((a, b) => b.date.localeCompare(a.date)).map(e => `<button class="list-btn${e.date > iso(today()) ? ' planned' : ''}" data-act="debtx-edit" data-d="${d.id}" data-id="${e.id}"><span>${dShort(fromIso(e.date))} ${String(bY(e.date))}<small class="paid">${e.date > iso(today()) ? T('gepland') + ' · ' : ''}${esc(debtXSrc(e))}</small></span><span class="r">${eur2V(xTot(d, e))}</span></button>`).join('') +
       `<div class="list-btn plain"><span>${T('Totaal extra afgelost')}</span><span class="r">${eurV(c.extra)}</span></div>` : `<div class="empty">${T('Nog geen extra aflossingen')}</div>`}</div>` : ''}
     <button class="btn" data-act="debt-edit" data-id="${d.id}">Aanpassen</button>`, { kind: 'debtinfo' });
 }
 // oude manier 'betaald van spaardoel' → de rekening van dat spaardoel; het spaardoel blijft verlaagd (sp)
+// extra aflossing bij een gedeelde lening: ingevuld als totaal of per persoon
+const xTot = (d, e) => { const f = shareF(d.share); return e.per === 'p' && f > 0 ? +e.amt / f : +e.amt; };   // gaat van de hele schuld af
+const xOwn = (d, e) => e.per === 'p' ? +e.amt : +e.amt * shareF(d.share);   // gaat van jouw rekening af
 function debtXMigratePots() { let ch = false;
   for (const d of S.debts || []) for (const e of d.extra || []) if (e.src && e.src.startsWith('pot:')) {
     const p = S.savPots.find(x => x.post === e.src.slice(4)); e.src = p && p.acc ? 'acc:' + p.acc : 'spaar'; if (p) e.sp = p.id; debtXSync(d, e); ch = true; }
@@ -4328,7 +4337,7 @@ function debtXAutoLink() {
   const used = new Set(); for (const d of S.debts || []) for (const e of d.extra || []) if (e.txId) used.add(e.txId);
   for (const d of S.debts || []) for (const e of d.extra || []) {
     if (e.txId || !(+e.amt > 0) || !e.date || !['lopend', 'spaar'].includes(e.src) && !String(e.src || '').startsWith('acc:')) continue;
-    const t = S.tx.find(x => !used.has(x.id) && x.amt > 0 && Math.abs(x.amt - e.amt) < 0.01 && Math.abs(dayDiff(fromIso(x.date), fromIso(e.date))) <= 14);
+    const t = S.tx.find(x => !used.has(x.id) && x.amt > 0 && Math.abs(x.amt - xOwn(d, e)) < 0.01 && Math.abs(dayDiff(fromIso(x.date), fromIso(e.date))) <= 14);
     if (t) { e.txId = t.id; e.date = t.date; used.add(t.id); debtXSync(d, e); }
   }
 }
@@ -4347,11 +4356,11 @@ function debtXSrc0(e) {
 function debtXSync(d, e) {
   S.moves = S.moves.filter(m => m.debtX !== e.id); if (!e || e.deleted) return;
   const note = `${T('Extra aflossing')} ${d.name}`;
-  if (e.src && e.src.startsWith('pot:')) S.moves.push({ id: uid(), kind: 'uitgave', pot: e.src.slice(4), date: e.date, amt: r2(+e.amt), note, debtX: e.id });
+  if (e.src && e.src.startsWith('pot:')) S.moves.push({ id: uid(), kind: 'uitgave', pot: e.src.slice(4), date: e.date, amt: r2(xOwn(d, e)), note, debtX: e.id });
   else if (e.txId) return;   // de transactie zelf is de boeking
-  else if (e.src === 'spaar') S.moves.push({ id: uid(), kind: 'spaaruit', tg: '', date: e.date, amt: r2(+e.amt), note, debtX: e.id, ...(e.sp ? { sp: e.sp } : {}) });
-  else if (e.src === 'lopend') S.moves.push({ id: uid(), kind: 'spaaruit', tg: '', acc: 'lopend', date: e.date, amt: r2(+e.amt), note, debtX: e.id });
-  else if (e.src && e.src.startsWith('acc:')) S.moves.push({ id: uid(), kind: 'spaaruit', tg: '', acc: e.src.slice(4), date: e.date, amt: r2(+e.amt), note, debtX: e.id, ...(e.sp ? { sp: e.sp } : {}) });
+  else if (e.src === 'spaar') S.moves.push({ id: uid(), kind: 'spaaruit', tg: '', date: e.date, amt: r2(xOwn(d, e)), note, debtX: e.id, ...(e.sp ? { sp: e.sp } : {}) });
+  else if (e.src === 'lopend') S.moves.push({ id: uid(), kind: 'spaaruit', tg: '', acc: 'lopend', date: e.date, amt: r2(xOwn(d, e)), note, debtX: e.id });
+  else if (e.src && e.src.startsWith('acc:')) S.moves.push({ id: uid(), kind: 'spaaruit', tg: '', acc: e.src.slice(4), date: e.date, amt: r2(xOwn(d, e)), note, debtX: e.id, ...(e.sp ? { sp: e.sp } : {}) });
 }
 function sheetDebtX(did, id) {
   const d = (S.debts || []).find(x => x.id === did); if (!d) return;
@@ -4361,8 +4370,9 @@ function sheetDebtX(did, id) {
   const srcOpt = [['lopend', S.settings.dailyNick || S.settings.dailyBank || T('Betaalrekening')], ['spaar', mainAcc()], ...extAccs().map(a => ['acc:' + a.id, a.name])];
   if (e.src && !srcOpt.some(([v]) => v === e.src)) srcOpt.push([e.src, debtXSrc(e)]);   // oude keuze blijft zichtbaar
   const lt = e.txId && S.tx.find(x => x.id === e.txId);
-  openSheet(id ? T('Extra aflossing') : T('Extra aflossing toevoegen'), `<div class="fld-row"><label class="fld"><span>Bedrag${d.share && d.share.on ? ' (' + T('totaal') + ')' : ''}</span><input id="dx-amt" inputmode="decimal" value="${e.amt === '' ? '' : String(e.amt).replace('.', DEC)}" placeholder="€ 0"></label>
+  openSheet(id ? T('Extra aflossing') : T('Extra aflossing toevoegen'), `<div class="fld-row"><label class="fld"><span>Bedrag</span><input id="dx-amt" inputmode="decimal" value="${e.amt === '' ? '' : String(e.amt).replace('.', DEC)}" placeholder="€ 0"></label>
     <label class="fld"><span>Datum</span><input type="date" id="dx-date" value="${e.date}"></label></div>
+    ${d.share && d.share.on ? `<label class="fld"><span>${T('Bedrag is')}</span><select id="dx-per"><option value="t"${e.per !== 'p' ? ' selected' : ''}>${T('Totaal (samen afgelost)')}</option><option value="p"${e.per === 'p' ? ' selected' : ''}>${T('Per persoon (ieder betaalt dit bedrag)')}</option></select></label>` : ''}
     <label class="fld"><span>Betaald van</span><select id="dx-src"><optgroup label="${T('Rekeningen')}">${srcOpt.map(([v, t]) => `<option value="${v}"${!e.sp && e.src === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</optgroup>${S.savPots.some(p => !p.sys) ? `<optgroup label="${T('Spaardoelen')}">${S.savPots.filter(p => !p.sys).map(p => `<option value="goal:${p.id}"${e.sp === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</optgroup>` : ''}</select></label>
     <label class="fld" id="dx-tx-w"${e.src === 'tx' ? '' : ' hidden'}><span>Transactie</span><select id="dx-tx"><option value="">— ${T('kies')} —</option>${txs.map(t => `<option value="${t.id}"${e.txId === t.id ? ' selected' : ''}>${esc(dShort(fromIso(t.date)))} · ${esc(t.desc).slice(0, 28)} · ${eur2(t.amt)}</option>`).join('')}</select></label>
     ${lt && e.src !== 'tx' ? `<p class="hint">✓ ${T('gekoppeld aan {}').replace('{}', esc(lt.desc))} · ${dShort(fromIso(lt.date))}</p>` : ''}
@@ -4789,7 +4799,7 @@ const ACT = {
     if (!(amt > 0)) return toast('Vul een bedrag in'); if (!date) return toast('Kies een datum');
     d.extra = d.extra || []; let e = d.extra.find(x => x.id === el.dataset.id);
     if (!e) { e = { id: uid() }; d.extra.push(e); }
-    if (sp) e.sp = sp; else delete e.sp; Object.assign(e, { amt: r2(amt), date, src, txId: txId || null }); debtXSync(d, e);
+    if (sp) e.sp = sp; else delete e.sp; Object.assign(e, { amt: r2(amt), date, src, txId: txId || null }); if ($('#dx-per')) e.per = val('#dx-per'); debtXSync(d, e);
     save(); render(); sheetDebtInfo(d.id); toast('Extra aflossing opgeslagen');
   },
   'debtx-del': el => { const d = (S.debts || []).find(x => x.id === el.dataset.d); if (!d) return;
