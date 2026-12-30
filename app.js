@@ -2625,7 +2625,7 @@ function sheetLine(id) {
     <label class="fld"><span>Soort</span><select id="l-type">${LTYPES.map(([v, t]) => `<option value="${v}"${l.type === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
     <label class="fld" id="l-cat-w"><span>${T('Groep')}</span><select id="l-cat">${catOpts(l.type, l.cat)}</select></label>
     <label class="fld" id="l-catnew-w" hidden><span>${T('Naam groep')}</span><input id="l-catnew" maxlength="40" placeholder="${T('bijv. Streamingdiensten')}"></label>
-    <label class="fld" id="l-inv-w"${l.type === 'overboeking' ? '' : ' hidden'}><span>Overboeking hoort bij</span><select id="l-inv"><option value="0"${l.id && !isInv(l) ? ' selected' : ''}>Uitgaven (bijv. gezamenlijke rekening)</option><option value="1"${l.id && isInv(l) ? ' selected' : ''}>Sparen en investeren (bijv. beleggen)</option></select></label>
+    <label class="fld" id="l-inv-w"${l.type === 'overboeking' ? '' : ' hidden'}><span>Overboeking hoort bij</span><select id="l-inv"><option value="0"${l.id && !isInv(l) ? ' selected' : ''}>Uitgaven</option><option value="1"${l.id && isInv(l) ? ' selected' : ''}>Sparen en investeren</option></select></label>
     ${(() => { const inv = l.type === 'overboeking' && (l.id ? isInv(l) : false), show = l.type === 'sparen' || inv, acc = l.id ? lineAcc(l) : '';
       const pot = (S.savPots || []).find(p => !p.sys && p.line === l.id && l.id);
       return `<label class="fld" id="l-acc-w"${show ? '' : ' hidden'}><span>Naar rekening</span><select id="l-acc">${accOpts(inv, acc)}</select></label>
@@ -4397,8 +4397,8 @@ function sheetDebt(id) {
     <label class="fld db-h"${d.kind === 'hypotheek' ? '' : ' hidden'}><span>Waarde woning<span class="tot-sfx"${d.share && d.share.on ? '' : ' hidden'}> (${T('totaal')})</span> (optioneel)</span><input id="db-house" inputmode="decimal" value="${num(d.house)}" placeholder="€ 0 — telt mee als bezit"></label>
     <label class="fld db-l"${d.kind === 'hypotheek' ? ' hidden' : ''}><span>Wordt er afbetaald?</span><select id="db-af"><option value="1"${d.afbetalen !== false && !(+d.fixPay > 0) ? ' selected' : ''}>Ja, elke maand (annuïtair)</option><option value="vast"${d.afbetalen !== false && +d.fixPay > 0 ? ' selected' : ''}>${T('Ja, vast bedrag per maand naar keuze')}</option><option value="0"${d.afbetalen === false ? ' selected' : ''}>${T('Nee, nog niet')}</option></select></label>
     <label class="fld db-l" id="db-fix-w"${d.kind !== 'hypotheek' && +d.fixPay > 0 && d.afbetalen !== false ? '' : ' hidden'}><span>${T('Bedrag per maand')}<span class="tot-sfx"${d.share && d.share.on ? '' : ' hidden'}> (${T('totaal')})</span></span><input id="db-fix" inputmode="decimal" value="${num(d.fixPay)}" placeholder="€ 0"></label>
-    ${shareField('dbt', d.share, T('Gedeeld (bijv. samen met je partner)'))}
-    <p class="hint tot-sfx"${d.share && d.share.on ? '' : ' hidden'} style="margin-top:-6px">${T('Vul bedragen in voor de hele lening (totaal). In je vermogen en maandplan telt alleen jouw deel.')}</p>
+    ${shareField('dbt', d.share, T('Gedeeld'))}
+    
     <label class="chk"><input type="checkbox" id="db-net"${d.inNet !== false ? ' checked' : ''}><span>${T('Meetellen in mijn vermogen')}</span></label>
     <label class="chk"><input type="checkbox" id="db-exp"${d.inExp ? ' checked' : ''}><span id="db-exp-l">${T(d.kind === 'uitlening' ? 'Terugbetaling als inkomen in het maandoverzicht' : 'Maandlast als uitgave in het maandoverzicht')}</span></label>
     <label class="fld db-h" id="db-bud-w"${d.kind === 'hypotheek' && d.inExp ? '' : ' hidden'}><span>${T('In maandbudget')}</span><select id="db-bud"><option value="0"${!d.budBruto ? ' selected' : ''}>${T('Netto (renteaftrek gaat van de maandlast af)')}</option><option value="1"${d.budBruto ? ' selected' : ''}>${T('Bruto (renteaftrek als inkomen: Hypotheekrente)')}</option></select></label>
@@ -5131,7 +5131,7 @@ const ACT = {
   'sheet-newbud': () => openSheet(T('Nieuwe tracker aanmaken'), `<div class="card tight">
     <button class="list-btn" data-act="edit-pot" data-id=""><span>${T('Jaarbudget')}<small class="paid">${T('één bedrag voor het hele jaar, met doel en limiet')}</small></span><span class="r"></span></button>
     <button class="list-btn" data-act="edit-dyme" data-id=""><span>${T('Maandbudget')}<small class="paid">${T('een bedrag per maand, met doel en limiet')}</small></span><span class="r"></span></button>
-    <button class="list-btn" data-act="sheet-tracker"><span>${T('Tracker')}<small class="paid">${T('alleen bijhouden wat je uitgeeft, zonder doel of limiet (bijv. investeringen)')}</small></span><span class="r"></span></button></div>`, { kind: 'newbud' }),
+    <button class="list-btn" data-act="sheet-tracker"><span>${T('Tracker')}<small class="paid">${T('alleen bijhouden wat je uitgeeft, zonder doel of limiet')}</small></span><span class="r"></span></button></div>`, { kind: 'newbud' }),
   'sheet-tracker': () => openSheet(T('Nieuwe tracker'), `<label class="fld"><span>Naam</span><input id="tr-name" maxlength="40" placeholder="${T('bijv. Investeringen')}"></label>
     <label class="fld"><span>Betaald van</span><select id="tr-acct"><option value="spaar">Spaarrekening</option><option value="lopend">Lopende rekening</option></select></label>
     <p class="hint">${T('Een tracker telt alleen wat je erop boekt. Er staat geen bedrag in je planning of prognose.')}</p>
