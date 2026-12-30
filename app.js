@@ -1162,7 +1162,7 @@ function jaarBudgetsHtml(m, compact) {
   if (kas || OV.length) h += `<div class="card tight">` + (kas ? pb(`data-act="edit-pot" data-id="${kas.id}"`, esc(kas.name), 0, eurS(m.potSpent[kas.id] || 0), (m.potSpent[kas.id] || 0) >= 0 ? 'pos' : 'neg') : '') +
     (OV.length ? pb('data-act="sheet-ovr"', T('Overschrijdingen'), OV.length, '−' + eur(ovT), 'neg') : '') + `</div>`;
   if (!compact) h += deelYearHtml();
-  if (!compact) h += `<div class="two-btn"><button class="btn" data-act="edit-dyme" data-id="">Maandbudget toevoegen</button><button class="btn" data-act="edit-pot" data-id="">Jaarbudget toevoegen</button></div>`;
+  if (!compact) h += `<button class="btn" data-act="sheet-newbud">${T('Nieuwe tracker aanmaken')}</button>`;
   // spaardoelen: alle potten (hoofdspaarrekening én andere rekeningen), met de rekening klein eronder en een balk hoe vol
   const goals = [...subs.map(p => ({ ...p, accN: mainAcc() })), ...(S.savPots || []).filter(p => !p.sys && p.acc && (S.assets.find(a => a.id === p.acc) || {}).type !== 'beleg')
     .map(p => ({ ...p, amt: extPotAmt(m, p), doel: +p.doel || 0, accN: accLabel(p.acc) }))];
@@ -2667,13 +2667,13 @@ function sheetPot(id) {
   openSheet(id ? p.name : 'Nieuw jaarbudget', `
     <label class="fld"><span>Naam</span><input id="p-name" value="${esc(p.name)}" maxlength="40"${kas ? ' disabled' : ''}></label>
     ${kas ? `<p class="hint">Kasverschil ontstaat vanzelf wanneer je het echte saldo van je spaarrekening invoert.</p>` : `
-    <div class="fld-row"><label class="fld"><span>Doel per jaar</span><input id="p-doel" inputmode="decimal" value="${+p.doel ? numIn(p.doel) : ''}"></label>
-    <label class="fld"><span>Grens per jaar</span><input id="p-grens" inputmode="decimal" value="${+p.grens ? numIn(p.grens) : ''}"></label></div>
+    ${p.track ? '' : `<div class="fld-row"><label class="fld"><span>Doel per jaar</span><input id="p-doel" inputmode="decimal" value="${+p.doel ? numIn(p.doel) : ''}"></label>
+    <label class="fld"><span>Grens per jaar</span><input id="p-grens" inputmode="decimal" value="${+p.grens ? numIn(p.grens) : ''}"></label></div>`}
     ${!p.id ? '' : `<label class="fld"><span>Betaald van</span><select id="p-acct"><option value="spaar"${p.acct === 'spaar' ? ' selected' : ''}>Spaarrekening</option><option value="lopend"${p.acct === 'lopend' ? ' selected' : ''}>Lopende rekening</option></select></label>
     `}
-    <p class="hint">Met een doel telt het resterende bedrag mee in de prognose: verspreid over het jaar bij de vrije ruimte, in December bij een aparte spaarpost (zoals Huis). Laat leeg om alleen bij te houden.</p>
+    <p class="hint">${p.track ? T('Een tracker telt alleen wat je erop boekt. Er staat geen bedrag in je planning of prognose.') : `Met een doel telt het resterende bedrag mee in de prognose: verspreid over het jaar bij de vrije ruimte, in December bij een aparte spaarpost (zoals Huis). Laat leeg om alleen bij te houden.`}</p>
     <button class="btn primary" data-act="save-pot" data-id="${p.id}">Opslaan</button>
-    ${id && p.vrij ? `<button class="btn" data-act="bud-conv" data-id="${p.id}">${T('Omzetten naar maandbudget')}</button>` : ''}
+    ${id && p.vrij && !p.track ? `<button class="btn" data-act="bud-conv" data-id="${p.id}">${T('Omzetten naar maandbudget')}</button>` : ''}
     ${id ? `<button class="btn danger" data-act="del-pot" data-id="${p.id}">Verwijderen</button>` : ''}`}`);
 }
 
@@ -5084,6 +5084,17 @@ const ACT = {
     if (kind === 'dyme') { S.dyme = S.dyme.filter(d => d.id !== id); afterDelete(requeueTarget(id)); }
     else { if (S.moves.some(m => m.pot === id && !m.txId && (m.ky != null ? m.ky : +String(bY(m.date))) === S.settings.year)) return toast('Er staan nog mutaties op deze post'); S.pots = S.pots.filter(p => p.id !== id); afterDelete(requeueTarget('pot:' + id)); } },
   'edit-pot': el => sheetPot(el.dataset.id),
+  'sheet-newbud': () => openSheet(T('Nieuwe tracker aanmaken'), `<div class="card tight">
+    <button class="list-btn" data-act="edit-pot" data-id=""><span>${T('Jaarbudget')}<small class="paid">${T('één bedrag voor het hele jaar, met doel en limiet')}</small></span><span class="r"></span></button>
+    <button class="list-btn" data-act="edit-dyme" data-id=""><span>${T('Maandbudget')}<small class="paid">${T('een bedrag per maand, met doel en limiet')}</small></span><span class="r"></span></button>
+    <button class="list-btn" data-act="sheet-tracker"><span>${T('Tracker')}<small class="paid">${T('alleen bijhouden wat je uitgeeft, zonder doel of limiet (bijv. investeringen)')}</small></span><span class="r"></span></button></div>`, { kind: 'newbud' }),
+  'sheet-tracker': () => openSheet(T('Nieuwe tracker'), `<label class="fld"><span>Naam</span><input id="tr-name" maxlength="40" placeholder="${T('bijv. Investeringen')}"></label>
+    <label class="fld"><span>Betaald van</span><select id="tr-acct"><option value="spaar">Spaarrekening</option><option value="lopend">Lopende rekening</option></select></label>
+    <p class="hint">${T('Een tracker telt alleen wat je erop boekt. Er staat geen bedrag in je planning of prognose.')}</p>
+    <button class="btn primary" data-act="save-tracker">Opslaan</button>`, { kind: 'tracker' }),
+  'save-tracker': () => { const name = val('#tr-name').trim(); if (!name) return toast('Vul een naam in');
+    S.pots.splice(S.pots.length - 1, 0, { id: uid(), name, doel: 0, grens: 0, acct: val('#tr-acct'), vrij: false, track: true });
+    save(); closeSheet(); render(); toast('Opgeslagen'); },
   'save-pot': el => {
     const name = val('#p-name').trim(); if (!name) return toast('Vul een naam in');
     const d = parseNum(val('#p-doel')), g = parseNum(val('#p-grens')), doel = isNaN(d) ? 0 : Math.abs(d);
