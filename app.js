@@ -1170,7 +1170,7 @@ function jaarBudgetsHtml(m, compact) {
   if (kas || OV.length) h += `<div class="card tight">` + (kas ? pb(`data-act="edit-pot" data-id="${kas.id}"`, esc(kas.name), 0, eurS(m.potSpent[kas.id] || 0), (m.potSpent[kas.id] || 0) >= 0 ? 'pos' : 'neg') : '') +
     (OV.length ? pb('data-act="sheet-ovr"', T('Overschrijdingen'), OV.length, '−' + eur(ovT), 'neg') : '') + `</div>`;
   if (!compact) h += deelYearHtml();
-  if (!compact) h += `<button class="btn" data-act="sheet-newbud">${T('Nieuwe tracker aanmaken')}</button>`;
+  if (!compact) h += `<button class="btn" data-act="sheet-newbud">${T('Nieuwe tracker of budget aanmaken')}</button>`;
   // spaardoelen: alle potten (hoofdspaarrekening én andere rekeningen), met de rekening klein eronder en een balk hoe vol
   const goals = [...subs.map(p => ({ ...p, accN: mainAcc() })), ...(S.savPots || []).filter(p => !p.sys && p.acc && (S.assets.find(a => a.id === p.acc) || {}).type !== 'beleg')
     .map(p => ({ ...p, amt: extPotAmt(m, p), doel: +p.doel || 0, accN: accLabel(p.acc) }))];
@@ -5128,7 +5128,7 @@ const ACT = {
     if (kind === 'dyme') { S.dyme = S.dyme.filter(d => d.id !== id); afterDelete(requeueTarget(id)); }
     else { if (S.moves.some(m => m.pot === id && !m.txId && (m.ky != null ? m.ky : +String(bY(m.date))) === S.settings.year)) return toast('Er staan nog mutaties op deze post'); S.pots = S.pots.filter(p => p.id !== id); afterDelete(requeueTarget('pot:' + id)); } },
   'edit-pot': el => sheetPot(el.dataset.id),
-  'sheet-newbud': () => openSheet(T('Nieuwe tracker aanmaken'), `<div class="card tight">
+  'sheet-newbud': () => openSheet(T('Nieuwe tracker of budget aanmaken'), `<div class="card tight">
     <button class="list-btn" data-act="edit-pot" data-id=""><span>${T('Jaarbudget')}<small class="paid">${T('één bedrag voor het hele jaar, met doel en limiet')}</small></span><span class="r"></span></button>
     <button class="list-btn" data-act="edit-dyme" data-id=""><span>${T('Maandbudget')}<small class="paid">${T('een bedrag per maand, met doel en limiet')}</small></span><span class="r"></span></button>
     <button class="list-btn" data-act="sheet-tracker"><span>${T('Tracker')}<small class="paid">${T('alleen bijhouden wat je uitgeeft, zonder doel of limiet')}</small></span><span class="r"></span></button></div>`, { kind: 'newbud' }),
