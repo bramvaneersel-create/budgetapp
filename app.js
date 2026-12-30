@@ -2515,6 +2515,7 @@ function sheetWealth() {
     <p class="hint">Alles hier verschijnt in de cirkel onder Vermogen. Beleggingen tellen ook mee in de grafiek en de prognose voor beleggingen. Spaarrekeningen beheer je onder Instellingen → Rekeningen.</p>`, { kind: 'wealth' });
 }
 function sheetAsset(id, preset) {
+  if (!id) aspspRefresh();
   const a = S.assets.find(x => x.id === id), y = S.settings.year, t = a ? a.type : preset || 'aandelen', isRek = t === 'rek', cand = S.lines.filter(l => l.type === 'overboeking' || (l.type === 'sparen' && !l.rest));
   const typeOpt = g => ASSET_TYPES.filter(x => x.beleg === g && (isRek ? x.id === 'rek' : x.id !== 'rek')).map(x => `<option value="${x.id}"${x.id === t ? ' selected' : ''}>${x.nl}</option>`).join('');
   const lv = a ? a.line : 'none', lo = (v, txt) => `<option value="${v}"${lv === v ? ' selected' : ''}>${esc(txt)}</option>`;
@@ -2522,7 +2523,7 @@ function sheetAsset(id, preset) {
   openSheet(a ? a.name : isRek ? 'Rekening toevoegen' : 'Belegging of bezitting toevoegen', `${a && isRek ? bankBar(a.id) : ''}${a && (isRek || isBeleg(a)) ? accInfo(model(), a.id) : ''}
     ${a && isRek ? `<div class="fold acc-edit${ui.fold && ui.fold['acc-' + a.id] ? ' open' : ''}" data-fold="acc-${a.id}"><button class="btn fold-btn" data-act="fold">${T('Aanpassen')}</button><div class="fold-b">` : ''}
     ${isRek ? (a ? `<div class="card tight"><div class="list-btn plain"><span>${T('Bank')}</span><span class="r" translate="no">${esc(a.bank || bankOf(a.name) || '—')}</span></div></div>`
-      : `<label class="fld"><span>${T('Bank')}</span><select id="a-bank">${BANK_LIST.map(([n]) => `<option>${n}</option>`).join('')}<option value="">${T('Andere bank')}</option></select></label>`) : ''}
+      : `<label class="fld"><span>${T('Bank')}</span><input id="a-bank" list="bank-dl" autocomplete="off" placeholder="${T('Typ de naam van je bank')}"><datalist id="bank-dl">${bankNames().map(n => `<option value="${esc(n)}">`).join('')}</datalist></label><p class="hint" id="a-bank-h" style="margin-top:-6px"></p>`) : ''}
     ${isRek ? `<input type="hidden" id="a-type" value="rek">` : `<label class="fld"><span>Soort</span><select id="a-type"><optgroup label="${T('Beleggingen')}">${typeOpt(true)}</optgroup><optgroup label="${T('Andere bezittingen')}">${typeOpt(false)}</optgroup></select></label>`}
     <label class="fld"><span>${isRek ? T('Eigen naam') : 'Naam'}</span><input id="a-name" value="${esc(a ? a.name : '')}" placeholder="${isRek ? 'bijv. Vakantiepot' : 'bijv. Aandelen of Woning'}"></label>
     ${isRek ? shareField('ast', a && a.share) + (a ? bankOptField(a.id) : '') : ''}
@@ -3128,6 +3129,14 @@ async function bankApi(path, body) {
 }
 const BANK_LIST = [['ING', 'NL'], ['ASN Bank', 'NL'], ['Trade Republic', 'DE'], ['ABN AMRO', 'NL'], ['Rabobank', 'NL'], ['bunq', 'NL'], ['SNS', 'NL'], ['Revolut', 'LT']];
 let BK = { accounts: null, err: '' };
+// banken die je kunt koppelen: vaste lijst plus alle banken van de bankserver (bewaard, ververst eens per week)
+const ASPSP_C = ['NL', 'BE', 'DE', 'LT'];
+const bankNames = () => [...new Set([...BANK_LIST.map(([n]) => n), ...((S.settings.aspsps || {}).list || []).map(([n]) => n)])].sort((a, b) => a.localeCompare(b, LOC, { sensitivity: 'base' }));
+const bankMatch = nm => { const n = normTxt(nm || ''); if (!n) return null; const L = [...BANK_LIST, ...((S.settings.aspsps || {}).list || [])];
+  return L.find(([b]) => normTxt(b) === n) || L.find(([b]) => bankFw(b) === bankFw(nm)) || null; };
+async function aspspRefresh() { const c = S.settings.aspsps; if (!bankCfg().url || (c && Date.now() - c.at < 7 * 864e5)) return;
+  const list = []; for (const cc of ASPSP_C) try { const r = await bankApi('/aspsps?country=' + cc); for (const a of r.aspsps || []) list.push([a.name, a.country || cc]); } catch (e) { return; }
+  if (list.length) { S.settings.aspsps = { at: Date.now(), list }; save(); const dl = $('#bank-dl'); if (dl) dl.innerHTML = bankNames().map(n => `<option value="${esc(n)}">`).join(''); } }
 // Rekeningen in je account: elke rekening hoort vast bij een bank (niet te wijzigen) en heeft een eigen naam.
 const bankFw = x => normTxt(x || '').split(' ')[0];
 const bankOf = nm => { const n = normTxt(nm || ''), h = BANK_LIST.find(([b]) => n.includes(normTxt(b)) || bankFw(b) === bankFw(nm)); return h ? h[0] : ''; };
@@ -3149,7 +3158,7 @@ function bankBar(key) {
   const A = myAccounts().find(x => x.key === key); if (!A) return '';
   const c = bankCfg(), u = bankLinks()[key], acc = u && (BK.accounts || []).find(x => x.uid === u);
   const cands = (BK.accounts || []).filter(x => bankFw(x.bank) === bankFw(A.bank));
-  const hit = BANK_LIST.find(([b]) => b === A.bank);
+  const hit = bankMatch(A.bank);
   if (acc && acc.expired) return `<div class="bk-bar exp"><span class="neg">${T('Koppeling verlopen')}</span><small>${T('De bank vraagt om opnieuw in te loggen.')}</small></div>${hit ? `<button class="btn primary bk-link" data-act="bank-link" data-bank="${hit[0]}|${hit[1]}">${T('Opnieuw koppelen')}</button>` : ''}`;
   if (acc) { const soon = acc.valid_until && (new Date(acc.valid_until) - Date.now()) / 864e5 < 14;
     return `<div class="bk-bar on"><span class="pos">✓ ${T('Gekoppeld')}</span><small translate="no">${esc(acc.iban || '')}${acc.valid_until ? ` · <span class="${soon ? 'neg' : ''}">${T('tot')} ${dShort(new Date(acc.valid_until))}</span>` : ''}</small></div>
@@ -4834,7 +4843,7 @@ const ACT = {
     const name = val('#a-name').trim(), type = val('#a-type'); if (!name) return toast('Vul een naam in');
     const st = parseNum(val('#a-start')), rt = parseNum(val('#a-ret')), y = S.settings.year;
     let a = S.assets.find(x => x.id === el.dataset.id);
-    if (!a) { a = { id: uid(), start: {}, vals: [] }; if ($('#a-bank')) a.bank = val('#a-bank'); S.assets.push(a); }
+    if (!a) { a = { id: uid(), start: {}, vals: [] }; if ($('#a-bank')) { const h = bankMatch(val('#a-bank')); a.bank = h ? h[0] : val('#a-bank').trim(); } S.assets.push(a); }
     { const sh = shareRead('ast'); if (sh) a.share = sh; }
     const oldName = a.name, linked = a.id && isBeleg(a) ? S.lines.filter(l => isInv(l) && lineAcc(l) === a.id) : [];
     Object.assign(a, { name, type, line: val('#a-line'), ret: isNaN(rt) ? aType({ type }).ret : rt });
@@ -5296,6 +5305,8 @@ document.addEventListener('click', e => {
   const f = ACT[el.dataset.act]; if (f) { e.preventDefault(); ui.lastAct = { act: el.dataset.act, ds: { ...el.dataset } }; f(el, e); ui.lastAct = null; }
 });
 document.addEventListener('input', e => {
+  if (e.target.id === 'a-bank') { const h = $('#a-bank-h'), v = e.target.value.trim(), m = bankMatch(v);   // laat zien of de bank via de bankserver te koppelen is
+    if (h) h.innerHTML = !v ? '' : m ? `<span class="pos">✓ ${T('{} kun je koppelen: saldo en transacties komen automatisch binnen').replace('{}', esc(m[0]))}</span>` : T('Niet gevonden bij de bankkoppeling — je houdt het saldo dan zelf bij'); }
   const t = e.target;
   if (t.dataset.grid) updateGridTotal(t.dataset.grid);
   if (t.id === 'f-saldo' || t.id === 'f-sdate') updateSaldoPreview();
