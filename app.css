@@ -1018,3 +1018,4 @@ html.wiz-boot .splash .seg:not(.bg){stroke:#5BC08F!important;animation-name:seg-
 @keyframes ptrspin{to{transform:rotate(360deg)}}
 #ptr{background:var(--bg)}
 .view-pill{background:var(--accent-soft);color:var(--accent);border:0;border-radius:999px;padding:3px 10px;font:inherit;font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;cursor:pointer}
+.lay-btns{display:flex;gap:6px}.lay-btns button{width:34px;height:30px;border-radius:8px;border:0;background:var(--chip,rgba(127,127,127,.12));color:var(--ink);font-size:15px}.lay-btns button:disabled{opacity:.3}
