@@ -161,8 +161,9 @@ function balanceAt(d, excl) {
     else if (m.kind === 'spaaruit') act[k] += m.amt;
     else { const p = S.pots.find(x => x.id === m.pot); if (p && p.acct === 'spaar') act[k] += m.amt; }
   }
-  let b = start;
-  for (let k = 0; k <= kd; k++) { b += (pa.sparenNow || pa.sparen)[k] - (pa.ext ? pa.ext[k] : 0) - act[k]; if (k < kd) b += b * r; }
+  let b = start; const cur = periodOf(P, today()), FZ = (S.depFrz || {})[y] || {};   // zelfde vastgelegde stortingen als in het overzicht, anders klopt het anker niet
+  for (let k = 0; k <= kd; k++) { const raw = (pa.sparenNow || pa.sparen)[k] - (pa.ext ? pa.ext[k] : 0), f = k < cur ? FZ[k] : k === cur ? FZ['n' + k] : null;
+    b += (f ? f.v : raw) - act[k]; if (k < kd) b += b * r; }
   return b;
 }
 const saldoEntries = () => S.moves.filter(m => m.kind === 'kas' && m.saldo != null).sort((a, b) => a.date.localeCompare(b.date));
@@ -661,7 +662,7 @@ function model() {
 
   // 2. Mutaties
   const yS0 = fromIso(yS(y)), yE0 = fromIso(yE(y)), clampK = dt => Math.max(0, Math.min(11, periodOf(P, dt)));
-  const opn = z12(), opnX = z12(), spaarUitg = z12(), lopUitg = z12(), kas = z12(), koopSp = z12(), potSpent = {}, potVrijK = z12();
+  const opn = z12(), opnX = z12(), spaarUitg = z12(), lopUitg = z12(), kas = z12(), koopSp = z12(), potSpent = {}, potVrijK = z12(), futSp = z12(), Tiso = iso(T);
   let firstVrijMove = null;
   for (const m of S.moves) {
     const dt = fromIso(m.date); if (dt < yS0 || dt > yE0) continue;
@@ -669,11 +670,11 @@ function model() {
     if (m.kind === 'opname') { if (m.acc) opnX[k] += m.amt; else opn[k] += m.amt; }
     else if (m.kind === 'kas') { kas[k] += m.amt; potSpent.kas = (potSpent.kas || 0) + m.amt; }
     else if (m.kind === 'koop') (m.src === 'lopend' ? lopUitg : koopSp)[k] += m.amt;
-    else if (m.kind === 'spaaruit') { if (!m.acc) spaarUitg[k] += m.amt; else if (m.acc === 'lopend') lopUitg[k] += m.amt; }   // van een andere rekening: niet van de hoofdrekening
+    else if (m.kind === 'spaaruit') { if (!m.acc) { spaarUitg[k] += m.amt; if (m.date > Tiso) futSp[k] += m.amt; } else if (m.acc === 'lopend') lopUitg[k] += m.amt; }   // van een andere rekening: niet van de hoofdrekening
     else {
       const p = S.pots.find(x => x.id === m.pot); if (!p) continue;
       potSpent[p.id] = (potSpent[p.id] || 0) + m.amt;
-      if (m.acc === 'lopend') lopUitg[k] += m.amt; else if (!m.acc) (p.acct === 'lopend' ? lopUitg : spaarUitg)[k] += m.amt;
+      if (m.acc === 'lopend') lopUitg[k] += m.amt; else if (!m.acc) { (p.acct === 'lopend' ? lopUitg : spaarUitg)[k] += m.amt; if (p.acct !== 'lopend' && m.date > Tiso) futSp[k] += m.amt; }
       if (p.vrij) { potVrijK[k] += m.amt; if (firstVrijMove === null || k < firstVrijMove) firstVrijMove = k; }
     }
   }
@@ -749,7 +750,7 @@ function model() {
     periodStart[k] = bal + dep;
     bal += dep - act - fut; const i = bal * r; rente += i; bal += i; fcPath.push(bal);
     if (k < cur) { balA += dep - act; const ia = balA * r; renteA += ia; balA += ia; }
-    else if (k === cur) balA += frz('n' + k, k, pa.sparenNow ? pa.sparenNow[k] - pa.ext[k] : dep) - act;
+    else if (k === cur) balA += frz('n' + k, k, pa.sparenNow ? pa.sparenNow[k] - pa.ext[k] : dep) - act + futSp[k];   // geplande mutaties later deze periode tellen nog niet
   }
   const eind = bal, savingsNow = cur < 0 ? start : balA;
   // plan: geen tekorten, jaarbudgetten precies op doel
@@ -4337,7 +4338,8 @@ function debtXAutoLink() {
   const used = new Set(); for (const d of S.debts || []) for (const e of d.extra || []) if (e.txId) used.add(e.txId);
   for (const d of S.debts || []) for (const e of d.extra || []) {
     if (e.txId || !(+e.amt > 0) || !e.date || !['lopend', 'spaar'].includes(e.src) && !String(e.src || '').startsWith('acc:')) continue;
-    const t = S.tx.find(x => !used.has(x.id) && x.amt > 0 && Math.abs(x.amt - xOwn(d, e)) < 0.01 && Math.abs(dayDiff(fromIso(x.date), fromIso(e.date))) <= 14);
+    const t = S.tx.find(x => { if (used.has(x.id) || !(x.amt > 0) || Math.abs(x.amt - xOwn(d, e)) >= 0.01) return false; const dd = dayDiff(fromIso(e.date), fromIso(x.date));
+      return dd >= -3 && dd <= 14 && (!x.bud || x.bud.startsWith('debt:') || x.bud === '__kruis'); });   // alleen rond of na de geplande datum, en niet als hij al ergens anders is ingedeeld
     if (t) { e.txId = t.id; e.date = t.date; used.add(t.id); debtXSync(d, e); }
   }
 }
