@@ -1057,9 +1057,9 @@ const pendingHtml = () => savQHtml() + pendingHtml0();
 const pendingHtml0 = () => S.pending && S.pending.items.length && !BIMP ? `<div class="banner"><span>Nog ${pendN()} transacties te bekijken</span><button data-act="bank-resume">Verder</button></div>` : '';
 function greet() {
   const hr = new Date().getHours(), nm = PROF.name || S.settings.userName || '';
-  const g = hr < 12 ? L('Goedemorgen', 'Good morning') : hr < 18 ? L('Goedemiddag', 'Good afternoon') : L('Goedenavond', 'Good evening');
-  const dt = new Date().toLocaleDateString(L('nl-NL', 'en-GB'), { weekday: 'long', day: 'numeric', month: 'long' });
-  return `<header class="top greet"><div class="g-date">${dt}</div><h1>${g}${nm ? `, <span translate="no">${esc(nm)}</span>` : ''}</h1></header>` +
+  // 06–12 goedemorgen, 12–18 goedemiddag, 18–24 goedenavond, 00–06 goedenacht
+  const g = hr < 6 ? L('Goedenacht', 'Good night') : hr < 12 ? L('Goedemorgen', 'Good morning') : hr < 18 ? L('Goedemiddag', 'Good afternoon') : L('Goedenavond', 'Good evening');
+  return `<header class="top greet"><h1>${g}${nm ? `, <span translate="no">${esc(nm)}</span>` : ''}</h1></header>` +
     (S.demo ? `<div class="banner"><span>Je bekijkt demogegevens.</span><button data-act="wipe">Wissen</button></div>` : '');
 }
 function renderDash(m) {
