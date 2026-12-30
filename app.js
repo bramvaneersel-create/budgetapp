@@ -427,6 +427,7 @@ function plan() {
     t.debt[d.id] = a;
     if (bruto) { const ded = z12().map((_, k) => debtAftrekMonth(d, +S.settings.year, k)); t.debtInc[d.id] = ded; for (let k = 0; k < 12; k++) t.inkomen[k] += ded[k]; } for (let k = 0; k < 12; k++) t[d.kind === 'uitlening' ? 'inkomen' : 'vast'][k] += a[k]; }
   t.extra = z12(); for (const e of S.extraInc) if (e.k >= 0 && e.k < 12) { t.extra[e.k] += +e.amt || 0; t.inkomen[e.k] += +e.amt || 0; }
+  t.depInc = z12(); for (const e of depPayouts(+S.settings.year)) { t.depInc[e.k] += e.amt; t.inkomen[e.k] += e.amt; }   // rente-uitbetalingen van deposito's (ook meerjarig)
   if (S.tx.some(x => x.bud === '__extra')) { const y = +S.settings.year, P = periods(y);   // ontvangen overige inkomsten uit de bankimport
     for (const x of S.tx) if (x.bud === '__extra' && !x.spaar) { const k = txK(x, P, y); if (k >= 0 && k < 12) { t.extra[k] -= x.amt; t.inkomen[k] -= x.amt; } } }
   // overige uitgaven (zelf ingevoerd of uit de bankimport): gaan af van de vrije ruimte van die maand
@@ -1358,6 +1359,7 @@ function renderBudget(m) {
   h += `<h2>Maandplan</h2><div id="plan-swipe"><div class="month-chips">${MON.map((n, i) => `<button data-act="plan-month" data-k="${i}" class="${i === pm ? 'on' : ''}">${n}</button>`).join('')}</div>
     <div class="section-head in"><span class="ana-btn">Inkomsten ${MONF[pm]}</span><span class="sh-tag">${past ? ' <small class="tag">werkelijk</small>' : ''}</span><b>+${eur(pt.inkomen[pm])}</b></div>
     <div class="card tight">${incHtml()}${(S.debts || []).filter(d => pl.debtInc && pl.debtInc[d.id] && pl.debtInc[d.id][pm]).map(d => `<button class="list-btn sub-row" data-act="debt-edit" data-id="${d.id}"><span>${T('Hypotheekrente')}<small class="paid" translate="no">${T('renteaftrek')} · ${esc(d.name)}</small></span><span class="r">${eur(pl.debtInc[d.id][pm])}</span></button>`).join('')}
+      ${depPayouts(m.y).filter(e => e.k === pm).map(e => `<button class="list-btn sub-row" data-act="dep-open" data-id="${e.dep.id}"><span>${T('Rente')} <span translate="no">${esc(e.dep.name)}</span><small class="paid">${T('deposito')} · ${dShort(fromIso(e.date))}</small></span><span class="r">${eur(e.amt)}</span></button>`).join('')}
       <button class="list-btn grp ex-toggle" data-act="extra-toggle"><span>Overige inkomsten <span class="chev">${ui.extraOpen ? '▾' : '▸'}</span></span><span class="r">${eur(pl.extra[pm])}</span></button>
       ${!ui.extraOpen ? '' : ex.map(e => `<button class="list-btn sub-row" data-act="edit-extra" data-id="${e.id}"><span>${esc(e.name)}</span><span class="r">${eur(e.amt)}</span></button>`).join('')}
       ${!ui.extraOpen ? '' : S.tx.filter(x => x.bud === '__extra' && txK(x, m.P, m.y) === pm).map(x => `<button class="list-btn sub-row" data-act="edit-tx" data-id="${x.id}"><span><span translate="no">${esc(x.desc)}</span><small class="paid">${dShort(fromIso(x.date))}${userNote(x) ? ` · <span translate="no">“${esc(userNote(x))}”</span>` : ''}</small></span><span class="r">${eur2(-x.amt)}</span></button>`).join('')}
@@ -4246,6 +4248,13 @@ function depositsHtml() {
     return `<button class="list-btn debt-row" data-act="dep-open" data-id="${d.id}"><span translate="no">${esc(d.name)}<small class="paid">${sub}</small></span><span class="r pos">${eur(c.now)}</span>
       <i class="debt-line"><i style="width:${(c.frac * 100).toFixed(1)}%;background:var(--ok)"></i></i></button>`; }).join('') + `</div>`;
 }
+// alle rente-uitbetalingen van deposito's die in budgetjaar y vallen: { dep, date, k, amt }
+function depPayouts(y) { const out = [], P = periods(y), y0 = yS(y), y1 = yE(y);
+  for (const d of S.deposits || []) { const f = +d.freq || 0; if (!f || !(+d.amount > 0)) continue;
+    const st = fromIso(d.start || iso(today())), mo = Math.round(Math.max(0.0833, +d.years || 1) * 12), per = r2((+d.amount) * (+d.rate || 0) / 100 * f / 12);
+    for (let n = f; n <= mo + f - 1; n += f) { const m = Math.min(n, mo), dt = new Date(st); dt.setMonth(dt.getMonth() + m); const ds = iso(dt);
+      if (ds < y0 || ds > y1) continue; out.push({ dep: d, date: ds, k: Math.max(0, Math.min(11, periodOf(P, dt))), amt: n > mo ? r2(per * (mo - (n - f)) / f) : per }); } }
+  return out; }
 const depFreqTxt = f => ({ 1: T('per maand'), 3: T('per kwartaal'), 6: T('per halfjaar'), 12: T('per jaar') })[f] || T('elke {} maanden').replace('{}', f);
 function sheetDepInfo(id) {
   const d = (S.deposits || []).find(x => x.id === id); if (!d) return; const c = depCalc(d), A = +d.amount || 0;
