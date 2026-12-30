@@ -678,8 +678,8 @@ function model() {
   const lastKas = S.moves.filter(m => m.kind === 'kas' && fromIso(m.date) >= yS0 && fromIso(m.date) <= yE0).sort((a, b) => b.date.localeCompare(a.date))[0] || null;
   const kasThisPeriod = inYear && S.moves.some(m => m.kind === 'kas' && fromIso(m.date) >= P[cur].start && fromIso(m.date) <= P[cur].end);
 
-  // 3. Jaarbudgetten. Vrije-ruimte-posten: half 'wat er nog in het budget zit', half 'je tempo tot nu toe'
-  //    (zodra een kwart van het jaar voorbij is). Aparte spaarposten met een budget (zoals Huis) in december.
+  // 3. Jaarbudgetten. Vrije-ruimte-posten: mix van 'wat er nog in het budget zit' en 'je tempo tot nu toe'
+  //    (zodra een kwart van het jaar voorbij is; daarna telt je tempo steeds zwaarder, tot 95% aan het eind). Aparte spaarposten met een budget (zoals Huis) in december.
   const wts = P.map((_, k) => k < Math.max(cur, 0) ? 0 : k === cur ? (1 - frac) : 1), totW = sum(wts), ef = elapsed / 12;
   const predLop = z12(), predSpaar = z12(), potRem = {}, vrijRem = {}, potW = {};
   if (cur <= 11) for (const p of S.pots) {
@@ -696,7 +696,8 @@ function model() {
       continue;
     }
     const pace = ef >= 0.25 ? (spent / ef) * (1 - ef) : null;
-    vrijRem[p.id] = pace === null ? budRem : 0.5 * budRem + 0.5 * pace;
+    const wPace = Math.min(0.95, Math.max(0.5, ef));   // hoe verder in het jaar, hoe zwaarder je eigen tempo telt (eind december blijft er weinig 'restbudget' over)
+    vrijRem[p.id] = pace === null ? budRem : (1 - wPace) * budRem + wPace * pace;
   }
 
   // 3b. Extra controle met je gemiddelde vrije uitgaven per maand (Dyme + jaarbudgetten samen).
