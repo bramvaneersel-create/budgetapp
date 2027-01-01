@@ -4202,9 +4202,10 @@ function debtCalc(d, at) {
   let bal = L, paid = 0, pInt = 0, pPrin = 0, i = 0, xi = 0, extra = 0;
   const applyX = (upto, done) => { let hit = false; while (xi < X.length && X[xi].d <= upto && X[xi].d <= at) { const a = Math.min(bal, X[xi].a); bal -= a; extra += a; pPrin += a; paid += a; xi++; hit = true; }
     if (hit) { ann = annOf(bal, n - done); lin = bal / Math.max(1, n - done); } };
+  // een extra aflossing telt pas na de termijn die erop volgt (zoals de bank rekent: gunstigste maandlast)
   while (i < n && addMon(st, i + 1) <= at) {
-    applyX(addMon(st, i + 1), i);
     const p = pay(bal, i + 1); bal -= p.prin; paid += p.pay; pInt += p.int; pPrin += p.prin; i++;
+    applyX(addMon(st, i), i);
   }
   applyX(at, i);
   const next = i < n && bal > 0.005 ? pay(bal, i + 1) : { int: 0, prin: 0, pay: 0 };
@@ -4395,12 +4396,12 @@ function sheetDebtX(did, id) {
   const e = (d.extra || []).find(x => x.id === id) || { id: '', date: iso(today()), amt: '', src: hp && hp.acc ? 'acc:' + hp.acc : 'spaar', sp: hp ? hp.id : null };
   const txs = S.tx.filter(t => t.amt > 0 && t.date >= d.start).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 120);
   const srcOpt = [['lopend', S.settings.dailyNick || S.settings.dailyBank || T('Betaalrekening')], ['spaar', mainAcc()], ...extAccs().map(a => ['acc:' + a.id, a.name])];
-  if (e.src && !srcOpt.some(([v]) => v === e.src)) srcOpt.push([e.src, debtXSrc(e)]);   // oude keuze blijft zichtbaar
+  if (e.src && e.src !== 'none' && !srcOpt.some(([v]) => v === e.src)) srcOpt.push([e.src, debtXSrc(e)]);   // oude keuze blijft zichtbaar
   const lt = e.txId && S.tx.find(x => x.id === e.txId);
   openSheet(id ? T('Extra aflossing') : T('Extra aflossing toevoegen'), `<div class="fld-row"><label class="fld"><span>Bedrag</span><input id="dx-amt" inputmode="decimal" value="${e.amt === '' ? '' : String(e.amt).replace('.', DEC)}" placeholder="€ 0"></label>
     <label class="fld"><span>Datum</span><input type="date" id="dx-date" value="${e.date}"></label></div>
     ${d.share && d.share.on ? `<label class="fld"><span>${T('Bedrag is')}</span><select id="dx-per"><option value="t"${e.per !== 'p' ? ' selected' : ''}>${T('Totaal')}</option><option value="p"${e.per === 'p' ? ' selected' : ''}>${T('Per persoon')}</option></select></label>` : ''}
-    <label class="fld"><span>Betaald van</span><select id="dx-src"><optgroup label="${T('Rekeningen')}">${srcOpt.map(([v, t]) => `<option value="${v}"${!e.sp && e.src === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</optgroup>${S.savPots.some(p => !p.sys) ? `<optgroup label="${T('Spaardoelen')}">${S.savPots.filter(p => !p.sys).map(p => `<option value="goal:${p.id}"${e.sp === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</optgroup>` : ''}</select></label>
+    <label class="fld"><span>Betaald van</span><select id="dx-src"><optgroup label="${T('Rekeningen')}">${srcOpt.map(([v, t]) => `<option value="${v}"${!e.sp && e.src === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</optgroup>${S.savPots.some(p => !p.sys) ? `<optgroup label="${T('Spaardoelen')}">${S.savPots.filter(p => !p.sys).map(p => `<option value="goal:${p.id}"${e.sp === p.id ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</optgroup>` : ''}<optgroup label="${T('Anders')}"><option value="none"${e.src === 'none' ? ' selected' : ''}>${T('Niet van een rekening')}</option></optgroup></select></label>
     <label class="fld" id="dx-tx-w"${e.src === 'tx' ? '' : ' hidden'}><span>Transactie</span><select id="dx-tx"><option value="">— ${T('kies')} —</option>${txs.map(t => `<option value="${t.id}"${e.txId === t.id ? ' selected' : ''}>${esc(dShort(fromIso(t.date)))} · ${esc(t.desc).slice(0, 28)} · ${eur2(t.amt)}</option>`).join('')}</select></label>
     ${lt && e.src !== 'tx' ? `<p class="hint">✓ ${T('gekoppeld aan {}').replace('{}', esc(lt.desc))} · ${dShort(fromIso(lt.date))}</p>` : ''}
     <p class="hint">${T('De schuld en je maandlast worden vanaf deze datum opnieuw berekend. Een datum in de toekomst is gepland; komt de betaling binnen, dan wordt die automatisch gekoppeld.')}</p>
