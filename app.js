@@ -221,7 +221,7 @@ function bookYearOf(d = today()) { return bY(iso(d)); }
 // boekjaar bijwerken: lege (nieuwe) jaren krijgen het juiste jaartal, en bestaan de budgetten voor het nieuwe jaar al, dan schuift de app door
 function syncBookYear(any) {
   const st = S.settings, y = +st.year, by = bookYearOf(); if (by === y) return false;
-  if (any && by === y - 1) { if (S.yearSet[by] || (S.budgets && S.budgets[by])) { switchYear(by); save(); return true; } return false; }   // jaarstart naar later gezet
+  if (by === y - 1 && (any || iso(today()) < yS(y))) { if (S.yearSet[by] || (S.budgets && S.budgets[by])) { switchYear(by); save(); return true; } return false; }   // jaarstart naar later gezet, of het nieuwe jaar is nog niet begonnen
   if (by !== y + 1) return false;
   const P = periods(y), hasTx = S.tx.some(t => t.date >= iso(P[0].start) && t.date <= iso(P[11].end)) || S.yearSet[y - 1];
   if (!hasTx && !S.yearSet[by]) {   // nog geen gegevens in dit jaar: alleen het jaartal goedzetten
@@ -315,9 +315,13 @@ function payday(y, m) {
 // boekjaar van een datum: begint het jaar al bij het salaris in december, dan hoort eind december bij het volgende jaar
 const _pdC = {};
 const decPay = y => { const k = y + ':' + S.settings.payday; return _pdC[k] || (_pdC[k] = iso(payday(y, 11))); };
-const bY = ds => { const y = +ds.slice(0, 4); return S.settings.yearStart === 'dec' && ds.slice(5, 7) === '12' && ds >= decPay(y) ? y + 1 : y; };
-const yS = y => S.settings.yearStart === 'dec' ? decPay(y - 1) : `${y}-01-01`;
-const yE = y => S.settings.yearStart === 'dec' ? iso(addDays(fromIso(decPay(y)), -1)) : `${y}-12-31`;
+// jaar begint bij het salaris in januari: 1 t/m de dag vóór het januarisalaris hoort nog bij het vorige boekjaar
+const janPay = y => { const k = 'j' + y + ':' + S.settings.payday; return _pdC[k] || (_pdC[k] = iso(payday(y, 0))); };
+const bY = ds => { const y = +ds.slice(0, 4);
+  if (S.settings.yearStart === 'dec') return ds.slice(5, 7) === '12' && ds >= decPay(y) ? y + 1 : y;
+  return ds.slice(5, 7) === '01' && ds < janPay(y) ? y - 1 : y; };
+const yS = y => S.settings.yearStart === 'dec' ? decPay(y - 1) : janPay(y);
+const yE = y => S.settings.yearStart === 'dec' ? iso(addDays(fromIso(decPay(y)), -1)) : iso(addDays(fromIso(janPay(y + 1)), -1));
 function periods(y) {
   const P = [];
   for (let m = 0; m < 12; m++) {
